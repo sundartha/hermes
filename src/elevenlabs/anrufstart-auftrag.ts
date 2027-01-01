@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AUFTRAG_ZURUECK, elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { AUFTRAG_ZURUECK, elevenLabsWaehlt, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND, safeEqual } from "../utils/eingang.ts";
 import { REQUEST_TIMEOUT_MS } from "./convai.ts";
 
@@ -46,15 +46,10 @@ export const ANRUFSTART_SPERR_TORE = Object.freeze([
 
 export type AnrufstartAusgang = (typeof ANRUFSTART_AUSGANG)[keyof typeof ANRUFSTART_AUSGANG];
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  to: string | null;
-  startedAt?: string;
-  elevenlabsConversationId?: string | null;
-  callControlId?: string | null;
-  costProfile?: unknown;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  "id" | "tenantId" | "to" | "startedAt" | "elevenlabsConversationId" | "callControlId" | "costProfile"
+>;
 
 interface Gespraech {
   conversation_initiation_client_data?: { dynamic_variables?: { callee?: unknown; tenant_token?: unknown } };
@@ -251,7 +246,7 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
     if (call.elevenlabsConversationId) return ANRUFSTART_AUSGANG.GESTARTET;
     const versuchtIso = await store.anrufstartMarker.lies(call.id);
     if (versuchtIso) return gleicheMitAnbieterAb(call, versuchtIso);
-    const ohnePlatz = await wartePlatz(call, Date.parse(call.startedAt ?? "") + wartefristMs);
+    const ohnePlatz = await wartePlatz(call, Date.parse(call.startedAt) + wartefristMs);
     if (ohnePlatz) return ohnePlatz;
     await markiereVorAnbieterAufruf(call);
     await starte(call);

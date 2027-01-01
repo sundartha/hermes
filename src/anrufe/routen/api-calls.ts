@@ -130,6 +130,7 @@ type Anruf = Pick<
   | "callControlId"
   | "elCallControlId"
   | "provider"
+  | "elFallbackAt"
   | "elevenlabsConversationId"
   | "maxDurationS"
   | "costProfile"

@@ -1,7 +1,7 @@
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { ANRUF_AKTIV, type ErgebnisAnsicht } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type ErgebnisAnsicht, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -24,19 +24,8 @@ import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 
-type Anruf = Parameters<typeof callOutcomeView>[0] & {
-  id: string;
-  direction: string;
-  to?: string | null;
-  from?: string | null;
-  goal?: string | null;
-  summary?: string | null;
-  startedAt: string | number;
-  answeredAt?: unknown;
-  endedAt?: unknown;
-  language?: string;
-  transcript: { role?: string; text: string }[];
-};
+type Anruf = Parameters<typeof maskiertesErgebnis>[0] &
+  Pick<GespeicherterAnruf, "id" | "direction" | "to" | "from" | "goal" | "startedAt" | "answeredAt" | "endedAt" | "transcript">;
 
 interface ListeneintragAnsicht extends ErgebnisAnsicht {
   id: string;
@@ -57,7 +46,7 @@ function validTimestamp(value: unknown): string | null {
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 }
 
-export function callTimestamps(callRecord: { startedAt?: unknown; answeredAt?: unknown }): { server_time: string; started_at: string | null; answered_at: string | null } {
+export function callTimestamps(callRecord: Partial<Record<keyof Pick<GespeicherterAnruf, "startedAt" | "answeredAt">, unknown>>): { server_time: string; started_at: string | null; answered_at: string | null } {
   return {
     server_time: jetztDatum().toISOString(),
     started_at: validTimestamp(callRecord.startedAt),
@@ -96,9 +85,9 @@ function pickCallStatus(callId: string, call: Anruf) {
   };
 }
 
-function isoStart(startedAt: string | number): string {
+function isoStart(startedAt: string): string {
   const moment = new Date(startedAt);
-  return Number.isNaN(moment.getTime()) ? String(startedAt) : moment.toISOString();
+  return Number.isNaN(moment.getTime()) ? startedAt : moment.toISOString();
 }
 
 function pickCall(call: Anruf): ListeneintragAnsicht {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { anfrage, MS_PER_SECOND } from "../utils/eingang.ts";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { fetchAgent, type ConvaiKonto } from "./convai.ts";
@@ -36,14 +37,7 @@ export function stimmenAnzahlVon({
   return new Set(vorspannGespielt ? [angefordert, wirksam] : [wirksam]).size;
 }
 
-interface Anruf {
-  direction?: string;
-  tenantId: string;
-  from?: string;
-  to: string;
-  language?: string | null | undefined;
-  bridgedAt?: string | null;
-}
+type Anruf = Pick<GespeicherterAnruf, "direction" | "language" | "bridgedAt">;
 
 interface Speicher {
   leseCall: (callId: string) => Promise<Anruf | null>;
@@ -53,7 +47,7 @@ interface Konfiguration {
   voice: { elevenLabsOutbound: ConvaiKonto & { agentId: string } };
 }
 
-function angeforderteStimme({ call }: { call: Anruf }): string {
+function angeforderteStimme({ call }: { call: Pick<Anruf, "direction" | "language"> }): string {
   const wahl = call.direction === "inbound" ? inboundElLocaleOf : callLocaleOf;
   return wahl({ call }).voiceId;
 }

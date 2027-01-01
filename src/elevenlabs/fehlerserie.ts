@@ -1,3 +1,5 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
+
 export const PERMANENT_ERROR_STREAK_LIMIT = 3;
 
 const FEHLER = "[fristen] Fehlerserie schreiben fehlgeschlagen:";
@@ -6,15 +8,13 @@ interface FehlerserieStore {
   fortschreibeFehlerserie(eingabe: { callId: string; tenantId: string; permanent: boolean }): Promise<number>;
 }
 
-interface FehlerserieAnruf { id: string; tenantId: string }
-
 export async function permanentErrorStreakExceeded({
   store,
   call,
   permanent,
 }: {
   store: FehlerserieStore;
-  call: FehlerserieAnruf;
+  call: Pick<GespeicherterAnruf, "id" | "tenantId">;
   permanent: boolean;
 }): Promise<boolean> {
   try {

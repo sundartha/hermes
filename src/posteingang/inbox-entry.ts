@@ -1,15 +1,9 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { isSubstantialCallerText } from "../anrufe/eingang.ts";
 
-interface Zeile {
-  role?: string;
-  text: string;
-}
+type Zeile = GespeicherterAnruf["transcript"][number];
 
-interface Anruf {
-  direction?: string;
-  status?: string;
-  transcript?: (Zeile | null)[];
-}
+type Anruf = Pick<GespeicherterAnruf, "direction" | "status"> & { transcript: (Zeile | null)[] };
 
 interface Einstellungen {
   allowSummaries?: boolean;

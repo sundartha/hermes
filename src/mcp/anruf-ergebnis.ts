@@ -1,6 +1,7 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  type AnrufErgebnis,
+  type GespeicherterAnruf,
+  type Transkriptzeile,
   ergebnisAnsicht,
   type ErgebnisAnsicht,
   type NaechsterSchritt,
@@ -12,18 +13,10 @@ import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 
 export { mapStatus };
 
-interface AnrufAnsicht {
-  status: string;
-  queued?: boolean;
-  answeredAt?: string | null;
-  auswertung?: string | null;
-  failureReason?: string | null;
-  menuOnly?: boolean | null;
-  summary?: unknown;
-  direction?: string;
-  stimmenAnzahl?: unknown;
-  result?: Partial<AnrufErgebnis> | null;
-}
+type AnrufAnsicht = Pick<
+  GespeicherterAnruf,
+  "status" | "answeredAt" | "auswertung" | "failureReason" | "menuOnly" | "summary" | "direction" | "result"
+> & { queued?: boolean; stimmenAnzahl?: unknown };
 
 export function callOutcomeView(call: AnrufAnsicht): { status: ReturnType<typeof mapStatus>; failure_reason: ReturnType<typeof failureReasonBase> } {
   return { status: mapStatus(call), failure_reason: failureReasonBase(call.failureReason) };
@@ -74,7 +67,7 @@ export function ergebnisZeile(ergebnis: ErgebnisAnsicht): string {
   return teile.filter(Boolean).join(" | ").replace(/\s+/g, " ");
 }
 
-export function maskedTranscript(lines: { role?: string; text: string }[]): { role: string; text: string }[] {
+export function maskedTranscript(lines: Pick<Transkriptzeile, "role" | "text">[]): { role: string; text: string }[] {
   return lines.map((line) => ({
     role: line.role === "agent" ? "agent" : "counterparty",
     text: maskRestrictedText(line.text),

@@ -1,3 +1,4 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { kundentext, type Textpaket, RUECKFALL_SPRACHE, spracheVon } from "../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 
@@ -31,18 +32,16 @@ export function callLocaleFor({
   };
 }
 
-export interface LocaleAnruf {
-  language?: string | null | undefined;
-}
+type Anruf = Partial<Pick<GespeicherterAnruf, "language">>;
 
-export function callLocaleOf({ call }: { call: LocaleAnruf }): AnrufSprache {
+export function callLocaleOf({ call }: { call: Anruf }): AnrufSprache {
   return callLocaleFor({
     callLanguage: call.language ?? RUECKFALL_SPRACHE,
     anbieterSpracheDurchreichen: true,
   });
 }
 
-export function inboundElLocaleOf({ call }: { call: Pick<LocaleAnruf, "language"> }): AnrufSprache {
+export function inboundElLocaleOf({ call }: { call: Anruf }): AnrufSprache {
   const gespeichert = call.language ?? "";
   return callLocaleFor({
     callLanguage: gespeichert === "" ? RUECKFALL_SPRACHE : gespeichert,
