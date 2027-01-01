@@ -205,7 +205,7 @@ Monat und seine Minuten weiter. Grenzen:
 
 Das Kundenportal in den Stripe-Einstellungen schaltet Antonio ab, aber erst, wenn der
 Stand ohne Portal-Endpunkt (#8690) live ist: Der alte Stand braucht es noch. Prüfschritt:
-`scripts/probe-auth.sh` gegen die Produktion meldet für den Endpunkt `404`.
+`OPENAI_TOKEN_GESETZT=ja scripts/probe-auth.sh` gegen die Produktion meldet für den Endpunkt `404`.
 
 Ein eingeschränkter Stripe-Schlüssel braucht für die eigenen Endpunkte Rechte auf
 Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.

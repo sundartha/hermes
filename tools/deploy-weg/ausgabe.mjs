@@ -12,6 +12,7 @@ const VERBOTENE_ZEILEN = [/[\r\n]/, /[^\s@]+@[^\s@]+\.[^\s@]+/, /:\/\//, /bearer
 const TELEFON = /\+\d{8}/;
 const FREMDE_ZEILE = /^[^\p{C}]{1,160}$/u;
 const LETZTE_ZEILEN = 20;
+const ABWEICHUNG = "Abweichung: ";
 const ZEILE_LAENGE = 160;
 export const ZEITPUNKT = /^(?:unbekannt|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)$/;
 const ZEILENENDE = /\r?\n|\r/;
@@ -329,7 +330,9 @@ export function fremdeZeilenMelden(ausgabe, text) {
     .split(ZEILENENDE)
     .map(zeileKuerzen)
     .filter((zeile) => zeile !== "" && FREMDE_ZEILE.test(zeile) && zeileErlaubt(zeile));
-  for (const zeile of zeilen.slice(-LETZTE_ZEILEN)) ausgabe.melde("probe_auth_zeile", { zeile });
+  const abweichungen = zeilen.filter((zeile) => zeile.startsWith(ABWEICHUNG));
+  const uebrige = zeilen.filter((zeile) => !zeile.startsWith(ABWEICHUNG));
+  for (const zeile of [...abweichungen, ...uebrige.slice(-LETZTE_ZEILEN)]) ausgabe.melde("probe_auth_zeile", { zeile });
 }
 
 function maskenText(wert) {
