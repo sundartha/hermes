@@ -18,7 +18,7 @@ interface Suchausgang {
 }
 
 interface Rueckfragen {
-  emitConsult: (callId: string, fragen: unknown) => Promise<GespeicherterAnruf | null>;
+  emitConsult: (callId: string, fragen: string[]) => Promise<GespeicherterAnruf | null>;
   answerConsult: AufZeile<typeof regeln.answerConsult>;
   ackConsult: AufZeile<typeof regeln.ackConsult>;
   timeOutStagedConsult: AufZeile<typeof regeln.timeOutStagedConsult>;
