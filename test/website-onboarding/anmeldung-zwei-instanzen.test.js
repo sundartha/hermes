@@ -4,7 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neben, nummerVorDemCommitAnhalten } from "../gemeinsam/offene-transaktion.js";

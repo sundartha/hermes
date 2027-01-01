@@ -196,7 +196,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
-  return { vermerk: await store.contractEndCleanupPending(BOOTSTRAP_MANDANT), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
+  return { freigabeOffen: (await store.tenantsPendingContractEndCleanup()).some(({ id }) => id === BOOTSTRAP_MANDANT), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
 }
 
 describe("Der Start leitet aus der aktiven Bootstrap-Nummer eine Haltezeile ab", () => {
@@ -226,11 +226,11 @@ describe("Der Start leitet aus der aktiven Bootstrap-Nummer eine Haltezeile ab",
   test("K2: kuendigt der Bootstrap-Mandant, haelt allein die abgeleitete Haltezeile seine Nummer, Grund platform_number_in_use", async () => {
     assert.equal(offeneHalte(nachDemStart).length, EINMAL);
     assert.equal(offeneZeilen(nachDemStart, ALERT_ZWECK).length, EINMAL);
-    const { vermerk, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(nachDemStart);
+    const { freigabeOffen, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(nachDemStart);
     assert.equal(alertOffenVorher, KEINE);
     assert.deepEqual(provisioner.log, []);
     assert.equal(nummerStatus, "active");
-    assert.equal(vermerk.numberReleasePending, true);
+    assert.equal(freigabeOffen, true, "die Nummern-Freigabe bleibt offen");
     assert.equal(eintraege.filter((eintrag) => GRUND_PLATTFORM.test(eintrag.detail)).length, EINMAL);
   });
 });

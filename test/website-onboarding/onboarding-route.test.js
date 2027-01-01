@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

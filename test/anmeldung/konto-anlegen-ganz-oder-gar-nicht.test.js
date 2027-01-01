@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/eingang.ts";
 import { schemaErneutAnwenden } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 

@@ -3,7 +3,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { sendeVorfall } from "../../src/anrufe/eingang.ts";
 import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";

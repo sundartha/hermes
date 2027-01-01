@@ -3,15 +3,7 @@ import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import {
-  webAuth,
-  webAuthAllowPending,
-  makeAccounts,
-  makeSessions,
-  signValue,
-  SESSION_COOKIE_NAME,
-} from "../../src/kundenkonto/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, SESSION_COOKIE_NAME, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

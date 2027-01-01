@@ -35,7 +35,7 @@ let base;
 before(async () => {
   const { operatorAuthPassThrough } = await import("../operator-route-app.js");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-  const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
+  const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
   app = express();
   app.use(express.json());
   app.use(

@@ -31,6 +31,7 @@ async function zweiInstanzen() {
 }
 
 const gespeichert = async (tenantId) => (await gemeinsam.query(SPALTEN_SQL, [tenantId])).rows[0];
+const freigabeOffen = async (speicher, tenantId) => (await speicher.tenantsPendingContractEndCleanup()).some(({ id }) => id === tenantId);
 
 test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest ihn", async () => {
   const { a, b, tenant } = await zweiInstanzen();
@@ -39,7 +40,7 @@ test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest 
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
-  assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
+  assert.equal(await freigabeOffen(b, tenant), true, "B führt den Kunden unter den offenen Nummern-Freigaben");
 });
 
 test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie aus der Zeile und setzt sie nicht auf NULL oder false zurueck", async () => {
@@ -50,7 +51,7 @@ test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie 
     [tenant, EINGANG],
   );
 
-  assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
+  assert.equal(await freigabeOffen(b, tenant), true, "B führt den Kunden unter den offenen Nummern-Freigaben");
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);

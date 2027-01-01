@@ -7,8 +7,7 @@ import { legeMandantAn, legeNummernAn, makePgTestStore } from "../pg-helpers.js"
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { NUMBER_DISPLAY_STATUS } from "../../src/begriffe/eingang.ts";
 import { nummerStatusText } from "../../src/i18n/eingang.ts";

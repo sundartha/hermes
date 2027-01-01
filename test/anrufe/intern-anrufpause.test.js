@@ -202,7 +202,7 @@ test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und
 });
 
 const { postJson } = await import("./routen-server.js");
-const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const VIELE = 1000;

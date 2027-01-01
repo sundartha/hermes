@@ -11,7 +11,7 @@ import { HTTP_OK, HTTP_PAYMENT_REQUIRED, ZIEL, aufbau, BASIS_ENV, rufe } from ".
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/eingang.ts";
 
 const KUNDEN = Object.freeze({ AUFGEBRAUCHT: "aufgebraucht", WECHSEL: "wechsel", NACHZAHLUNG: "nachzahlung" });
 const mandantVon = (name) => `t-${name}`;
