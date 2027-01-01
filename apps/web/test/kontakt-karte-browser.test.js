@@ -3,11 +3,12 @@ import { after, before, describe, test } from "node:test";
 import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { CARD, CARD_OPEN, CONTACT, COPY, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, assertDimmedOnce, openCardWith } from "./kontakt-karte-im-browser.js";
-import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const DESKTOP = Object.freeze({ width: 1440, height: 900 });
+const LAPTOP = Object.freeze({ width: 1280, height: 720, browserLanguage: "de-DE" });
 const PHONE = Object.freeze({ width: 320, height: 568 });
 const GERMAN_PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
 const GERMAN = Object.freeze({ browserLanguage: "de-DE" });
@@ -32,6 +33,8 @@ const START_OF_PAGE = "rgb(85, 34, 46)";
 const DIMMED_START_OF_PAGE = "rgb(47, 18, 26)";
 const BEHIND_CLOCK_PX = 50;
 const PRIVACY_IN_THE_FOOTER = `[...document.querySelectorAll("footer a")].find((link) => link.innerText.trim() === "Datenschutz")`;
+const COOKIE_QUESTION_OPEN = `(${isShown})(document.querySelector("[data-consent-root]"))`;
+const PAGE_END_PX = 20;
 const PLACE = "({ path: location.pathname, scrolled: scrollY })";
 const HEADING_AND_NEXT_TO_THE_CARD = `(() => {
   const { left, top, height } = document.querySelector("dialog[open] h2").getBoundingClientRect();
@@ -62,6 +65,11 @@ async function colorAcrossPage(tab, fromTopOfWindow) {
 }
 const colorBehindTheClock = (tab) => colorAcrossPage(tab, -BEHIND_CLOCK_PX);
 const colorAtTopOfWindow = (tab) => colorAcrossPage(tab, 0);
+
+async function colorAtEndOfPage(tab) {
+  const { end, width } = await tab.evaluate("({ end: document.documentElement.scrollHeight, width: innerWidth })");
+  return meanColorOnPage(tab, { left: 0, top: end - PAGE_END_PX, width, height: PAGE_END_PX });
+}
 
 const openCard = (tab, link = IN_THE_FOOTER) => openCardWith(tab, "Kontakt", link);
 
@@ -232,6 +240,17 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
       assert.equal(await tab.evaluate(CARD_OPEN), true, "Die Karte ist beim Markieren zugegangen");
       await tab.clickAt(beside.left, beside.top);
       await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+    }));
+
+  test("Öffnet jemand am Laptop beim ersten Besuch der AGB, noch mit offener Cookie-Frage, die Karte im Fuß, ist die Seite bis zum untersten Rand abgedunkelt", () =>
+    visit("/agb", LAPTOP, async (tab) => {
+      await tab.until("Die Cookie-Frage ist offen", COOKIE_QUESTION_OPEN);
+      await tab.evaluate('scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })');
+      await tab.settle();
+      const closed = await colorAtEndOfPage(tab);
+      await openCard(tab);
+      await tab.settle();
+      assertDimmedOnce(await colorAtEndOfPage(tab), closed, "Am untersten Rand der Seite");
     }));
 
   phoneTests(visit);
