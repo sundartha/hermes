@@ -77,6 +77,7 @@ for (const [fall, welt, aussage] of [
   ["Render den Auftrag für den Server ablehnt", { auftrag: { antwort: "abgelehnt" } }, SERVER_GESCHEITERT],
   ["der Deploy des Servers zu lange dauert und Render ihn auf Wunsch abbricht", { auftrag: { fertigNachMinuten: NIE } }, SERVER_GESCHEITERT],
   ["der Deploy des Servers zu lange dauert und Render den Abbruch nicht annimmt", { auftrag: { fertigNachMinuten: NIE, abbruchAntwort: "409" } }, SERVER_UNKLAR],
+  ["der Deploy des Servers live geht, kurz bevor Render den Abbruch beantwortet", { auftrag: { fertigNachMinuten: NIE, abbruchAntwort: "200, Deploy schon live" } }, SERVER_UNKLAR],
   ["der Deploy des Servers bei Render nie auftaucht", { auftrag: { antwort: "202 ohne Inhalt", sichtbarNachMinuten: NIE, fertigNachMinuten: NIE } }, SERVER_UNKLAR],
   ["die Produktion den Commit nicht meldet, obwohl Render live ist", { auftrag: { gemeldetNachMinuten: NIE } }, SERVER_UNKLAR],
   ["der Deploy der Website scheitert", { website: { endet: "build_failed" } }, `${NUR_SERVER} Prüfung in Ordnung.`],

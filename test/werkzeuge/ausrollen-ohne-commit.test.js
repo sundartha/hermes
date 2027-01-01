@@ -6,6 +6,8 @@ import { ausrollenStarten, repositoryAufGithub } from "../helpers/github-fuer-au
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const LETZTE_LAEUFE = 500;
+const VOR_DEM_LIVE_DEPLOY = -2880;
+const NACH_DEM_LIVE_DEPLOY = -60;
 const TABELLE_WEG = { "src/db/migrations/20270101110000_tabelle_weg.sql": "DROP TABLE alt;\n" };
 const SPALTE_WEG = { "src/db/migrations/20270101120000_spalte_weg.sql": "ALTER TABLE anruf DROP COLUMN alt;\n" };
 
@@ -91,6 +93,41 @@ test("Ohne Commit bekommt Render keinen Auftrag, wenn der neueste grün geprüft
   const { github, aelter, neuester } = dreiStaende(t);
   abgelehnt(await ohneCommitAusrollen(t, { github, live: neuester, laeufe: [{ commit: aelter, art: "gruen" }] }), new RegExp(`${aelter} ist älter als die Produktion`));
 });
+
+function zurueckgerollteProduktion(t) {
+  const github = repositoryAufGithub(t);
+  const live = github.stand();
+  const kaputt = github.commit();
+  const weitereDeploys = [{ id: "dep-kaputt", minute: VOR_DEM_LIVE_DEPLOY, commit: kaputt, trigger: "api", status: "deactivated" }];
+  return { kaputt, welt: { github, live, liveDurch: "rollback", laeufe: [{ commit: kaputt, art: "gruen" }], weitereDeploys } };
+}
+
+for (const [fall, spaetere] of [
+  ["zurückgerollt wurde", () => []],
+  ["zurückgerollt wurde und danach ein Deploy gescheitert ist", (commit) => [{ id: "dep-gescheitert", minute: NACH_DEM_LIVE_DEPLOY, commit, trigger: "manual", status: "build_failed" }]],
+]) {
+  test(`Ohne Commit bekommt Render keinen Auftrag, wenn die Produktion ${fall}, und das Protokoll verlangt einen neuen Start mit Commit`, ZEITGRENZE, async (t) => {
+    const { kaputt, welt } = zurueckgerollteProduktion(t);
+    const weitereDeploys = [...welt.weitereDeploys, ...spaetere(kaputt)];
+    abgelehnt(await ohneCommitAusrollen(t, { ...welt, weitereDeploys }), new RegExp(`zurückgerollt.*${kaputt}.*neu starten.*Commit eintragen`));
+  });
+}
+
+test("Nach einem Rollback wird ein eingetragener Commit ausgerollt", ZEITGRENZE, async (t) => {
+  const { kaputt, welt } = zurueckgerollteProduktion(t);
+  ausgerollt(await ausrollenStarten(t, { ...welt, commit: kaputt }), kaputt);
+});
+
+for (const [fall, rollback] of [
+  ["seit dem letzten Rollback wieder normal ausgerollt wurde", { minute: VOR_DEM_LIVE_DEPLOY, status: "deactivated" }],
+  ["der letzte Rollback gescheitert ist", { minute: NACH_DEM_LIVE_DEPLOY, status: "update_failed" }],
+]) {
+  test(`Ohne Commit rollt der Ablauf den neuesten grün geprüften Commit aus, wenn ${fall}`, ZEITGRENZE, async (t) => {
+    const { github, live, aelter, neuester } = dreiStaende(t);
+    const weitereDeploys = [{ id: "dep-rollback", commit: aelter, trigger: "rollback", ...rollback }];
+    ausgerollt(await ohneCommitAusrollen(t, { github, live, laeufe: [{ commit: neuester, art: "gruen" }], weitereDeploys }), neuester);
+  });
+}
 
 for (const [haekchen, bestaetigt] of [
   ["mit gesetztem Häkchen", "true"],
