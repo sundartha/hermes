@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { COMMIT_MUSTER, DEPLOY_ID, zeileBauen } from "./ausgabe.mjs";
-import { deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten } from "./deploy.mjs";
+import { deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten, ROLLBACK } from "./deploy.mjs";
 import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
@@ -38,7 +38,6 @@ const EXIT_OK = 0;
 const EXIT_ABWEICHUNG = 1;
 const LIVE = "live";
 const ABGELOEST = "deactivated";
-const ROLLBACK = "rollback";
 export const VORHER = "vorher";
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
 const ALTES_AUSLIEFERN = new Map([

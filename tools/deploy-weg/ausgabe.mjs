@@ -163,6 +163,10 @@ const KATALOG = new Map([
   ["rot_staging_lauf", "Rot: der letzte Staging-Lauf mit Prüfung war für Commit {commit} nicht grün"],
   ["rot_staging_ohne_beweis", "Rot: kein abgeschlossener Staging-Lauf hat Commit {commit} geprüft"],
   ["rot_aelter_als_produktion", "Rot: Commit {commit} ist älter als die Produktion; zurück geht es nur mit dem Ablauf notfall"],
+  [
+    "rot_zurueckgerollt",
+    "Rot: die Produktion wurde zurückgerollt, {commit} wird nicht von selbst gewählt. Zum Ausrollen neu starten und den Commit eintragen",
+  ],
   ["rot_migrationen_unlesbar", "Rot: die Migrationen bis Commit {commit} lassen sich nicht aus Git lesen"],
   ["migration_loescht", "Migration {migration} löscht oder benennt Tabellen oder Spalten um, oder sie ist nicht lesbar"],
   ["loeschung_bestaetigt", "Für Commit {commit} ist bestätigt, dass die laufende Version das Gelöschte nicht mehr liest"],

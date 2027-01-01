@@ -195,25 +195,34 @@ async function commitBestimmen(kontext, eingabe) {
   return null;
 }
 
+function wahlErlaubt({ ausgabe, selbstGewaehlt }, [server], commit) {
+  if (!selbstGewaehlt || !server.zurueckgerollt) return true;
+  ausgabe.melde("rot_zurueckgerollt", { commit });
+  return false;
+}
+
 export async function ausrollen({ einstellungen, commit: eingabe, ausgabe, uhr = ECHTE_UHR }) {
   const festhalten = (werte) => {
     if (einstellungen.ausgabeDatei !== null) ausgabenSchreiben(einstellungen.ausgabeDatei, werte);
   };
   if (!notfallErlaubt(einstellungen, ausgabe)) return false;
+  const selbstGewaehlt = eingabe === "";
   const kontext = {
     festhalten,
+    selbstGewaehlt,
     github: githubZugang(einstellungen),
     hermes: hermesZugang(einstellungen.produktionUrl),
     einstellungen,
     ausgabe,
     uhr,
     takte: DEPLOY_TAKTE,
-    loeschenBestaetigt: einstellungen.loeschenBestaetigt && eingabe !== "",
+    loeschenBestaetigt: einstellungen.loeschenBestaetigt && !selbstGewaehlt,
   };
   const commit = await commitBestimmen(kontext, eingabe);
   if (commit === null || !(await aufMaster(kontext, commit)) || !(await stagingGruen(kontext, commit))) return false;
   const dienste = await freieDienste(kontext);
-  if (dienste === null || !(await nachfolgerErlaubt(kontext, commit))) return false;
+  if (dienste === null || !wahlErlaubt(kontext, dienste, commit)) return false;
+  if (!(await nachfolgerErlaubt(kontext, commit))) return false;
   ausgabe.melde("darf_ausrollen", { commit });
   return diensteAusrollen(kontext, dienste, commit);
 }

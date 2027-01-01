@@ -9,11 +9,13 @@ const HTTP_ABGELEHNT_AB = 400;
 const HTTP_SERVERFEHLER_AB = 500;
 const API = "api";
 const LIVE = "live";
+const ABGEBROCHEN = "canceled";
+export const ROLLBACK = "rollback";
 export const AUSGANG = Object.freeze({ live: LIVE, gescheitert: "gescheitert", offen: "offen" });
 const ROTE_ENDZUSTAENDE = new Set([
   "build_failed",
   "update_failed",
-  "canceled",
+  ABGEBROCHEN,
   "pre_deploy_failed",
   "deactivated",
 ]);
@@ -88,7 +90,10 @@ export async function dienstFrei({ ausgabe }, { name, render }) {
   }
   const deploys = deploysAus(daten);
   const laufend = deploys.find(unfertig);
-  if (laufend === undefined) return { name, render, bekannt: new Set(deploys.map(({ id }) => id)) };
+  if (laufend === undefined) {
+    const zurueckgerollt = deploys.some((deploy) => deploy.status === LIVE && deploy.trigger === ROLLBACK);
+    return { name, render, zurueckgerollt, bekannt: new Set(deploys.map(({ id }) => id)) };
+  }
   ausgabe.melde("rot_deploy_laeuft", { dienst: name, status: statusWort(laufend.status) });
   return null;
 }
@@ -119,9 +124,9 @@ async function deployBeauftragen(kontext, { dienst, commit, bekannt, start }) {
 }
 
 async function deployAbbrechen({ render, ausgabe }, { id, dienst, commit }) {
-  const { status } = await render.abbrechen(id);
+  const { status, daten } = await render.abbrechen(id);
   ausgabe.melde("deploy_abgebrochen", { id, http: status });
-  if (status === HTTP_OK) return AUSGANG.gescheitert;
+  if (status === HTTP_OK && daten?.status === ABGEBROCHEN) return AUSGANG.gescheitert;
   ausgabe.melde("abbruch_nicht_angenommen", { dienst, commit });
   return AUSGANG.offen;
 }

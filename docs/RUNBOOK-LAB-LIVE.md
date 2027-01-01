@@ -88,6 +88,10 @@ ohne die Var bricht der Build ab).
      neuesten Commit auf `master` mit gruenem Staging-Lauf. Oder einen Commit
      mit 40 Zeichen eintragen. Danach im Lauf die Umgebung `produktion`
      freigeben ("Review deployments" -> "Approve and deploy").
+   - **Bestimmten Stand geprueft?** Dann genau diesen Commit eintragen, zum
+     Beispiel nach dem Hoertest (Schritt 5) oder dem Diff aus "Vorher". Beim
+     leeren Feld waehlt der Ablauf erst nach der Freigabe, und inzwischen kann
+     ein neuerer Commit gruen sein.
    - **Was er ablehnt**, bevor Render einen Auftrag bekommt: einen Commit, der
      nicht auf `master` steht, dessen letzter Staging-Lauf mit Pruefung nicht
      gruen war oder der aelter ist als die Produktion. Ebenso, solange bei
@@ -157,7 +161,7 @@ ohne die Var bricht der Build ab).
 5. **Hoertest:** Aendert ein Deploy den Prompt, die Sprach-Bausteine oder die
    Agent-Datei, vorher einen Testanruf ueber Staging machen: klingt der
    Agent richtig, sagt er das Richtige, in der richtigen Sprache und Stimme?
-   Erst danach nach Schritt 4 ausrollen.
+   Erst danach nach Schritt 4 ausrollen und genau diesen Commit eintragen.
 6. **Rollback:**
    - **Vorher `ausrollen` anhalten:** Einen laufenden oder wartenden Lauf von
      `ausrollen` auf GitHub abbrechen. Einen schon beauftragten Deploy stoppt das
@@ -169,6 +173,9 @@ ohne die Var bricht der Build ab).
      Render-Workspace (https://render.com/docs/rollbacks). Render schaltet
      dabei Auto-Deploy ab; bei `Hermes` ist es ohnehin aus. Danach mit `/healthz` pruefen,
      welcher Commit in der Produktion laeuft.
+   - **Danach wieder ausrollen:** Nach einem Rollback verlangt `ausrollen` einen
+     eingetragenen Commit, und zwar den mit der Korrektur. Mit leerem Feld haelt
+     er an, sonst ginge der kaputte Stand wieder live.
    - **Aeltester Stand:** Nicht vor `2539ee5a8` zurueckrollen, sonst koennen alle
      Gespraeche abbrechen. Grund: `docs/RUNBOOK-OUTBOUND.md`, "Ältere Stände in
      der Produktion".
