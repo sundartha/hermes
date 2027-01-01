@@ -224,6 +224,23 @@ test("Fehlt die Zeile beim Binden, schreibt kein spaeterer Schreibvorgang die Bi
   );
 });
 
+test("Ist das Anlegen eines Anrufs gescheitert, gilt er auch nach dem Binden nicht als mit dem Gespräch verbunden", async () => {
+  const { runner } = await makePgTestStore();
+  const a = makePgStore(runner);
+  await a.init();
+  await runner.withClient((client) => client.exec(ANLEGEN_ABGELEHNT_SQL));
+  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await assert.rejects(a.persistCall(call.id), /Anruf abgelehnt/);
+  const stand = { ...call, answeredAt: JETZT_ISO, elevenlabsConversationId: null, elBoundAt: null, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI };
+  const bindung = a.bindInboundElConversation(call.id, { conversationId: ZWEITE, nowIso: JETZT_ISO, stand });
+  assert.equal(await bindung.dauerhaft, true, "Testaufbau: das Binden wurde versucht");
+  assert.deepEqual(
+    { gespraech: bindung.call.elevenlabsConversationId, verbundenUm: bindung.call.elBoundAt },
+    { gespraech: null, verbundenUm: null },
+    "der Anruf steht nicht in der Datenbank und darf kein Gespräch tragen",
+  );
+});
+
 test("Ist der Anruf beendet, schreibt kein spaeterer Schreibvorgang die Bindung nach", async () => {
   const { a, runner, callId, standA } = await zweiInstanzen();
   await runner.withClient(async (client) => {
