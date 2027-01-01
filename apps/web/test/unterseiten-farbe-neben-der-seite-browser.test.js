@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { openCardWith } from "./kontakt-karte-im-browser.js";
+import { CARD_OPEN, openCardWith } from "./kontakt-karte-im-browser.js";
 import { AA_NORMAL_TEXT, contrastOf, RATIO_DECIMALS } from "./kontrast.js";
 import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 
@@ -24,6 +24,12 @@ const PAGES = [
   { where: "der Seite zum Minutenverbrauch", path: "/minutenverbrauch" },
 ];
 
+const LEGAL_PAGES = [
+  { where: "dem Impressum", path: "/impressum" },
+  { where: "dem Datenschutz", path: "/datenschutz" },
+  { where: "den AGB", path: "/agb" },
+];
+
 const CONTACT_IN_THE_FOOTER = `document.querySelector('footer a[href^="mailto:"]')`;
 const END_OF_PAGE = "document.documentElement.scrollHeight";
 const START_OF_PAGE = "0";
@@ -34,6 +40,13 @@ const NECESSARY_ONLY = "Nur notwendige";
 const COOKIE_QUESTION_GONE = `!(${isShown})(document.querySelector("[data-consent-root]"))`;
 const SIGN_IN_COLOR = `getComputedStyle([...document.querySelectorAll("header a")].find((link) => link.innerText.trim() === "Anmelden")).color`;
 const EMPTY_PART_OF_THE_HEADER = Object.freeze({ left: 600, top: 5, width: 300, height: 40 });
+const BETWEEN_LOGO_AND_SIGN_IN = `(() => {
+  const links = [...document.querySelectorAll("header a")].filter((link) => link.checkVisibility());
+  const logo = links[0].getBoundingClientRect();
+  const signIn = links.find((link) => link.innerText.trim() === "Anmelden").getBoundingClientRect();
+  return { left: logo.right, top: 0, width: signIn.left - logo.right, height: signIn.bottom };
+})()`;
+const LARGEST_COLOR_STEP = 3;
 
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
@@ -42,6 +55,27 @@ const hexOf = (channels) => `#${channels.map((value) => value.toString(HEX_RADIX
 
 async function scrollTo(tab, place) {
   await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+  await tab.settle();
+}
+
+async function assertSameColorAsHeader(tab, when) {
+  const header = await meanColorOnPage(tab, await tab.evaluate(BETWEEN_LOGO_AND_SIGN_IN));
+  const beside = channelsOf(await tab.evaluate(COLOR_BESIDE_PAGE));
+  const step = Math.max(...beside.map((value, channel) => Math.abs(value - header[channel])));
+  assert.ok(step <= LARGEST_COLOR_STEP, `${when}: Die Fläche hinter der Uhr ist rgb(${beside}), der Kopf darunter im Mittel rgb(${header}). Das sind ${step} Stufen Unterschied, erlaubt sind ${LARGEST_COLOR_STEP}`);
+}
+
+async function openCardFromTopOfPage(tab) {
+  await tab.evaluate(`${CONTACT_IN_THE_FOOTER}.focus({ preventScroll: true })`);
+  await tab.press("Enter");
+  await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
+  await tab.settle();
+  assert.equal(await tab.evaluate("scrollY"), 0, "Die Seite steht bei offener Karte nicht mehr ganz oben");
+}
+
+async function closeCard(tab) {
+  await tab.press("Escape");
+  await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
   await tab.settle();
 }
 
@@ -93,6 +127,27 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
         await openCardWith(tab, "Kontakt", CONTACT_IN_THE_FOOTER);
         await tab.settle();
         assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_FOOTER_CLOTH);
+      }));
+  }
+
+  for (const { where, path } of LEGAL_PAGES) {
+    test(`Steht jemand am Handy ganz oben auf ${where}, hat die Fläche hinter der Uhr dieselbe Farbe wie der Kopf mit seinem Korn`, () =>
+      visit(path, PHONE, (tab) => assertSameColorAsHeader(tab, "Ganz oben")));
+
+    test(`Öffnet jemand am Handy ganz oben auf ${where} die Kontakt-Karte, ist die Fläche hinter der Uhr so dunkel wie der abgedunkelte Kopf, und nach dem Schließen wieder so hell wie er`, () =>
+      visit(path, PHONE, async (tab) => {
+        await openCardFromTopOfPage(tab);
+        await assertSameColorAsHeader(tab, "Bei offener Karte");
+        await closeCard(tab);
+        await assertSameColorAsHeader(tab, "Nach dem Schließen");
+      }));
+
+    test(`Rollt jemand am Handy auf ${where} ans Ende, hat die Fläche unter dem Fuß dessen Farbe, und zurück am Anfang wieder die des Kopfes`, () =>
+      visit(path, PHONE, async (tab) => {
+        await scrollTo(tab, END_OF_PAGE);
+        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
+        await scrollTo(tab, START_OF_PAGE);
+        await assertSameColorAsHeader(tab, "Zurück am Anfang");
       }));
   }
 

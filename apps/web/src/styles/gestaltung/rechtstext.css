@@ -37,6 +37,12 @@ body:has(.rt) > .kopf,
 
 /* ---------------------------------------------------------------- Kopfleiste und Band */
 
+/* Die mittlere Farbe der Kopfleiste mit ihrem Korn, hell und unter dem Schleier. Ändert sich das Korn, ändern sich beide. */
+body.neu:has(.rt) {
+  --grund: #4c1e29;
+  --grund-dunkel: #2c1118;
+}
+
 /* Die Kopfleiste geht ohne Kante in das Band über und beginnt auf derselben Linie. */
 body:has(.rt) > .kopf {
   padding-inline: var(--rand);
