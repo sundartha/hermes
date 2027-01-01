@@ -10,9 +10,6 @@ import { macheKundendaten } from "../src/kundendaten/eingang.ts";
 import * as pgSpeicher from "../src/store/pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibvorgaenge, macheSpeicherSperre } from "../src/store/pg.js";
-import { macheAnrufSpeicher } from "../src/store/anruf-speicher.ts";
-import { macheSchreibreihe } from "../src/store/schreibreihe.ts";
-import { macheWacheRegister } from "../src/store/wache-register.ts";
 import { mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
@@ -239,17 +236,15 @@ export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunde
 export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), einstellungenFristMs, ...optionen } = {}) {
-  const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
-  const gemeinsam = { schreibvorgaenge, schreibreihe: macheSchreibreihe(schreibvorgaenge), wache: macheWacheRegister() };
-  const speicher = {
-    ...pgSpeicher.makePgStore(runner, { ...optionen, einstellungenFristMs, ...gemeinsam }),
-    ...macheAnrufSpeicher({ ...verbindungen, ...gemeinsam }),
-  };
+  const speicher = pgSpeicher.macheSpeicher(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
   speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
+  const leseVerbindung = runner;
+  const schreibVerbindung = schreibvorgaenge.laeufer(runner);
+  const verbindungen = { lesend: leseVerbindung, schreibend: schreibVerbindung };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, einstellungenFristMs });
   const nummerndaten = macheNummerndaten({ ...speicher, ...verbindungen, kundendaten });
-  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...nummerndaten };
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...macheAnrufdaten(verbindungen), ...nummerndaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;

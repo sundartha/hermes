@@ -8,6 +8,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const ZEILE_SQL = `SELECT idp_subject FROM tenant WHERE id = $1`;
 
@@ -54,6 +55,7 @@ async function onboard(speicher, koerper) {
   app.use(
     makeOnboardRoutes({
       store: speicher,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(speicher),
       config: konfiguration,
       audit: () => {},
       provisioning: {},
@@ -86,7 +88,7 @@ test("Kriterium 2: die idp_subject von A findet eine schon laufende Instanz B, o
   await a.schreibvorgaengeAbwarten();
 
   assert.equal(await gespeichert(tenant), sub);
-  assert.equal(await b.mandantZuAnmeldung(sub), tenant);
+  assert.equal(await mandantZuAnmeldungIn(b)(sub), tenant);
 });
 
 test("Kriterium 3: ein Onboarding ohne idpSubject schreibt keine idp_subject", async () => {

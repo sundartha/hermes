@@ -6,6 +6,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 async function speicherOhneLesbareAnmeldungen() {
   const { store, db } = await makePgTestStore();
@@ -20,6 +21,7 @@ test("Onboarding mit Anmeldung: kann die Kundensuche nicht lesen -> 503 persiste
   app.use(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config: withConfigNamespaces({
         maxNumbersPerTenant: 1,
         provisioningEnabled: false,

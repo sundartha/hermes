@@ -7,6 +7,7 @@ import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 
 async function zweiteInstanz() {
   const speicher = makePgStoreMitSperre({
@@ -42,6 +43,7 @@ before(async () => {
     makeOnboardRoutes({
       operatorAuth: operatorAuthPassThrough(),
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       provisioning: {
         queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test1" } }),
         runProvisioningDrainExclusive: async () => {},
@@ -115,7 +117,7 @@ test("Ein neuer Kunde ist nach der Anmeldung aktiv, traegt Name und Anmeldung, u
   assert.equal(zeile.status, "active");
   assert.equal(zeile.owner_name, "Ada");
   assert.equal(zeile.idp_subject, "sub-ada");
-  assert.equal(await (await zweiteInstanz()).mandantZuAnmeldung("sub-ada"), "t_sub-ada");
+  assert.equal(await mandantZuAnmeldungIn(await zweiteInstanz())("sub-ada"), "t_sub-ada");
 });
 
 test("Ein mehrteiliger Nachname bleibt bei der Anmeldung vollstaendig, die Anrede nimmt nur den Vornamen", async () => {

@@ -8,6 +8,7 @@ import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const neuerSpeicher = async () => (await makePgTestStore()).store;
 
@@ -27,6 +28,7 @@ async function wiederholung(tenantId, ergebnis) {
   const protokoll = [];
   const router = makeOnboardRoutes({
     store: speicher,
+    mandantZuAnmeldung: mandantZuAnmeldungIn(speicher),
     config,
     audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
     provisioning: { triggerTenantProvisioning: async () => ergebnis },

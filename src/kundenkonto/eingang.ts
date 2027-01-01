@@ -38,6 +38,7 @@ export {
 export { mountCookieConsentLog } from "./cookie-consent-log.ts";
 export { scheduleSessionRetention } from "./session-aufbewahrung.ts";
 export { makeAccounts, newestAccountIfUnanimousEmail } from "./konten-ablage.ts";
+export { makeMandantZuAnmeldung } from "./mandant-zu-anmeldung.ts";
 export { makeSessions } from "./sitzungen-ablage.ts";
 export { makePortalStore } from "./portal.ts";
 export { makeLoginBremse } from "./login-bremse.ts";

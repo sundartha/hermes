@@ -203,6 +203,7 @@ test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und
 
 const { postJson } = await import("./routen-server.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const VIELE = 1000;
@@ -218,6 +219,7 @@ const ONBOARD_ABLEHNUNGEN = [
 function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn = false } = {}) {
   return makeOnboardRoutes({
     store: speicher,
+    mandantZuAnmeldung: mandantZuAnmeldungIn(speicher),
     config: {
       ...config,
       provisioning: {

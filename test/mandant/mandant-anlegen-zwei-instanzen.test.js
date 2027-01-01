@@ -8,6 +8,7 @@ import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const HTTP_OK = 200;
 
@@ -41,6 +42,7 @@ async function anmelden(store, body) {
     makeOnboardRoutes({
       operatorAuth: operatorAuthPassThrough(),
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       provisioning: PROVISIONING,
       audit: () => {},
       config: withConfigNamespaces({

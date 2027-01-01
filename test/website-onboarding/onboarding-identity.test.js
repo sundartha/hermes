@@ -5,12 +5,14 @@ import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { postJson } from "../anrufe/routen-server.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 async function startOnboardApp() {
   const { store } = await makePgTestStore();
   return startRouterApp(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config: withConfigNamespaces({
         maxNumbersPerTenant: 1,
         provisioningEnabled: false,

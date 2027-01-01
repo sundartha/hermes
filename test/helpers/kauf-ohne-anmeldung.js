@@ -16,6 +16,7 @@ import { neuerBrowser } from "./kasse-im-browser.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { abmelden, kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
+import { mandantZuAnmeldungIn } from "./mandant-zu-anmeldung.js";
 
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
@@ -96,7 +97,7 @@ async function starten(t, anbieter, einstellungen) {
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
-  app.use(makeOnboardRoutes({ store, config: eigene, audit: protokollieren, provisioning, operatorAuth: betreiberzugang }));
+  app.use(makeOnboardRoutes({ store, mandantZuAnmeldung: mandantZuAnmeldungIn(store), config: eigene, audit: protokollieren, provisioning, operatorAuth: betreiberzugang }));
   await betreiberzugang.zeitplaeneAnmelden();
   await bisDatenbankRuhig(runner);
   const server = await new Promise((fertig) => {
