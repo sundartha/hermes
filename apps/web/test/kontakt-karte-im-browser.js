@@ -45,11 +45,12 @@ export const CARD = `(() => {
 })()`;
 export const CARD_OPEN = `${CARD} !== null`;
 export const COPY = `${OPEN_CARD}.querySelector("b + button")`;
+export const CROSS = `${OPEN_CARD}.querySelector('[aria-label="Schließen"]')`;
 export const FOCUSED_LINK = `document.activeElement.closest("a")?.innerText ?? "kein Verweis"`;
 
 export const WAYS_TO_CLOSE_CARD = Object.entries({
   Escape: (tab) => tab.press("Escape"),
-  Kreuz: (tab) => tab.clickOn("Schließen", `${OPEN_CARD}.querySelector('[aria-label="Schließen"]')`),
+  Kreuz: (tab) => tab.clickOn("Schließen", CROSS),
   daneben: (tab) => tab.clickAt(NEXT_TO_THE_CARD, NEXT_TO_THE_CARD),
 });
 
