@@ -16,6 +16,7 @@ import { legalTextBlocks } from "../../lib/legal-text.js";
 import { t } from "../../lib/i18n.js";
 import "../../styles/gestaltung/unterseiten.css";
 import "../../styles/startseite/desktop/fuss.css";
+import "../../styles/gestaltung/seitenkopf.css";
 import "../../styles/gestaltung/rechtstext.css";
 
 const { slug, noindex = false } = Astro.props;
@@ -35,17 +36,17 @@ const anker = (lang, index) => `${lang}-${index + 1}`;
   descriptionKey={descriptionKey}
   fussAlsTafel
 >
-  <div class={`titelband rt-band rt-${slug}`}>
+  <div class={`titelband seitenkopf rt-band rt-${slug}`}>
     <h1><BiText en={en.title} de={de.title} /></h1>
-    <Text tag="div" class="rt-wozu" schluessel={`rechtstext.${slug}.wozu`} />
-    <span class="rt-gast" aria-hidden="true"></span>
+    <Text tag="div" class="seitenkopf-zeile" schluessel={`rechtstext.${slug}.wozu`} />
+    <span class="seitenkopf-motiv" aria-hidden="true"></span>
     <img class="rt-fluegel" src="/assets/home/reel-fluegel-klein.webp" width="434" height="657" alt="" />
   </div>
   <div class="borte" aria-hidden="true"></div>
   <div class={`rt rt-${slug}`}>
     <div class="rt-wand">
       <div class="rt-fest">
-        <span class="rt-nische" aria-hidden="true"><span class="rt-bogen"><span class="rt-gast"></span></span></span>
+        <span class="rt-nische" aria-hidden="true"><span class="rt-bogen"><span class="seitenkopf-motiv"></span></span></span>
         {mitVerzeichnis ? (
           <details class="rt-inhalt">
             <Text tag="summary" schluessel="rechtstext.inhalt" />
