@@ -92,7 +92,7 @@ test("Ein Merge an README.md und src/anrufe/routen/voice.ts baut sofort, auch be
 });
 
 for (const pfad of [
-  "src/telephony/adapters/telnyx/voice.js",
+  "src/telephony/adapters/telnyx/voice.ts",
   "src/routes/stripe-webhook.ts",
   "src/mcp/routen/mcp.js",
   "src/kundenkonto/routen/api-onboard.ts",

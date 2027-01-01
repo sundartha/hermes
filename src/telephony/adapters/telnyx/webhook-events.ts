@@ -12,7 +12,24 @@ const EREIGNIS_VON_TYP = Object.freeze({
   "call.playback.ended": CALL_CONTROL_EREIGNIS.WIEDERGABE_ENDE,
 });
 
-const oderNichts = (form) => form.optional().catch(undefined);
+interface Posten {
+  bein: string;
+  betrag: unknown;
+}
+
+interface Kostenmeldung {
+  betraege: { bein: string; kostenMikroUsd: number }[];
+  fehlend: number;
+}
+
+interface Diagnose {
+  callDurationS?: number;
+  hangupCause?: string;
+  hangupSource?: string;
+  sipHangupCause?: string;
+}
+
+const oderNichts = (form: z.ZodString) => form.optional().catch(undefined);
 
 const TEXT = oderNichts(z.string().min(1));
 const URSACHE = oderNichts(z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,48}$/));
@@ -22,7 +39,7 @@ const ZEITPUNKT = z.unknown().transform((wert) => {
 });
 
 const OHNE_NULL = z.unknown().transform((wert) => wert ?? {});
-const angaben = (form) => OHNE_NULL.pipe(felder(form));
+const angaben = <T extends z.ZodRawShape>(form: T) => OHNE_NULL.pipe(felder(form));
 
 const MELDUNG = angaben({
   data: angaben({ event_type: z.unknown(), occurred_at: ZEITPUNKT, payload: z.unknown() }),
@@ -52,11 +69,13 @@ const STATUSMELDUNG = z
     }),
   );
 
-function nurVorhandene(werte) {
+function nurVorhandene(werte: Record<string, string | undefined>): Record<string, string> {
   return Object.fromEntries(Object.entries(werte).flatMap(([name, wert]) => (wert === undefined ? [] : [[name, wert]])));
 }
 
-export function parseCallControlEvent(body) {
+export function parseCallControlEvent(
+  body: unknown,
+): { ereignis: string | null; callControlId: unknown } & Record<string, unknown> {
   const { data } = MELDUNG.parse(body);
   const leitung = LEITUNG.parse(data.payload);
   const typ = String(data.event_type);
@@ -76,7 +95,7 @@ export function parseCallControlEvent(body) {
   };
 }
 
-export function parseWiedergabeStatus(body) {
+export function parseWiedergabeStatus(body: unknown): unknown {
   const { data } = MELDUNG.parse(body);
   return WIEDERGABE.parse(data.payload).status ?? null;
 }
@@ -91,7 +110,7 @@ const KOSTEN_NUTZLAST = z.object({
   cost_parts: z.array(z.object({ currency: z.literal(KOSTEN_WAEHRUNG).nullish() })).nullish(),
 });
 
-function mikroUsdAus(betrag) {
+function mikroUsdAus(betrag: unknown): number | null {
   const mikroCent = parseDecimalToMicroCents(String(betrag));
   return mikroCent === null ? null : Math.round(mikroCent / MIKRO_CENT_JE_MIKRO_USD);
 }
@@ -100,19 +119,19 @@ const KOSTEN_FORMULAR = "call-cost-events";
 const FORMULAR = z.record(z.string(), z.unknown()).catch({});
 const KOSTEN_FORMULARFELD = /^CallCost\[(.*)\]$/;
 
-function postenAusEreignis(nutzlast) {
+function postenAusEreignis(nutzlast: unknown): Posten[] {
   const { success, data } = KOSTEN_NUTZLAST.safeParse(nutzlast);
   return success ? [{ bein: data.call_control_id, betrag: data.total_cost }] : [];
 }
 
-function postenAusFormular(formular) {
+function postenAusFormular(formular: Record<string, unknown>): Posten[] {
   return Object.entries(formular).flatMap(([feld, betrag]) => {
     const [, bein] = KOSTEN_FORMULARFELD.exec(feld) ?? [];
     return bein === undefined ? [] : [{ bein, betrag }];
   });
 }
 
-function kostenpostenAus(body) {
+function kostenpostenAus(body: unknown): Posten[] | null {
   const { data } = MELDUNG.parse(body);
   if (data.event_type === KOSTEN_EREIGNIS) return postenAusEreignis(data.payload);
   const formular = FORMULAR.parse(body);
@@ -120,7 +139,7 @@ function kostenpostenAus(body) {
   return quelle === KOSTEN_FORMULAR ? postenAusFormular(formular) : null;
 }
 
-export function parseKostenmeldung(body) {
+export function parseKostenmeldung(body: unknown): Kostenmeldung | null {
   const posten = kostenpostenAus(body);
   if (posten === null) return null;
   const betraege = posten.flatMap(({ bein, betrag }) => {
@@ -130,7 +149,7 @@ export function parseKostenmeldung(body) {
   return { betraege, fehlend: Math.max(posten.length, 1) - betraege.length };
 }
 
-export function parseLifecycleEvent(body) {
+export function parseLifecycleEvent(body: unknown): { status: unknown; diagnostics: Diagnose; gemeldetUm?: string } {
   const meldung = STATUSMELDUNG.parse(body);
   const dauerS = Number.parseInt(String(meldung.CallDuration), 10);
   return {
@@ -147,7 +166,7 @@ export function parseLifecycleEvent(body) {
   };
 }
 
-export function parseSpeakOutcome(body) {
+export function parseSpeakOutcome(body: unknown): ReturnType<typeof parseSpeakEvent> {
   return parseSpeakEvent(body);
 }
 

@@ -38,7 +38,7 @@ const VERBOTEN = {
     ["stillgelegten Wahlweg nutzen", wortsperre("tote-wahlwege"), "() => originateViaCallControl()"],
     ...BELEGABRUF,
   ],
-  "src/telephony/adapters/telnyx/voice.js": BELEGABRUF,
+  "src/telephony/adapters/telnyx/voice.ts": BELEGABRUF,
   "src/elevenlabs/convai.ts": OVERRIDE_SCHREIBEN,
   "src/store/probe-regeln.js": [
     ["Cent-Stand direkt setzen", centSperre, "(t) => { t.costCents = 1; }"],
@@ -46,6 +46,7 @@ const VERBOTEN = {
   ],
   "src/billing/webhook.ts": HANDPRUEFUNG,
   "src/elevenlabs/inbound-initiation.ts": HANDPRUEFUNG,
+  "src/telephony/adapters/telnyx/webhook-events.ts": HANDPRUEFUNG,
 };
 
 for (const [datei, faelle] of Object.entries(VERBOTEN)) {
