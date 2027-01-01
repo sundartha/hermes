@@ -3,7 +3,7 @@ import { startFrist, jetztDatum } from "../utils/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
-import { mitZeitgrenze } from "./webhook-zustellung.js";
+import { mitZeitgrenze } from "./zeitgrenze.ts";
 
 import * as ops from "./state-ops.js";
 
