@@ -523,8 +523,9 @@ function istAufbauAufruf(zugriff) {
   return zugriff.parent.type === "CallExpression" && zugriff.parent.callee === zugriff;
 }
 
-function speicherAbgleich(context, { fassade, speicher, exporte, aufbau }) {
+function speicherAbgleich(context, { fassade, speicher, ergaenzt, exporte, aufbau }) {
   return (node) => {
+    for (const { unlesbar } of ergaenzt) if (unlesbar) context.report({ node, messageId: "unlesbar", data: unlesbar });
     for (const quelle of speicher) {
       const { wert, unlesbar } = ausgewertet(quelle.datei, () => speicherNamen(context.cwd, quelle));
       if (unlesbar) context.report({ node, messageId: "unlesbar", data: unlesbar });
@@ -560,17 +561,10 @@ const speicherFassade = {
   },
   create(context) {
     const [{ fassade, speicher, dazu }] = context.options;
-    const eingang = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
+    const { wert: exporte, unlesbar } = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
+    if (unlesbar) return { Program: (node) => context.report({ node, messageId: "unlesbar", data: unlesbar }) };
     const ergaenzt = dazu.map((quelle) => ausgewertet(quelle.datei, () => speicherNamen(context.cwd, quelle)));
-    const unlesbar = [eingang, ...ergaenzt].map((ergebnis) => ergebnis.unlesbar).filter(Boolean);
-    if (unlesbar.length > 0)
-      return {
-        Program: (node) => {
-          for (const data of unlesbar) context.report({ node, messageId: "unlesbar", data });
-        },
-      };
-    const exporte = eingang.wert;
-    const zusammengesetzt = new Set([...exporte, ...ergaenzt.flatMap(({ wert }) => wert)]);
+    const zusammengesetzt = new Set([...exporte, ...ergaenzt.flatMap(({ wert }) => wert ?? [])]);
     const inDerFassade = pfadInDerWurzel(context.cwd, context.filename) === fassade;
     const aufbau = new Set();
     const pruefen = (node, { name, speicher: zugriffAuf }) => {
@@ -597,7 +591,7 @@ const speicherFassade = {
         if (node.id.type !== "ObjectPattern" || !istSpeicher(node.init)) return;
         for (const eigenschaft of node.id.properties) pruefen(eigenschaft, { name: schluesselName(eigenschaft), speicher: node.init });
       },
-      "Program:exit": inDerFassade ? speicherAbgleich(context, { fassade, speicher, exporte, aufbau }) : () => {},
+      "Program:exit": inDerFassade ? speicherAbgleich(context, { fassade, speicher, ergaenzt, exporte, aufbau }) : () => {},
     };
   },
 };
