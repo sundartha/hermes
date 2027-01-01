@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { makeInternStatusRoutes } from "../../src/routes/intern-status.js";
+import { makeInternStatusRoutes } from "../../src/routes/intern-status.ts";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { konfigurationMit } from "./konfiguration-mit.js";
 import { bearer, konfiguration, SCHLUESSEL, STATUS_PATH, mitStatusroute, FALSCHER_SCHLUESSEL } from "./statusroute-hilfe.mjs";

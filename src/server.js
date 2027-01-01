@@ -5,7 +5,7 @@ import * as speicher from "./store/eingang.js";
 import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten, macheAnrufAnlegen } from "./anrufdaten/eingang.ts";
 import { macheBetriebsdaten } from "./betrieb/eingang.ts";
-import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
+import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.ts";
 import { posteingangsdaten, qualifiesAsInboxEntry } from "./posteingang/eingang.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
