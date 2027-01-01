@@ -6,6 +6,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 async function startOnboardApp() {
   const { store } = await makePgTestStore();
@@ -14,6 +15,7 @@ async function startOnboardApp() {
   app.use(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config: withConfigNamespaces({
         maxNumbersPerTenant: 5,
         provisioningEnabled: false,

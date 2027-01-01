@@ -12,6 +12,7 @@ import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const SUB = "sub-anmeldung";
@@ -100,6 +101,7 @@ function zugang(t, runner) {
     const app = await startRouterApp(
       makeOnboardRoutes({
         store,
+        mandantZuAnmeldung: mandantZuAnmeldungIn(store),
         config: withConfigNamespaces({
           ...OHNE_EL_ZUGANG,
           provisioningEnabled: false,

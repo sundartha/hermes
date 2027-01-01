@@ -13,6 +13,7 @@ import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { legeNummernAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 export const MANDANT = "t_ausloesen";
@@ -257,7 +258,7 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
       next();
     };
     const operatorAuth = { ...operatorAuthPassThrough(), adminMw: meldeAnkunft };
-    const app = await startRouterApp(makeOnboardRoutes({ store, config, audit: () => {}, provisioning: orchestrator, operatorAuth }));
+    const app = await startRouterApp(makeOnboardRoutes({ store, mandantZuAnmeldung: mandantZuAnmeldungIn(store), config, audit: () => {}, provisioning: orchestrator, operatorAuth }));
     t.after(app.close);
     const senden = async (pfad, angaben = {}) => {
       const antwort = await abrufMitFrist(`${app.base}${pfad}`, {

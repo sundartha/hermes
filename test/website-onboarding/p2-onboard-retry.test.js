@@ -31,10 +31,10 @@ async function startRetryApp({ state, provisioning }) {
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
+      mandantZuAnmeldung: async () => null,
       store: {
         load: () => state,
         withStoreLock: (fn) => Promise.resolve().then(fn),
-        mandantZuAnmeldung: async () => null,
         tenantActiveSubscriber: (tenantId, minLevel) =>
           tenantActiveSubscriber(state.tenants.find(({ id }) => id === tenantId), minLevel),
       },

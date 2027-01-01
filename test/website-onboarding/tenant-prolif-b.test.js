@@ -7,6 +7,7 @@ import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { postJson } from "../anrufe/routen-server.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const SHARED_EMAIL = "shared@x";
 const SUB_1 = "u1";
@@ -24,6 +25,7 @@ async function speicherMitGemergtemZweitSub() {
 async function onboardingStarten(store, queueProvisioning) {
   const router = makeOnboardRoutes({
     store,
+    mandantZuAnmeldung: mandantZuAnmeldungIn(store),
     config: withConfigNamespaces({
       maxNumbersPerTenant: 1,
       provisioningEnabled: true,
@@ -55,8 +57,8 @@ async function gespeicherterBestand(store, runner) {
 
 test("tenant-prolif-b: ein Login nach dem Start ist ohne Neustart und ohne Bindung im Speicher aufloesbar (kein Race)", async () => {
   const { store } = await speicherMitGemergtemZweitSub();
-  assert.equal(await store.mandantZuAnmeldung(SUB_2), TENANT_1, "gemergter sub sofort aufloesbar (ohne reinit)");
-  assert.equal(await store.mandantZuAnmeldung(SUB_1), TENANT_1, "Primaer-sub sofort aufloesbar (ohne reinit)");
+  assert.equal(await mandantZuAnmeldungIn(store)(SUB_2), TENANT_1, "gemergter sub sofort aufloesbar (ohne reinit)");
+  assert.equal(await mandantZuAnmeldungIn(store)(SUB_1), TENANT_1, "Primaer-sub sofort aufloesbar (ohne reinit)");
 });
 
 for (const [fall, { sub, tenantId, gefunden }, ergebnis] of [

@@ -23,6 +23,7 @@ process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const ANRUF_SQL = "SELECT id, tenant_id, status, call_control_id FROM call WHERE to_e164 = $1";
@@ -89,7 +90,7 @@ async function rufeAn(hermes, ziel) {
 }
 
 async function zeileZu({ db }, ziel) {
-  const mandant = await speicher.mandantZuAnmeldung(LOGIN_SUB);
+  const mandant = await mandantZuAnmeldungIn(speicher)(LOGIN_SUB);
   return db.transaction(async (transaktion) => {
     await transaktion.query(MANDANT_SETZEN_SQL, [mandant]);
     const { rows } = await transaktion.query(ANRUF_SQL, [ziel]);
@@ -98,7 +99,7 @@ async function zeileZu({ db }, ziel) {
 }
 
 async function fristVon({ db }, callId, art) {
-  const mandant = await speicher.mandantZuAnmeldung(LOGIN_SUB);
+  const mandant = await mandantZuAnmeldungIn(speicher)(LOGIN_SUB);
   return db.transaction(async (transaktion) => {
     await transaktion.query(MANDANT_SETZEN_SQL, [mandant]);
     const { rows } = await transaktion.query(FRIST_SQL, [callId, art]);
