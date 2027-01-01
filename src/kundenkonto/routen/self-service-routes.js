@@ -439,7 +439,7 @@ async function kasseDesBesuchers(dienste, req, { gezeigt, email, eintrag }) {
   const sessionId = kassenKennung(config, req);
   if (!sessionId) return { kasse: null };
   const hindernis = sessionId === gezeigt ? await emailHindernis(dienste, email) : KASSE_ABGELAUFEN;
-  if (hindernis) return { kasse: await kasseDesBrowsers(dienste, req), hindernis };
+  if (hindernis || !eintrag) return { kasse: await kasseDesBrowsers(dienste, req), hindernis };
   const kasse = await haltZustimmungFest(billing, sessionId, eintrag);
   return { kasse: kasse && { ...kasse, sessionId } };
 }
@@ -458,11 +458,11 @@ async function gibKundenFrei(dienste, req, { res, kasse, eintrag }) {
     if (!(await aboLaeuftBeiStripe(billing, customerId))) return kasseAbgelaufen(res);
     return aboVonStripeUebernehmen(dienste, req, res);
   }
-  await billing.setCheckoutSessionMetadata(kasse.sessionId, eintrag);
+  if (eintrag) await billing.setCheckoutSessionMetadata(kasse.sessionId, eintrag);
   res.json({ bereit: true });
 }
 
-async function meldeBereit(dienste, req, res) {
+async function meldeBereit(dienste, req, { res, haeltFest }) {
   const { billing, config, store } = dienste;
   const tenant = req.tenant?.tenantId;
   const { kasse: gezeigt, email, sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
@@ -471,7 +471,7 @@ async function meldeBereit(dienste, req, res) {
   if (zustimmungFehlt) return res.status(zustimmungFehlt.status).json(zustimmungFehlt.koerper);
   const vorhanden = tenant && (await aboLautKopie(store, tenant));
   if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
-  const eintrag = zustimmungsEintrag(aktuell.text, jetztDatum());
+  const eintrag = haeltFest ? zustimmungsEintrag(aktuell.text, jetztDatum()) : null;
   const { kasse, hindernis } = tenant
     ? { kasse: await kasseDesBrowsers(dienste, req) }
     : await kasseDesBesuchers(dienste, req, { gezeigt, email, eintrag });
@@ -634,7 +634,13 @@ export function makeSelfServiceRoutes({
   router.post(
     "/api/self-service/billing/checkout-bereit",
     kassenZugang,
-    asyncBilling((req, res) => meldeBereit(kassenDienste, req, res), billingUnavailable),
+    asyncBilling((req, res) => meldeBereit(kassenDienste, req, { res, haeltFest: true }), billingUnavailable),
+  );
+
+  router.post(
+    "/api/self-service/billing/checkout-pruefung",
+    kassenZugang,
+    asyncBilling((req, res) => meldeBereit(kassenDienste, req, { res, haeltFest: false }), billingUnavailable),
   );
 
   router.get(

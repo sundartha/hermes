@@ -17,9 +17,11 @@ const HTTP_NICHT_VERFUEGBAR = 503;
 const JE_SERVER = 10;
 const KASSE_OEFFNEN = "/api/self-service/billing/checkout-session";
 const KNOPF_DRUECKEN = "/api/self-service/billing/checkout-bereit";
+const VORAB_PRUEFEN = "/api/self-service/billing/checkout-pruefung";
 const STRIPE_KASSEN = "/v1/checkout/sessions";
 const KASSE_GEPRUEFT = { status: HTTP_UNGUELTIG, koerper: { error: "plan_required" } };
 const KNOPF_GEPRUEFT = { status: HTTP_UNGUELTIG, koerper: { error: "consent_required" } };
+const VORAB_GEPRUEFT = { status: HTTP_UNGUELTIG, koerper: { error: "consent_required" } };
 const ABGEWIESEN_FUER_15_MINUTEN = { status: HTTP_ZU_VIELE, koerper: { error: "too_many_requests" }, wartenS: "900" };
 const ZAEHLUNG_AUSGEFALLEN = { status: HTTP_NICHT_VERFUEGBAR, koerper: { error: "service unavailable" }, wartenS: "5" };
 
@@ -36,6 +38,7 @@ async function rufeKasse(server, { von, pfad = KASSE_OEFFNEN, eingabe = {} }) {
     headers: { "content-type": "application/json", "x-forwarded-for": von },
     body: JSON.stringify(eingabe),
   });
+  assert.match(antwort.headers.get("content-type") ?? "", /json/, `POST ${pfad} antwortet mit JSON, bekam Status ${antwort.status}`);
   const wartenS = antwort.headers.get("retry-after");
   return { status: antwort.status, koerper: await antwort.json(), ...(wartenS === null ? {} : { wartenS }) };
 }
@@ -67,6 +70,24 @@ test("Kasse für Besucher ohne Anmeldung an zwei Servern mit gemeinsamer Datenba
     assert.deepEqual(erlaubt, [...Array(JE_SERVER).fill(KASSE_GEPRUEFT), ...Array(JE_SERVER).fill(KNOPF_GEPRUEFT)], "die ersten 20 Versuche prüft Hermes");
     assert.deepEqual(await rufeKasse(a, { von: besucher }), ABGEWIESEN_FUER_15_MINUTEN, "der nächste Versuch am ersten Server");
     assert.deepEqual(await rufeKasse(b, { von: besucher, pfad: KNOPF_DRUECKEN }), ABGEWIESEN_FUER_15_MINUTEN, "der nächste Versuch am zweiten Server");
+  });
+
+  await t.test("Die Vorprüfung zählt in dieselben 20 Versuche wie Öffnen und Knopf: Danach gibt sie 15 Minuten lang an keinem Server mehr Auskunft, und auch der Knopf ist gesperrt", async () => {
+    const besucher = "203.0.113.5";
+    const mehrmals = async (anzahl, server, pfad) => {
+      const antworten = [];
+      for (let versuch = 0; versuch < anzahl; versuch += 1) antworten.push(await rufeKasse(server, { von: besucher, pfad }));
+      return antworten;
+    };
+
+    assert.deepEqual(await mehrmals(4, a, KASSE_OEFFNEN), Array(4).fill(KASSE_GEPRUEFT), "4-mal öffnen");
+    assert.deepEqual(await mehrmals(6, a, VORAB_PRUEFEN), Array(6).fill(VORAB_GEPRUEFT), "6-mal vorab prüfen am ersten Server");
+    assert.deepEqual(await mehrmals(6, b, VORAB_PRUEFEN), Array(6).fill(VORAB_GEPRUEFT), "6-mal vorab prüfen am zweiten Server");
+    assert.deepEqual(await mehrmals(4, b, KNOPF_DRUECKEN), Array(4).fill(KNOPF_GEPRUEFT), "4-mal den Knopf drücken");
+
+    assert.deepEqual(await rufeKasse(a, { von: besucher, pfad: VORAB_PRUEFEN }), ABGEWIESEN_FUER_15_MINUTEN, "die nächste Vorprüfung am ersten Server");
+    assert.deepEqual(await rufeKasse(b, { von: besucher, pfad: VORAB_PRUEFEN }), ABGEWIESEN_FUER_15_MINUTEN, "die nächste Vorprüfung am zweiten Server");
+    assert.deepEqual(await rufeKasse(b, { von: besucher, pfad: KNOPF_DRUECKEN }), ABGEWIESEN_FUER_15_MINUTEN, "der nächste Knopfdruck");
   });
 
   await t.test("Hat ein Besucher seine 20 Versuche verbraucht, kommt ein Besucher mit anderer Adresse an beiden Servern weiter an die Kasse", async () => {

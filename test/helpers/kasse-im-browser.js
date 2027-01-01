@@ -7,6 +7,7 @@ import { cookiesNach, KAUF_COOKIE, rueckkehrAufrufen } from "./rueckkehr-nach-ka
 const HTTP_OK = 200;
 const OEFFNEN = "/api/self-service/billing/checkout-session";
 const KNOPF = "/api/self-service/billing/checkout-bereit";
+const VORPRUEFUNG = "/api/self-service/billing/checkout-pruefung";
 
 const NEUE_EMAIL = "neu@kunde.de";
 
@@ -16,6 +17,7 @@ export function neuerBrowser({ basis, publicUrl, danachRuhig }, { von } = {}) {
 
   async function sende(pfad, body, origin) {
     const antwort = await danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie: cookies.join("; "), body, origin, von }));
+    assert.match(antwort.headers["content-type"] ?? "", /json/, `POST ${pfad} antwortet mit JSON, bekam Status ${antwort.status}`);
     cookies = cookiesNach(antwort, cookies);
     return { status: antwort.status, koerper: JSON.parse(antwort.body), roh: antwort.body, setCookie: antwort.cookies ?? [] };
   }
@@ -31,6 +33,8 @@ export function neuerBrowser({ basis, publicUrl, danachRuhig }, { von } = {}) {
     cookies.push(cookie);
   };
 
+  const sendeAngaben = (pfad, { origin, ...angaben } = {}) => sende(pfad, { email: NEUE_EMAIL, ...gezeigt, ...angaben }, origin);
+
   return {
     oeffne,
 
@@ -41,7 +45,8 @@ export function neuerBrowser({ basis, publicUrl, danachRuhig }, { von } = {}) {
       return antwort;
     },
 
-    drueckeKnopf: ({ origin, ...angaben } = {}) => sende(KNOPF, { email: NEUE_EMAIL, ...gezeigt, ...angaben }, origin),
+    drueckeKnopf: (angaben) => sendeAngaben(KNOPF, angaben),
+    pruefeVorab: (angaben) => sendeAngaben(VORPRUEFUNG, angaben),
 
     folge: (adresse) => {
       const ziel = new URL(adresse, publicUrl);
