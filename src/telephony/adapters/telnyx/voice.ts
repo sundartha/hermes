@@ -22,6 +22,30 @@ const REDIRECT_URL_METHOD = "POST";
 
 const ATTACH_STATUS = { attachStatus: true };
 
+type Antwort = Awaited<ReturnType<typeof anfrage>>;
+type Ende = { stand: "unbekannt" } | { stand: "beendet"; endeUm: string };
+
+interface Wahl {
+  to: string;
+  from: string;
+  connectionId?: string | undefined;
+  webhookUrl?: string | undefined;
+  timeLimitS?: number | undefined;
+  commandId?: string | undefined;
+  timeoutS?: number | undefined;
+  linkTo?: string | undefined;
+  customHeaders?: { name: string; value: string }[] | undefined;
+  sipAuthUsername?: string | undefined;
+  sipAuthPassword?: string | undefined;
+  sipTransportProtocol?: string | undefined;
+}
+
+interface TexmlAuftrag {
+  op: string;
+  method?: string;
+  body?: URLSearchParams;
+}
+
 const RESSOURCE = felder({
   data: z.unknown(),
   call_control_id: z.unknown(),
@@ -30,20 +54,23 @@ const RESSOURCE = felder({
   end_time: z.unknown(),
 });
 
-function headers(contentType = FORM_HEADERS_TYPE) {
+function headers(contentType = FORM_HEADERS_TYPE): Record<string, string> {
   return { Authorization: `Bearer ${config.telephony.telnyxApiKey}`, "Content-Type": contentType };
 }
 
-function logCallControlOk(op, status, ccidPresent) {
+function logCallControlOk(op: string, status: number, ccidPresent: boolean): void {
   console.log(`[telnyx/voice] ${op} ok status=${String(status)} ccid=${String(ccidPresent)}`);
 }
 
-async function parseTelnyxResource(res) {
+async function parseTelnyxResource(res: Antwort): Promise<z.infer<typeof RESSOURCE>> {
   const antwort = RESSOURCE.parse(await antwortJson(res));
   return antwort.data ? RESSOURCE.parse(antwort.data) : antwort;
 }
 
-async function postCallControlAction(callControlId, { action, body, op }) {
+async function postCallControlAction(
+  callControlId: string,
+  { action, body, op }: { action: string; body: object; op: string },
+): Promise<void> {
   const res = await anfrage(
     `${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}/${callControlId}/actions/${action}`,
     {
@@ -57,7 +84,7 @@ async function postCallControlAction(callControlId, { action, body, op }) {
   logCallControlOk(op, res.status, Boolean(callControlId));
 }
 
-function dialCallControlBody(wahl) {
+function dialCallControlBody(wahl: Wahl): object {
   return {
     connection_id: wahl.connectionId,
     to: wahl.to,
@@ -74,7 +101,7 @@ function dialCallControlBody(wahl) {
   };
 }
 
-async function texmlAnfrage(callSid, { op, ...optionen }) {
+async function texmlAnfrage(callSid: string, { op, ...optionen }: TexmlAuftrag): Promise<Antwort> {
   if (!config.telephony.telnyxApiKey) throw new Error(`Telnyx ${op}: TELNYX_API_KEY fehlt`);
   if (!config.telephony.telnyxAccountSid)
     throw new Error(`Telnyx ${op}: TELNYX_ACCOUNT_SID fehlt`);
@@ -86,17 +113,18 @@ async function texmlAnfrage(callSid, { op, ...optionen }) {
   return res;
 }
 
-const fehlerMerkmal = (err, name) => Reflect.get(Object(err), name);
+const fehlerMerkmal = (err: unknown, name: "providerStatus" | "providerCode"): unknown => Reflect.get(Object(err), name);
 
-const updateTexmlCall = (callSid, { form, op }) => texmlAnfrage(callSid, { op, method: "POST", body: form });
+const updateTexmlCall = (callSid: string, { form, op }: { form: URLSearchParams; op: string }): Promise<Antwort> =>
+  texmlAnfrage(callSid, { op, method: "POST", body: form });
 
-function standNachEnde(ende) {
+function standNachEnde(ende: unknown): Ende {
   const endeMs = Date.parse(String(ende));
   return Number.isNaN(endeMs) ? { stand: "unbekannt" } : { stand: "beendet", endeUm: new Date(endeMs).toISOString() };
 }
 
 export const telnyxVoice = {
-  async endCall(callSid) {
+  async endCall(callSid: string): Promise<"angenommen" | "unbekannt"> {
     try {
       await updateTexmlCall(callSid, {
         form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
@@ -109,7 +137,7 @@ export const telnyxVoice = {
     }
   },
 
-  async redirectCall(callSid, url) {
+  async redirectCall(callSid: string | null | undefined, url: string): Promise<void> {
     if (!callSid) throw new Error("Telnyx redirectCall: callSid fehlt");
     await updateTexmlCall(callSid, {
       form: new URLSearchParams({ Url: url, Method: REDIRECT_URL_METHOD }),
@@ -117,7 +145,7 @@ export const telnyxVoice = {
     });
   },
 
-  async endCallViaCallControl(callControlId) {
+  async endCallViaCallControl(callControlId: string): Promise<"angenommen" | "beendet" | "unbekannt"> {
     if (!config.telephony.telnyxApiKey)
       throw new Error("Telnyx endCallViaCallControl: TELNYX_API_KEY fehlt");
     if (!callControlId) throw new Error("Telnyx endCallViaCallControl: callControlId fehlt");
@@ -136,7 +164,7 @@ export const telnyxVoice = {
     }
   },
 
-  async leitungsstand(callControlId) {
+  async leitungsstand(callControlId: string): Promise<{ stand: "lebt" } | Ende> {
     if (!config.telephony.telnyxApiKey) throw new Error("Telnyx leitungsstand: TELNYX_API_KEY fehlt");
     const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}/${callControlId}`, {
       headers: headers(JSON_HEADERS_TYPE),
@@ -154,7 +182,7 @@ export const telnyxVoice = {
     return lebt ? { stand: "lebt" } : standNachEnde(ende);
   },
 
-  async texmlStand(callSid) {
+  async texmlStand(callSid: string): Promise<{ stand: "lebt" } | (Ende & { status?: string })> {
     let res;
     try {
       res = await texmlAnfrage(callSid, { op: "texmlStand" });
@@ -169,7 +197,7 @@ export const telnyxVoice = {
     return { ...standNachEnde(ende), status };
   },
 
-  async dialCallControl(wahl) {
+  async dialCallControl(wahl: Wahl): Promise<{ callControlId: unknown }> {
     const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}`, {
       method: "POST",
       headers: headers(JSON_HEADERS_TYPE),
@@ -182,7 +210,7 @@ export const telnyxVoice = {
     return { callControlId };
   },
 
-  async playbackStart(callControlId, { audioUrl }) {
+  async playbackStart(callControlId: string, { audioUrl }: { audioUrl: string }): Promise<void> {
     await postCallControlAction(callControlId, {
       action: PLAYBACK_START_ACTION,
       body: { audio_url: audioUrl },
@@ -190,7 +218,7 @@ export const telnyxVoice = {
     });
   },
 
-  async bridge(callControlId, { zielId }) {
+  async bridge(callControlId: string, { zielId }: { zielId: string | null | undefined }): Promise<void> {
     await postCallControlAction(callControlId, {
       action: BRIDGE_ACTION,
       body: { call_control_id: zielId },

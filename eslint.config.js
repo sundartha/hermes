@@ -204,7 +204,7 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "anbieter-auflegen",
     art: "eigenschaft",
-    nurIn: ["src/anrufe/call-termination.ts", "src/telephony/adapters/telnyx/voice.js"],
+    nurIn: ["src/anrufe/call-termination.ts", "src/telephony/adapters/telnyx/voice.ts"],
     meldung:
       "Beim Telefonanbieter legt nur legeAnrufAuf aus src/anrufe/call-termination.ts auf; rufe diese Funktion auf, statt endCall oder endCallViaCallControl an der Steuerung anzusprechen.",
   },
@@ -424,7 +424,7 @@ const hermesBloecke = [
   {
     name: "hermes-eingabe-nur-mit-schema-nutzlast",
     files: [
-      "src/telephony/adapters/telnyx/{webhook-events.js,speak-events.ts}",
+      "src/telephony/adapters/telnyx/{webhook-events,speak-events}.ts",
       "src/billing/webhook.ts",
       "src/elevenlabs/inbound-initiation.ts",
     ],

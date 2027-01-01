@@ -1,11 +1,11 @@
-import { telnyxVoice } from "./adapters/telnyx/voice.js";
-import { telnyxMessaging } from "./adapters/telnyx/messaging.js";
+import { telnyxVoice } from "./adapters/telnyx/voice.ts";
+import { telnyxMessaging } from "./adapters/telnyx/messaging.ts";
 import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/render.ts";
 import { verifyInboundSignature as telnyxVerify, TS_HEADER } from "./adapters/telnyx/signature.ts";
 import { telnyxSchluesselGueltig } from "./adapters/telnyx/schluessel.ts";
-import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.js";
+import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.ts";
 import { telnyxPreisliste } from "./adapters/telnyx/preisliste.ts";
-import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.js";
+import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.ts";
 import { SPEAK_OUTCOME } from "./adapters/telnyx/speak-events.ts";
 import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/eingang.ts";
 import { config } from "../config.ts";
