@@ -40,7 +40,7 @@ const ANLEGEN = { tenantId: MANDANT, numberId: NUMMER_ID, idempotencyKey: SCHLUE
 
 test("Nummernkauf: ein Speicher ohne eigene Kennung legt den Auftrag mit der Kennung dieses Prozesses an", async () => {
   const { db, store } = await aufbau();
-  await store.nummernSql().auftragAnlegen(ANLEGEN);
+  await store.legeAuftragAn(ANLEGEN);
   const [besitzer] = await besitzerDesAuftrags(db);
   assert.match(besitzer, /^.+:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

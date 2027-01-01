@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const pruefe = regelMeldungen("hermes-speicher/ohne-kopie");
-const SPEICHER = ["src/store/pg.js", "src/store/zustand/nummern.ts", "src/kundendaten/handy-verbinden.ts", "src/anrufdaten/rueckfrage.ts", "src/nummern/plattform-nutzung.ts"];
+const SPEICHER = ["src/store/pg.js", "src/store/zustand/grundzugriffe.ts", "src/kundendaten/handy-verbinden.ts", "src/anrufdaten/rueckfrage.ts", "src/nummern/plattform-nutzung.ts"];
 const AUSSERHALB = ["src/boot.js", "test/helpers/inbound-router-harness.js"];
 const MELDUNG = /Datenbank ist der einzige Ort für Kundendaten/;
 const VERBOTEN = [
