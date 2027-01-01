@@ -29,8 +29,8 @@ const FOOTERS = [
 ];
 const FOOTER_CLOTH = "rgb(239, 231, 216)";
 const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
-const START_OF_PAGE = "rgb(85, 34, 46)";
-const DIMMED_START_OF_PAGE = "rgb(47, 18, 26)";
+const START_OF_PAGE = "rgb(76, 30, 41)";
+const DIMMED_START_OF_PAGE = "rgb(44, 17, 24)";
 const BEHIND_CLOCK_PX = 50;
 const PRIVACY_IN_THE_FOOTER = `[...document.querySelectorAll("footer a")].find((link) => link.innerText.trim() === "Datenschutz")`;
 const COOKIE_QUESTION_OPEN = `(${isShown})(document.querySelector("[data-consent-root]"))`;
