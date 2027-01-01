@@ -1,4 +1,3 @@
-import { jetztDatum } from "../utils/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
@@ -18,10 +17,13 @@ export {
   isInCallConsult,
   istKlingelRueckfrage,
 } from "../begriffe/eingang.ts";
-import { setzeEinmal } from "./anruf-felder.ts";
+import { setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
 export {
   bindInboundElConversation,
+  markAnswered,
+  markBilled,
   markInboundElFallback,
+  markInboxEntry,
   merkeBestaetigteZeitzone,
   recordActualSender,
   recordAnsweredUnclearReason,
@@ -97,17 +99,11 @@ export function createCall(s, felder) {
   return call;
 }
 
-const zeitpunktDer = (bestand) => bestand.zeitpunkt ?? jetztDatum().toISOString();
-
 export function addTranscript(s, callId, role, text) {
   const call = getCall(s, callId);
   if (!call) return false;
   call.transcript.push({ role, text: entferneKlammern(text), at: zeitpunktDer(s) });
   return true;
-}
-
-export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
-  return setzeEinmal(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {
@@ -131,15 +127,6 @@ export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, a
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
   if (ergebnis.changed && abgehobenUm) setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
-}
-
-export function markBilled(state, callId) {
-  return setzeEinmal(getCall(state, callId), "billedAt", zeitpunktDer(state));
-}
-
-export function markInboxEntry(state, callId, qualifies) {
-  if (!qualifies) return { call: null, changed: false };
-  return setzeEinmal(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
 }
 
 export function inboxEntryView(call, actionItemTexts) {
