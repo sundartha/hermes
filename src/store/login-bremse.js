@@ -1,4 +1,5 @@
 import { createHmac, hkdfSync } from "node:crypto";
+import { z } from "zod";
 import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const HKDF_INFO_LOGIN_BREMSE = Buffer.from("hermes-login-bremse-v1", "utf8");
@@ -18,6 +19,8 @@ const ZAEHLEN_SQL = `
     fenster_ms = $3
   RETURNING anzahl, beginn_ms`;
 
+const ZAEHLER = z.tuple([z.object({ anzahl: z.coerce.number(), beginn_ms: z.coerce.number() })]);
+
 const ABGELAUFENE_ENTFERNEN_SQL = `DELETE FROM login_bremse WHERE fenster_ms = $1 AND beginn_ms <= $2`;
 
 function deriveLoginBremseKey(sessionSecret) {
@@ -35,7 +38,8 @@ export function makeLoginBremse(runner, sessionSecret) {
       await client.query(ABGELAUFENE_ENTFERNEN_SQL, [windowMs, nowMs - windowMs]);
       return client.query(ZAEHLEN_SQL, [verschluesselt(schluessel), nowMs, windowMs]);
     });
-    return { anzahl: Number(rows[0].anzahl), beginnMs: Number(rows[0].beginn_ms) };
+    const [{ anzahl, beginn_ms: beginnMs }] = ZAEHLER.parse(rows);
+    return { anzahl, beginnMs };
   };
 
   const warteschlange = new Set();
@@ -50,7 +54,7 @@ export function makeLoginBremse(runner, sessionSecret) {
 
   const starte = ({ anfrage, resolve, reject }) => {
     laufend += 1;
-    zaehleInDatenbank(anfrage)
+    void zaehleInDatenbank(anfrage)
       .then(resolve, reject)
       .finally(() => {
         laufend -= 1;
@@ -62,16 +66,24 @@ export function makeLoginBremse(runner, sessionSecret) {
     zaehlen(anfrage) {
       return new Promise((resolve, reject) => {
         if (warteschlange.size >= MAX_WARTEND) {
-          return reject(new Error("login-bremse: Warteschlange voll"));
+          reject(new Error("login-bremse: Warteschlange voll"));
+          return;
         }
-        const eintrag = { anfrage, resolve, reject };
+        const eintrag = {
+          anfrage,
+          resolve: (zaehlung) => {
+            loescheWecker(frist);
+            resolve(zaehlung);
+          },
+          reject: (fehler) => {
+            loescheWecker(frist);
+            reject(fehler);
+          },
+        };
         const frist = stelleWecker(() => {
           warteschlange.delete(eintrag);
           reject(new Error("login-bremse: Zaehlen ueberschreitet die Frist"));
         }, ZAEHL_FRIST_MS);
-        const aufraeumen = () => loescheWecker(frist);
-        eintrag.resolve = (wert) => (aufraeumen(), resolve(wert));
-        eintrag.reject = (fehler) => (aufraeumen(), reject(fehler));
         if (laufend < MAX_GLEICHZEITIG) starte(eintrag);
         else warteschlange.add(eintrag);
       });

@@ -201,11 +201,6 @@
       "count": 1
     }
   },
-  "src/store/portal.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/store/state-ops.js": {
     "id-length": {
       "count": 3
