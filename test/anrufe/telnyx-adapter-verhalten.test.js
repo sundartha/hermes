@@ -246,6 +246,32 @@ test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert d
   assert.deepEqual(await voice.dialCallControl({ to: "x", from: "y" }), { callControlId: undefined }, "ohne Leitungs-ID in der Antwort erfindet Hermes keine");
 });
 
+const antworteMit = (text) => {
+  global.fetch = async () => new Response(text, { status: 200 });
+};
+
+for (const { antwort, leitungsId } of [
+  { antwort: "<html>Wartung</html>", leitungsId: undefined },
+  { antwort: "{}", leitungsId: undefined },
+  { antwort: '"x"', leitungsId: undefined },
+  { antwort: '{"call_control_id":"cc"}', leitungsId: "cc" },
+  { antwort: '{"data":null,"call_control_id":"cc"}', leitungsId: "cc" },
+  { antwort: '{"data":"","call_control_id":"cc"}', leitungsId: "cc" },
+  { antwort: '{"data":"x","call_control_id":"cc"}', leitungsId: undefined },
+  { antwort: '{"data":[],"call_control_id":"cc"}', leitungsId: undefined },
+  { antwort: '{"data":{"call_control_id":null}}', leitungsId: null },
+  { antwort: '{"data":{"call_control_id":5}}', leitungsId: 5 },
+])
+  test(`Wählen: antwortet Telnyx mit ${antwort}, ist die Leitungs-ID ${leitungsId}`, async () => {
+    antworteMit(antwort);
+    assert.deepEqual(await voice.dialCallControl({ to: "x", from: "y" }), { callControlId: leitungsId });
+  });
+
+test("Wählen: antwortet Telnyx mit JSON null, scheitert das Wählen mit einem Fehler", async () => {
+  antworteMit("null");
+  await assert.rejects(() => voice.dialCallControl({ to: "x", from: "y" }));
+});
+
 test("dialCallControl: HTTP-Fehler wirft, ohne dass der Schluessel in der Meldung steht", async () => {
   stubFetch({ ok: false, status: 403 });
   await assert.rejects(
