@@ -383,8 +383,6 @@
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/precall-briefing.js",
     "src/elevenlabs/research/adapters/exa-search.js",
-    "src/kundenkonto/auth.js",
-    "src/kundenkonto/request-tenant.js",
     "src/kundenkonto/routen/api-onboard.js",
     "src/kundenkonto/routen/self-service-routes.js",
     "src/kundenkonto/web-auth.js",

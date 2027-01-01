@@ -96,7 +96,7 @@ for (const pfad of [
   "src/routes/stripe-webhook.ts",
   "src/mcp/routen/mcp.js",
   "src/kundenkonto/routen/api-onboard.js",
-  "src/kundenkonto/request-tenant.js",
+  "src/kundenkonto/request-tenant.ts",
   "src/elevenlabs/convai.ts",
   "src/consult/consult-raised.ts",
   "src/anrufe/routen/voice.ts",

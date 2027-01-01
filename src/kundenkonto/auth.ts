@@ -1,3 +1,5 @@
+import type { Express, NextFunction, Request, Response } from "express";
+
 import {
   HTTP_FORBIDDEN,
   HTTP_UNAUTHORIZED,
@@ -12,16 +14,39 @@ import {
   MS_PER_MINUTE,
   stelleTakt,
 } from "../utils/eingang.ts";
-import { createRemoteJWKSet, errors, jwtVerify } from "jose";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload } from "jose";
 import { z } from "zod";
 import { config } from "../config.ts";
 
-export function legacyLocalBypassAllowed(req, isProduction = config.server.isProduction) {
+interface Treffer {
+  allowed: boolean;
+  retryAfterS: number;
+}
+
+type AblehnungsDrossel = (req: Request, angaben: { verifizierteSub: string | null }) => Treffer;
+type IpSperre = (req: Request) => Treffer;
+
+interface Drosseln {
+  ablehnungsDrossel: AblehnungsDrossel;
+  ipSperre: IpSperre;
+}
+
+interface Ablehnung {
+  req: Request;
+  res: Response;
+  ablehnungsDrossel: AblehnungsDrossel;
+  verifizierteSub?: string | null;
+  grund: string;
+}
+
+type Schluesselsatz = ReturnType<typeof createRemoteJWKSet>;
+
+export function legacyLocalBypassAllowed(req: Pick<Request, "socket">, isProduction = config.server.isProduction): boolean {
   return !isProduction && isLocalSocket(req);
 }
 
-const audience = () => config.auth.oauthAudience || `${config.server.publicUrl}/mcp`;
-const metadataUrl = () => `${config.server.publicUrl}/.well-known/oauth-protected-resource`;
+const audience = (): string => config.auth.oauthAudience || `${config.server.publicUrl}/mcp`;
+const metadataUrl = (): string => `${config.server.publicUrl}/.well-known/oauth-protected-resource`;
 
 export const OAUTH_SCOPES = Object.freeze(["openid", "email", "offline_access"]);
 const OAUTH_SCOPE_PARAM = OAUTH_SCOPES.join(" ");
@@ -36,34 +61,34 @@ const OAUTH_METADATEN_FRIST_MS = 5_000;
 
 const OAUTH_METADATEN = z.object({ jwks_uri: z.string().min(1) });
 
-async function leseJwksUri(pfad) {
+async function leseJwksUri(pfad: string): Promise<string> {
   const response = await anfrage(`${config.auth.oauthIssuerUrl}${pfad}`, { fristMs: OAUTH_METADATEN_FRIST_MS });
   if (!response.ok) throw new Error(`${pfad} HTTP ${String(response.status)}`);
   return OAUTH_METADATEN.parse(await response.json()).jwks_uri;
 }
 
-function discoverJwksUri() {
+function discoverJwksUri(): Promise<string> {
   return leseJwksUri("/.well-known/openid-configuration").catch(() => leseJwksUri("/.well-known/oauth-authorization-server"));
 }
 
 const JWKS_ERNEUERUNG_MINUTEN = 5;
 const JWKS_ERNEUERUNG_TAKT_MS = JWKS_ERNEUERUNG_MINUTEN * MS_PER_MINUTE;
 
-let jwks = null;
+let jwks: Schluesselsatz | null = null;
 let jwksFehlerGemeldet = false;
 
-async function erneuereJwks(satz) {
+async function erneuereJwks(satz: Schluesselsatz): Promise<void> {
   await satz.reload();
   jwksFehlerGemeldet = false;
 }
 
-function meldeJwksFehler(err) {
+function meldeJwksFehler(err: unknown): void {
   if (jwksFehlerGemeldet) return;
   jwksFehlerGemeldet = true;
   audit("jwks_erneuerung_fehlgeschlagen", null, `grund=${auditGrund(err)}`);
 }
 
-async function getJwks() {
+async function getJwks(): Promise<Schluesselsatz> {
   if (jwks) return jwks;
   const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
   jwks = satz;
@@ -73,16 +98,16 @@ async function getJwks() {
   return satz;
 }
 
-function sendBearerChallenge(res, challenge, { error, status = HTTP_UNAUTHORIZED }) {
+function sendBearerChallenge(res: Response, challenge: string, { error, status = HTTP_UNAUTHORIZED }: { error: string; status?: number }): void {
   res.set("WWW-Authenticate", challenge);
   antworteFehler(res, status, error);
 }
 
-function bearerChallenge(paare) {
+function bearerChallenge(paare: [string, string][]): string {
   return `Bearer ${paare.map(([schluessel, wert]) => `${schluessel}="${wert}"`).join(", ")}`;
 }
 
-export function oauthBearerChallenge(error, description) {
+export function oauthBearerChallenge(error: string, description: string): string {
   return bearerChallenge([
     ["resource_metadata", metadataUrl()],
     ["scope", OAUTH_SCOPE_PARAM],
@@ -91,24 +116,24 @@ export function oauthBearerChallenge(error, description) {
   ]);
 }
 
-function deny401(res, description) {
+function deny401(res: Response, description: string): void {
   sendBearerChallenge(res, oauthBearerChallenge("invalid_token", description), { error: description });
 }
 
-const worte = (text) => text.trim().split(/\s+/);
+const worte = (text: string): string[] => text.trim().split(/\s+/);
 
-function grantedScopes({ scope, scp }) {
+function grantedScopes({ scope, scp }: JWTPayload): unknown[] {
   if (typeof scope === "string" && scope.trim() !== "") return worte(scope);
   if (Array.isArray(scp)) return scp;
   return typeof scp === "string" ? worte(scp) : [];
 }
 
-function hasRequiredScopes(payload) {
+function hasRequiredScopes(payload: JWTPayload): boolean {
   const granted = new Set(grantedScopes(payload));
   return ENFORCED_OAUTH_SCOPES.every((scope) => granted.has(scope));
 }
 
-function deny403InsufficientScope(res) {
+function deny403InsufficientScope(res: Response): void {
   const challenge = bearerChallenge([
     ["error", "insufficient_scope"],
     ["scope", OAUTH_SCOPE_PARAM],
@@ -120,22 +145,22 @@ function deny403InsufficientScope(res) {
 
 const STATIC_BEARER_CHALLENGE = 'Bearer error="invalid_token"';
 
-function nichtLeererString(wert) {
+function nichtLeererString(wert: unknown): string | null {
   return typeof wert === "string" && wert ? wert : null;
 }
 
-function auditGrund(err) {
+function auditGrund(err: unknown): string {
   return nichtLeererString(Reflect.get(Object(err), "code")) ?? nichtLeererString(Reflect.get(Object(err), "name")) ?? "invalid_token";
 }
 
-function mitAblehnungsDrossel({ req, res, ablehnungsDrossel, verifizierteSub = null, grund }, sende) {
+function mitAblehnungsDrossel({ req, res, ablehnungsDrossel, verifizierteSub = null, grund }: Ablehnung, sende: () => void): void {
   if (!pruefeAblehnungsDrossel(req, res, { ablehnungsDrossel, verifizierteSub })) return;
   audit("auth_failed", req, grund);
   sende();
 }
 
-function makeVerifyOauth(ablehnungsDrossel) {
-  return async function verifyOauth(req, res, next) {
+function makeVerifyOauth(ablehnungsDrossel: AblehnungsDrossel): (req: Request, res: Response, next: NextFunction) => Promise<void> {
+  return async function verifyOauth(req: Request, res: Response, next: NextFunction): Promise<void> {
     const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
     if (!token) {
       mitAblehnungsDrossel({ req, res, ablehnungsDrossel, grund: "path=/mcp grund=kein_token" }, () => {
@@ -171,14 +196,14 @@ function makeVerifyOauth(ablehnungsDrossel) {
   };
 }
 
-function makeVerifyStatic({ ablehnungsDrossel, ipSperre }) {
-  const lehneAb = (req, res, { grund, error }) => {
+function makeVerifyStatic({ ablehnungsDrossel, ipSperre }: Drosseln): (req: Request, res: Response, next: NextFunction) => void {
+  const lehneAb = (req: Request, res: Response, { grund, error }: { grund: string; error: string }): void => {
     mitAblehnungsDrossel({ req, res, ablehnungsDrossel, grund }, () => {
       sendBearerChallenge(res, STATIC_BEARER_CHALLENGE, { error });
     });
   };
 
-  return function verifyStatic(req, res, next) {
+  return function verifyStatic(req: Request, res: Response, next: NextFunction): void {
     if (!sende429WennGesperrt(res, ipSperre(req))) return;
     if (config.auth.mcpAuthToken) {
       if (safeEqual(req.headers.authorization ?? "", `Bearer ${config.auth.mcpAuthToken}`)) next();
@@ -200,21 +225,21 @@ function makeVerifyStatic({ ablehnungsDrossel, ipSperre }) {
   };
 }
 
-export function makeMcpAuth({ ablehnungsDrossel, ipSperre }) {
+export function makeMcpAuth({ ablehnungsDrossel, ipSperre }: Partial<Drosseln>): (req: Request, res: Response, next: NextFunction) => Promise<void> {
   if (!ablehnungsDrossel) throw new Error("makeMcpAuth: ablehnungsDrossel fehlt (fail-closed)");
   if (!ipSperre) throw new Error("makeMcpAuth: ipSperre fehlt (fail-closed)");
   const verifyOauth = makeVerifyOauth(ablehnungsDrossel);
   const verifyStatic = makeVerifyStatic({ ablehnungsDrossel, ipSperre });
 
-  return async function mcpAuth(req, res, next) {
+  return async function mcpAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
     if (config.auth.mcpAuth === "oauth") await verifyOauth(req, res, next);
     else if (config.auth.mcpAuth === "off") next();
     else verifyStatic(req, res, next);
   };
 }
 
-export function registerWellKnown(app) {
-  const doc = () => {
+export function registerWellKnown(app: Express): void {
+  const doc = (): Record<string, unknown> => {
     const authorizationServers = config.auth.oauthIssuerUrl ? [config.auth.oauthIssuerUrl] : [];
     return {
       resource: audience(),

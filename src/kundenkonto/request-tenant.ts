@@ -1,3 +1,5 @@
+import type { NextFunction, Request, Response } from "express";
+
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
 import {
   HTTP_FORBIDDEN,
@@ -9,42 +11,59 @@ import {
 
 export { isTrustedLocalCaller };
 
-const trustedLocalHeader = (req, name) => {
+type Anfragekopf = Pick<Request, "socket" | "headers">;
+
+interface Anfrage extends Anfragekopf {
+  auth?: { sub?: string | undefined } | undefined;
+  tenant?: { tenantId?: string | null } | null | undefined;
+}
+
+interface Zuordnung {
+  mandantZuAnmeldung: (sub: string, optionen: { geprueft: boolean }) => Promise<string | null>;
+}
+
+interface Mandantenzuordnung {
+  requestTenant: (req: Anfrage) => string;
+  requireTenant: (req: Anfrage, res: Response) => string | null;
+  mandantAufloesen: (req: Anfrage, res: Response, next: NextFunction) => Promise<void>;
+}
+
+const trustedLocalHeader = (req: Anfragekopf, name: string): string | null => {
   if (!isTrustedLocalCaller(req)) return null;
   const value = req.headers[name];
   return typeof value === "string" && value ? value : null;
 };
 
-export const internalIdentity = (req) => trustedLocalHeader(req, "x-internal-identity");
+export const internalIdentity = (req: Anfragekopf): string | null => trustedLocalHeader(req, "x-internal-identity");
 
-export const internalTenant = (req) => trustedLocalHeader(req, "x-internal-tenant");
+export const internalTenant = (req: Anfragekopf): string | null => trustedLocalHeader(req, "x-internal-tenant");
 
 export const OWNER_ID = "owner";
 export const ANON_IDENTITY = "anon";
 
 export const TENANT_REJECT = "reject";
 
-export const operatorChannelTenant = (req) =>
+export const operatorChannelTenant = (req: Anfragekopf): string =>
   isTrustedLocalCaller(req) ? BOOTSTRAP_TENANT_ID : TENANT_REJECT;
 
-export const tenantOwnsCall = (call, tenant) => call.tenantId === tenant;
+export const tenantOwnsCall = (call: { tenantId?: string | null | undefined }, tenant: string | undefined): boolean => call.tenantId === tenant;
 
-const aufgeloest = new WeakMap();
+const aufgeloest = new WeakMap<Anfrage, string | null>();
 
-const mandantOderAblehnung = (tenantId) => {
+const mandantOderAblehnung = (tenantId: string | null | undefined): string => {
   if (!tenantId) return TENANT_REJECT;
   return tenantId;
 };
 
-const anmeldungVon = (req) => {
+const anmeldungVon = (req: Anfrage): string | null => {
   if (!req.auth) return internalIdentity(req);
   const { sub } = req.auth;
   if (!sub) return null;
   return sub;
 };
 
-export function makeRequestTenant(store) {
-  async function mandantAufloesen(req, res, next) {
+export function makeRequestTenant(store: Zuordnung): Mandantenzuordnung {
+  async function mandantAufloesen(req: Anfrage, res: Response, next: NextFunction): Promise<void> {
     const anmeldung = req.tenant || internalTenant(req) ? null : anmeldungVon(req);
     if (!anmeldung) {
       next();
@@ -60,7 +79,7 @@ export function makeRequestTenant(store) {
     next();
   }
 
-  function requestTenant(req) {
+  function requestTenant(req: Anfrage): string {
     if (req.tenant) return mandantOderAblehnung(req.tenant.tenantId);
     const forwarded = internalTenant(req);
     if (forwarded) return forwarded;
@@ -68,7 +87,7 @@ export function makeRequestTenant(store) {
     return mandantOderAblehnung(aufgeloest.get(req));
   }
 
-  function requireTenant(req, res) {
+  function requireTenant(req: Anfrage, res: Response): string | null {
     const tenant = requestTenant(req);
     if (tenant === TENANT_REJECT) {
       antworteFehler(res, HTTP_FORBIDDEN, "no_tenant_linked");

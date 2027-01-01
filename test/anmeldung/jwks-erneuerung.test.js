@@ -3,7 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { config } from "../../src/config.ts";
-import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
+import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.ts";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });
@@ -120,7 +120,7 @@ async function erneuereImHintergrund({ anbieter, uhr }, ms) {
 }
 
 test("jwks K1+K2: Schluessel werden im Hintergrund genau einmal je 5 Minuten geholt, die Anfrage nach 10 Minuten holt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?holt-im-takt"), async ({ anbieter, schluessel, uhr, frage }) => {
+  await mitAnbieter(t, await import("../../src/kundenkonto/auth.ts?holt-im-takt"), async ({ anbieter, schluessel, uhr, frage }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     assert.equal(anbieter.zaehler(), 1);
     await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
@@ -133,7 +133,7 @@ test("jwks K1+K2: Schluessel werden im Hintergrund genau einmal je 5 Minuten geh
 });
 
 test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30-s-Sperre nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?unbekannte-kid"), async ({ anbieter, schluessel, uhr, frage }) => {
+  await mitAnbieter(t, await import("../../src/kundenkonto/auth.ts?unbekannte-kid"), async ({ anbieter, schluessel, uhr, frage }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     const zweiter = await neuerSchluessel("kid-zwei");
     const dritter = await neuerSchluessel("kid-drei");
@@ -147,7 +147,7 @@ test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30
 });
 
 test("jwks K4: Scheitert die Erneuerung im Hintergrund, gilt der bekannte Schlüssel weiter, und weder Token noch Schlüssel stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?erneuerung-scheitert"), async ({ anbieter, schluessel, uhr, frage }) => {
+  await mitAnbieter(t, await import("../../src/kundenkonto/auth.ts?erneuerung-scheitert"), async ({ anbieter, schluessel, uhr, frage }) => {
     const token = await signiere(anbieter, uhr, schluessel);
     assert.equal(await frage(token), 200);
     const zeilen = [];
@@ -161,7 +161,7 @@ test("jwks K4: Scheitert die Erneuerung im Hintergrund, gilt der bekannte Schlü
 });
 
 test("jwks K4: Gelingt die Erneuerung nach einem Fehler wieder, gilt ein neuer Schlüssel, ohne dass die Anfrage ihn erst holt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?fehler-nach-erfolg"), async ({ anbieter, schluessel, uhr, frage }) => {
+  await mitAnbieter(t, await import("../../src/kundenkonto/auth.ts?fehler-nach-erfolg"), async ({ anbieter, schluessel, uhr, frage }) => {
     t.mock.method(console, "log", () => {});
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     const neuer = await neuerSchluessel("kid-neu");
