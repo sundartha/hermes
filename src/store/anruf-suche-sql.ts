@@ -1,11 +1,27 @@
 import { fehlerText } from "../utils/eingang.ts";
+import type { AnrufFinden } from "./anruf-finden.ts";
 
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
 
-export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
-  const stapel = new Map();
+interface Wartender {
+  konversationId: string;
+  ok: (belegt: boolean) => void;
+  fehl: (grund: unknown) => void;
+}
 
-  async function belegteKennungen(callId, kennungen) {
+interface Abhaengigkeiten {
+  anrufFinden: Pick<AnrufFinden, "konversationenAndererAnrufe">;
+  geschrieben: (callId: string) => Promise<void>;
+}
+
+interface Konversationssuche {
+  anderesMitKonversation: (callId: string, konversationId: string) => Promise<boolean>;
+}
+
+export function macheAnrufSucheSql({ anrufFinden, geschrieben }: Abhaengigkeiten): Konversationssuche {
+  const stapel = new Map<string, Wartender[]>();
+
+  async function belegteKennungen(callId: string, kennungen: string[]): Promise<Set<string>> {
     try {
       return await anrufFinden.konversationenAndererAnrufe(callId, kennungen);
     } catch (err) {
@@ -14,7 +30,7 @@ export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
     }
   }
 
-  function arbeiteStapelAb(callId, wartende) {
+  function arbeiteStapelAb(callId: string, wartende: Wartender[]): void {
     stapel.delete(callId);
     geschrieben(callId)
       .then(() => belegteKennungen(callId, wartende.map(({ konversationId }) => konversationId)))
@@ -22,7 +38,7 @@ export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
         (belegt) => {
           for (const { konversationId, ok } of wartende) ok(belegt.has(konversationId));
         },
-        (err) => {
+        (err: unknown) => {
           for (const { fehl } of wartende) fehl(err);
         },
       );
@@ -30,14 +46,14 @@ export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
 
   return {
     anderesMitKonversation: (callId, konversationId) =>
-      new Promise((ok, fehl) => {
+      new Promise<boolean>((ok, fehl) => {
         const eintrag = { konversationId, ok, fehl };
         const offen = stapel.get(callId);
         if (offen) {
           offen.push(eintrag);
           return;
         }
-        const wartende = [eintrag];
+        const wartende: Wartender[] = [eintrag];
         stapel.set(callId, wartende);
         queueMicrotask(() => {
           arbeiteStapelAb(callId, wartende);
