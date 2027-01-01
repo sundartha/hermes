@@ -5,7 +5,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const NUM = "+491701234567";

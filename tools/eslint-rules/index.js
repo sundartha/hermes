@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import * as espree from "espree";
+import tseslint from "typescript-eslint";
 
 import { pfadInDerWurzel } from "./bestand.js";
 import { festerText, knotenUnter, schluesselName, zugriffsName } from "./knoten.js";
@@ -391,9 +392,9 @@ const configPfade = {
 
 const SPEICHER = "store";
 const KONFIG_NAMEN = new Set(["config", "cfg"]);
-const EINSTELLUNGEN = { ecmaVersion: "latest", sourceType: "module" };
+const EINSTELLUNGEN = { sourceType: "module" };
 const FEHLT =
-  "{{name}} ist kein Export von {{fassade}}. Im Betrieb ist der Speicher der Namensraum dieser Fassade; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} in die Exportliste von {{fassade}} ein oder ruf einen vorhandenen Export auf.";
+  "{{name}} gibt es an diesem Speicher nicht. Der übergebene store besteht im Betrieb aus den Exporten von {{fassade}} und den Namen aus {{kundendaten}}, ein selbst importierter Speicher nur aus den Exporten; ein anderer Name wirft im Betrieb einen TypeError, auch wenn Tests grün bleiben. Trag {{name}} an dem Ort ein, dem die Funktion gehört, oder importiere Kundendaten aus {{kundendaten}}.";
 const FEHLT_IN_FASSADE =
   "{{name}} aus {{datei}} fehlt in der Exportliste von {{fassade}}. Im Betrieb ist der Speicher der Namensraum dieser Fassade; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} in die Exportliste von {{fassade}} ein.";
 const UNBENANNT =
@@ -409,7 +410,7 @@ function geleseneDatei(wurzel, datei) {
   const pfad = join(wurzel, datei);
   if (!existsSync(pfad)) nichtAuswertbar("Datei fehlt");
   try {
-    return espree.parse(readFileSync(pfad, "utf8"), EINSTELLUNGEN);
+    return tseslint.parser.parseForESLint(readFileSync(pfad, "utf8"), EINSTELLUNGEN).ast;
   } catch {
     return nichtAuswertbar("Syntaxfehler");
   }
@@ -504,6 +505,17 @@ function istSpeicher(knoten) {
   return zugriffsName(knoten) === SPEICHER && !KONFIG_NAMEN.has(knoten.object.name);
 }
 
+function istImportierteFassade(context, speicher, fassade) {
+  if (speicher.type !== "Identifier") return false;
+  const { references } = context.sourceCode.getScope(speicher);
+  const verweis = references.find(({ identifier }) => identifier === speicher);
+  return (verweis?.resolved?.defs ?? []).some(
+    ({ node, parent }) =>
+      node.type === "ImportNamespaceSpecifier" &&
+      pfadInDerWurzel(context.cwd, resolve(dirname(context.filename), parent.source.value)) === fassade,
+  );
+}
+
 function istAufbauAufruf(zugriff) {
   return zugriff.parent.type === "CallExpression" && zugriff.parent.callee === zugriff;
 }
@@ -532,22 +544,26 @@ const speicherFassade = {
     schema: [
       {
         type: "object",
-        properties: { fassade: { type: "string" }, speicher: { type: "array", items: SPEICHER_QUELLE } },
-        required: ["fassade", "speicher"],
+        properties: { fassade: { type: "string" }, speicher: { type: "array", items: SPEICHER_QUELLE }, kundendaten: SPEICHER_QUELLE },
+        required: ["fassade", "speicher", "kundendaten"],
         additionalProperties: false,
       },
     ],
     messages: { fehlt: FEHLT, unbenannt: UNBENANNT, fehltInFassade: FEHLT_IN_FASSADE, unlesbar: UNLESBAR },
   },
   create(context) {
-    const [{ fassade, speicher }] = context.options;
-    const { wert: exporte, unlesbar } = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
+    const [{ fassade, speicher, kundendaten }] = context.options;
+    const { wert: exporte, unlesbar: fassadeUnlesbar } = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
+    const { wert: kundenNamen, unlesbar: kundenUnlesbar } = ausgewertet(kundendaten.datei, () => speicherNamen(context.cwd, kundendaten));
+    const unlesbar = fassadeUnlesbar ?? kundenUnlesbar;
     if (unlesbar) return { Program: (node) => context.report({ node, messageId: "unlesbar", data: unlesbar }) };
+    const zusammengesetzt = new Set([...exporte, ...kundenNamen]);
     const inDerFassade = pfadInDerWurzel(context.cwd, context.filename) === fassade;
     const aufbau = new Set();
-    const pruefen = (node, name) => {
+    const pruefen = (node, ziel, name) => {
+      const vorhanden = inDerFassade || istImportierteFassade(context, ziel, fassade) ? exporte : zusammengesetzt;
       if (name === undefined) context.report({ node, messageId: "unbenannt", data: { fassade } });
-      else if (!exporte.has(name)) context.report({ node, messageId: "fehlt", data: { name, fassade } });
+      else if (!vorhanden.has(name)) context.report({ node, messageId: "fehlt", data: { name, fassade, kundendaten: kundendaten.datei } });
     };
     return {
       MemberExpression(node) {
@@ -557,11 +573,11 @@ const speicherFassade = {
           aufbau.add(name);
           return;
         }
-        pruefen(node, name);
+        pruefen(node, node.object, name);
       },
       VariableDeclarator(node) {
         if (node.id.type !== "ObjectPattern" || !istSpeicher(node.init)) return;
-        for (const eigenschaft of node.id.properties) pruefen(eigenschaft, schluesselName(eigenschaft));
+        for (const eigenschaft of node.id.properties) pruefen(eigenschaft, node.init, schluesselName(eigenschaft));
       },
       "Program:exit": inDerFassade ? speicherAbgleich(context, { fassade, speicher, exporte, aufbau }) : () => {},
     };

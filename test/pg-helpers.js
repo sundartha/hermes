@@ -6,9 +6,10 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { macheKundendaten } from "../src/kundendaten/eingang.ts";
 import * as pgSpeicher from "../src/store/pg.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
-import { macheSpeicherSperre } from "../src/store/pg.js";
+import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
+import { macheSchreibvorgaenge, macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
@@ -227,7 +228,11 @@ export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(op
 export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
 
 export { BOOTSTRAP_TENANT_ID };
-export { makePgStore };
+
+export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), ...optionen } = {}) {
+  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, schreibvorgaenge });
+  return { ...speicher, ...macheKundendaten({ lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) }) };
+}
 
 export function makePgStoreMitSperre(runner, optionen) {
   const store = makePgStore(runner, optionen);

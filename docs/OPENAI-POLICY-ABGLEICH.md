@@ -206,7 +206,7 @@ nie gemessen.
   lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzung: exakte
   String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`). Hinterlegt wird
   nur eine Nummer, die der Mandant durch einen Anruf an seine Hermes-Nummer bestaetigt hat
-  (`src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
+  (`src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
@@ -808,7 +808,7 @@ src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
 elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
 src/elevenlabs/outbound.js#dynamicVariables | eroeffnung
 src/anrufe/callee-is-owner.ts#calleeIsOwner | to === ownNumber
-src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
+src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
 src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing

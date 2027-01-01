@@ -1,7 +1,8 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
-import * as store from "./store/eingang.js";
+import * as speicher from "./store/eingang.js";
+import { kundendaten } from "./kundendaten/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
@@ -62,7 +63,8 @@ import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
-await store.oeffneSpeicher();
+await speicher.oeffneSpeicher();
+const store = { ...speicher, ...kundendaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

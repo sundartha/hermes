@@ -78,6 +78,7 @@ import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
+export { macheSchreibvorgaenge };
 export { macheSpeicherSperre } from "./sperre.js";
 
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
@@ -753,9 +754,6 @@ function mandantEinstellungenMethoden(kontext) {
     kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
-    handyFensterOeffnen: (tenantId) => kunde.handyFensterOeffnen(tenantId),
-    handyAnruferMerken: (tenantId, anrufer) => kunde.handyAnruferMerken(tenantId, anrufer),
-    handyBestaetigen: (tenantId, nummer) => kunde.handyBestaetigen(tenantId, nummer),
     privateNummerLoeschen: (tenantId) => kunde.privateNummerLoeschen(tenantId),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
