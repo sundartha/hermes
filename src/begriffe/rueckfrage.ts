@@ -21,11 +21,6 @@ export interface GespeicherteRueckfrage {
   timeoutReason?: string;
 }
 
-export const CONSULT_WAIT = Object.freeze({
-  NONE: "none",
-  TIMED_OUT: "timed_out",
-});
-
 export const CONSULT_ANSWER = Object.freeze({
   ACCEPTED: "accepted",
   UNKNOWN_EVENT: "unknown_event",

@@ -9,20 +9,14 @@ import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
 } from "../utils/eingang.ts";
-import { NUTZUNG_DB_FRIST_MS, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import { MENGE_SQL, NUTZUNG_DB_FRIST_MS, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
+import type { GebuchterMonat } from "./nummernmonat.ts";
 
 const TAGE_NACH_MONATSENDE = 2;
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
-export const MENGE_SQL = (teiler: string): string => `CASE
-    WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
-      AND answered_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$' AND ended_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$'
-      AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / ${teiler}::numeric) * minutenfaktor
-    ELSE 0 END`;
 const MINUTEN_SQL = `SELECT (SELECT COALESCE(SUM(quantity), 0) FROM usage_event
   WHERE tenant_id = $1 AND kind = $2 AND occurred_at COLLATE "C" >= $3)
   + (SELECT COALESCE(SUM(offen.menge), 0) FROM (SELECT ${MENGE_SQL("$4")} AS menge FROM call
@@ -39,11 +33,6 @@ const SCHREIBEN_SQL = `INSERT INTO usage_event
 const SUMME = z.tuple([z.object({ summe: DATENBANKZAHL })]);
 const MONATSBELEGE = z.array(z.object({ number_id: z.string(), occurred_at: z.string() }));
 
-export interface GebuchterMonat {
-  numberId: string;
-  occurredAt: string;
-}
-
 export interface Nutzungsereignis {
   id: string;
   tenantId: string;
@@ -57,15 +46,13 @@ export interface Nutzungsereignis {
   stripeMeterSent: boolean;
 }
 
-type Laeufer = Runner<[client: Verbindung]>;
-
 interface Abhaengigkeiten {
   runner: Laeufer;
-  schreiber?: Laeufer;
+  schreiber: Laeufer;
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
-export interface NutzungsereignisSql {
+export interface NutzungsereignisAblage {
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<void>;
   gebuchteMinuten: (tenantId: string, abIso: string) => Promise<number>;
@@ -87,7 +74,7 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
   ];
 }
 
-export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
+export function macheNutzungsereignisAblage({ runner, schreiber, protokoll = console }: Abhaengigkeiten): NutzungsereignisAblage {
   const fehlerMelden = (grund: string): void => {
     protokoll.error(FEHLER, grund);
   };

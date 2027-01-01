@@ -5,9 +5,9 @@ export async function oeffneSpeicherAn(modul) {
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
   const { macheRueckfragedaten } = await import("../../src/consult/eingang.ts");
   const { machePosteingangsdaten } = await import("../../src/posteingang/eingang.ts");
-  const { macheAbrechnungsdaten } = await import("../../src/billing/eingang.ts");
+  const { anrufZaehlen, macheAbrechnungsdaten } = await import("../../src/billing/eingang.ts");
   const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
-  const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, schreibvorgaenge, schreibreihe, wache, eigeneKennung, anrufZaehlen } = modul;
+  const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, schreibvorgaenge, schreibreihe, wache, eigeneKennung } = modul;
   const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern });
   const anrufdaten = macheAnrufdaten({ lesend, schreibend, schreibvorgaenge, schreibreihe, wache, nachLaufendenSchreibern });
   const anrufAnlegen = macheAnrufAnlegen({ runner: lesend, schreiber: schreibend, schreibvorgaenge, schreibreihe, wache, anrufZaehlen });

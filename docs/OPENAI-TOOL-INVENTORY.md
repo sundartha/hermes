@@ -304,11 +304,11 @@ content as the field description states it, not a server-side check.
 - `opening_sentence` - the reason for the call as one declarative sentence written by the caller; Hermes speaks it unchanged inside its greeting (required, max. 200 characters, no `?`, no brackets or braces).
 - `briefing` - only the context this call needs, summarised, no secrets or payment data,
   sensitive details only as needed. It reaches the voice agent
-  (`src/elevenlabs/outbound.js#backgroundText`).
+  (`src/elevenlabs/auftragstexte.ts#backgroundText`).
 - `context` - optional structured background, only for what the briefing lacks; every
   subfield is optional. It remains a second optional field next to
   `briefing`; the schema does not force the limit. Why the field exists next to `briefing`:
-  it is rendered as a separate, labelled background block (`src/elevenlabs/outbound.js#backgroundText`), so facts
+  it is rendered as a separate, labelled background block (`src/elevenlabs/auftragstexte.ts#backgroundText`), so facts
   the agent must state correctly (`key_facts`) stay apart from free text, and `open_questions`
   is the only way to put a question to the principal while the phone is ringing
   (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`). Where it overlaps: `summary`, `recipient_relationship`
@@ -317,7 +317,7 @@ content as the field description states it, not a server-side check.
   only for what the briefing lacks, nothing in the schema enforces that. The server accepts it only while the
   assistant-context switch is on: otherwise the outbound gate sets it to null before the call
   is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes to the voice agent together with the
-  briefing (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
+  briefing (`src/elevenlabs/auftragstexte.ts#backgroundText`). Why each subfield is
   needed, as its description states it:
   - `summary` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.summary`) - so the agent can state why it calls; 1-3 sentences,
     not a copy of the chat.
@@ -332,7 +332,7 @@ content as the field description states it, not a server-side check.
     allows questions to the principal (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`).
 - `constraints` and `mandate` - hard limits, and the optional frame within which the agent may
   commit (`decide_freely`, `fallback_order`). Outside that frame the agent commits to nothing and
-  takes a message (`src/elevenlabs/outbound.js#mandateText` passes on the frame, the fallback order
+  takes a message (`src/elevenlabs/auftragstexte.ts#mandateText` passes on the frame, the fallback order
   and the booking boundary).
 - `language`, `diagnostic` - call settings.
 

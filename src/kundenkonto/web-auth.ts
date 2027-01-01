@@ -6,7 +6,6 @@ import {
   auditAuthFailed,
   AUTH_FAILED_GRUND,
   antworteFehler,
-  fehlerText,
   jetztMs,
   createRateLimiter,
   HTTP_BAD_REQUEST,
@@ -60,7 +59,7 @@ interface Anmeldedienste {
   bezahlPfad?: ((auswahl: Auswahl) => string) | undefined;
   postLoginPath?: string | undefined;
   postLogoutUrl?: string | undefined;
-  applyTenantIdentity?: (
+  applyTenantIdentity: (
     tenantId: string,
     name: { firstName: string | undefined; lastName: string | undefined },
   ) => Promise<void>;
@@ -201,7 +200,7 @@ export function makeWebAuthRoutes({
   bezahlPfad,
   postLoginPath = "/",
   postLogoutUrl,
-  applyTenantIdentity = () => Promise.resolve(),
+  applyTenantIdentity,
   loginCookieTtlSeconds = DEFAULT_LOGIN_COOKIE_TTL_SECONDS,
   devLoginEnabled,
 }: Anmeldedienste): Router {
@@ -380,13 +379,6 @@ export const adminOnly = nurWenn(istBetreiber);
 
 export const nurEingetragene = nurWenn(istEingetragen);
 
-function meldeAdminFehler(was: string, res: Response): (fehler: unknown) => void {
-  return (fehler) => {
-    console.error(`[admin] ${was}`, fehlerText(fehler));
-    antworteFehler(res, HTTP_SERVER_ERROR, "internal_error");
-  };
-}
-
 export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw, store }: Freigabedienste): Router {
   async function zeigeKunden(res: Response): Promise<void> {
     res.json({ tenants: await accounts.listTenants() });
@@ -417,14 +409,14 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
   }
 
   const router = Router();
-  router.get("/api/admin/tenants", webAuthMw, adminMw, (_req, res) => {
-    zeigeKunden(res).catch(meldeAdminFehler("list", res));
+  router.get("/api/admin/tenants", webAuthMw, adminMw, (_req, res, next) => {
+    zeigeKunden(res).catch(next);
   });
-  router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, (req: KundenAnfrage, res) => {
-    schalteFrei(req, res).catch(meldeAdminFehler("approve", res));
+  router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, (req: KundenAnfrage, res, next) => {
+    schalteFrei(req, res).catch(next);
   });
-  router.post("/api/admin/tenants/:id/suspend", webAuthMw, adminMw, (req: KundenAnfrage, res) => {
-    sperre(req, res).catch(meldeAdminFehler("suspend", res));
+  router.post("/api/admin/tenants/:id/suspend", webAuthMw, adminMw, (req: KundenAnfrage, res, next) => {
+    sperre(req, res).catch(next);
   });
   return router;
 }

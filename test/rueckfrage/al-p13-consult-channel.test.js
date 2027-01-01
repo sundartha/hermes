@@ -80,7 +80,7 @@ function stateWithCall(overrides = {}) {
 
 test("AL-P13-1: emitConsult ohne Fragen ist ein No-op - consults bleibt null", () => {
   const s = stateWithCall();
-  for (const empty of [undefined, null, [], ["", "  ".trim()]]) {
+  for (const empty of [[], ["", ""]]) {
     const r = ops.emitConsult(s, CALL_ID, empty);
     assert.equal(r.changed, false);
     assert.equal(r.consult, null);

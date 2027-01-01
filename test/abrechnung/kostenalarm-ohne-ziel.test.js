@@ -17,12 +17,15 @@ test("KV2-1 (e) Verhalten: ohne Alarmziel schreibt der Serverstart 'kosten_alarm
   assert.deepEqual(andereMails, [], "ohne Alarmziel geht außer einer Willkommensmail zur Anmeldung keine Mail hinaus");
 });
 
-test("Meldet sich ein Kunde an, leitet der Rückruf mit einem Sitzungs-Cookie weiter, und im Prüfprotokoll steht genau ein Eintrag 'login' für ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Meldet sich ein Kunde an, leitet der Rückruf mit einem Sitzungs-Cookie weiter, und im Prüfprotokoll steht genau ein Eintrag 'login' für ihn und sein Konto", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const { rueckruf, sessionCookie } = await hermes.anmelden();
   assert.equal(rueckruf.status, HTTP_FOUND);
   assert.ok(sessionCookie, "der Rückruf setzt das Sitzungs-Cookie");
 
   const logins = await hermes.warteAufProtokoll("login", (zeile) => zeile.actor_sub === LOGIN_SUB, t);
-  assert.equal(logins.length, 1);
+  assert.deepEqual(
+    logins.map(({ actor_sub, tenant_id }) => ({ actor_sub, tenant_id })),
+    [{ actor_sub: LOGIN_SUB, tenant_id: "t_kv2-betreiber" }],
+  );
 });
