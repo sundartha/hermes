@@ -10,7 +10,6 @@ import {
   eroeffnungsVariablen,
   offenlegungssatz,
   callLimitMs,
-  openingLineHash,
   ELEVENLABS_HOECHSTDAUER_S,
   START_UNKLAR_REASON,
   resolveProfileFrom,
@@ -121,8 +120,9 @@ function ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookup
   });
 }
 
-export function initiationContent({
+function initiationContent({
   call,
+  openingLine,
   ownerName,
   firstName,
   time,
@@ -134,7 +134,6 @@ export function initiationContent({
   eroeffnungGesagt,
   environment,
 }) {
-  const openingLine = gepruefteZeile(call);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
   const hoechstdauerS = callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND;
   const start = anrufStart({
@@ -172,10 +171,20 @@ export function initiationContent({
 
 const PRUEFZEILE = ".";
 
+const OHNE_ANRUF = Object.freeze({ costProfile: null, maxDurationS: null });
+
 export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   try {
-    const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
-    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }), begruessung: begruessungAus(null) });
+    initiationContent({
+      call: OHNE_ANRUF,
+      openingLine: PRUEFZEILE,
+      ownerName: alsText(ownerName),
+      firstName: alsText(firstName),
+      time: {},
+      locale: callLocaleOf({ call: { language } }),
+      begruessung: begruessungAus(null),
+      tenantToken: "",
+    });
     return false;
   } catch (fehler) {
     return fehler instanceof KlammerImSprechtext;
@@ -200,7 +209,7 @@ function makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, looku
       tenantId: call.tenantId,
     });
     const { environment } = config.voice.elevenLabsOutbound;
-    return { call, ownerName, firstName, time, locale, begruessung, consultAllowed, lookupAllowed, tenantToken, environment };
+    return { call, openingLine: gepruefteZeile(call), ownerName, firstName, time, locale, begruessung, consultAllowed, lookupAllowed, tenantToken, environment };
   };
 }
 
@@ -211,10 +220,10 @@ function begruessungsRahmen(call, ownerEroeffnung) {
   return call.calleeIsOwner === true && ownerEroeffnung ? "eigen" : "dritt";
 }
 
-function kiSatzDesAnrufs({ begruessung, ownerName, firstName }, call) {
-  if (ownerFirstMessage({ call, begruessung, firstName, openingLine: call.openingLine })) return besitzerEroeffnung(begruessung, firstName);
+function kiSatzDesAnrufs({ call, begruessung, ownerName, firstName, openingLine }) {
+  if (ownerFirstMessage({ call, begruessung, firstName, openingLine })) return besitzerEroeffnung(begruessung, firstName);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
-  return drittEroeffnung({ begruessung, owner, firstName, openingLine: call.openingLine }).kiSatz;
+  return drittEroeffnung({ begruessung, owner, firstName, openingLine }).kiSatz;
 }
 
 function makeInitInhalt(inhaltsAnfrageFor) {
@@ -229,7 +238,7 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     };
     assertEroeffnungGeprueft(pruefkoerper, call.id, {
       calleeIsOwner: call.calleeIsOwner === true,
-      kiHinweis: kiSatzDesAnrufs(anfrage, call),
+      kiHinweis: kiSatzDesAnrufs(anfrage),
       elevenLabsWaehlt: elevenLabsWaehlt(call),
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
@@ -237,9 +246,9 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     meldeBegruessung({
       callId: call.id,
       weg: eroeffnungGesagt ? "vorspann" : "agent",
-      rahmen: begruessungsRahmen(call, ownerFirstMessage({ call, begruessung: anfrage.begruessung, firstName: anfrage.firstName, openingLine: call.openingLine })),
+      rahmen: begruessungsRahmen(call, ownerFirstMessage(anfrage)),
       sprache: anfrage.locale.providerLanguage,
-      satz: call.openingLine,
+      satz: anfrage.openingLine,
     });
     return gesendet;
   };
@@ -274,7 +283,7 @@ export function makeElevenLabsOutbound({
   lookupAvailableFor = ohneRechercheTor,
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
-  wendeStartfehlerAn = async () => {},
+  wendeStartfehlerAn = () => Promise.resolve(),
   hatAusgang,
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))

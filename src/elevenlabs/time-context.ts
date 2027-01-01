@@ -14,7 +14,7 @@ const DATE_FORMAT = Object.freeze({
 
 const ZONE_JE_LAND: Readonly<Record<string, string>> = TIMEZONE_FOR_COUNTRY;
 
-export function calleeTimezone(e164: string): string {
+export function calleeTimezone(e164: string | null): string {
   const land = countryForE164(e164);
   return (land && ZONE_JE_LAND[land]) ?? KEINE_ZONE;
 }
@@ -36,7 +36,7 @@ export function callTimeContext({
   jetzt,
 }: {
   tenantTimezone: unknown;
-  callee: string;
+  callee: string | null;
   jetzt: () => Date;
 }): Zeitkontext {
   const ownerZone = resolveTimezone(tenantTimezone);
