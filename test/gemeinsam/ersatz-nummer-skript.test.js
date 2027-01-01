@@ -270,16 +270,16 @@ describe("Ersatznummer-Skript auf Postgres", { concurrency: GLEICHZEITIGE_FAELLE
 const BEIDE_AKTIV = { alt: "aktiv", neu: "aktiv" };
 
 const OHNE_AENDERUNG = [
-  { aufruf: "eintragen", lage: "die alte Nummer gehört einem anderen Mandanten", nummern: { alt: "fremd" }, ergebnis: { ok: false, grund: "alte_nummer_nicht_aktiv" } },
-  { aufruf: "eintragen", lage: "die alte Nummer ist freigegeben", nummern: { alt: "freigegeben" }, ergebnis: { ok: false, grund: "alte_nummer_nicht_aktiv" } },
-  { aufruf: "eintragen", lage: "die neue Nummer gehört einem anderen Mandanten", nummern: { alt: "aktiv", neu: "fremd" }, ergebnis: { ok: false, grund: "neue_nummer_nicht_aktiv" } },
-  { aufruf: "eintragen", lage: "die neue Nummer ist freigegeben", nummern: { alt: "aktiv", neu: "freigegeben" }, ergebnis: { ok: false, grund: "neue_nummer_nicht_aktiv" } },
-  { aufruf: "eintragen", lage: "die alte Nummer ist schon durch eine andere ersetzt", nummern: { alt: "aktiv", andere: "aktiv" }, spuren: ["alt→andere"], ergebnis: { ok: false, grund: "andere_ersatz_spur" } },
-  { aufruf: "eintragen", lage: "der Ersatz ist schon eingetragen", nummern: BEIDE_AKTIV, spuren: ["alt→neu"], ergebnis: { ok: true } },
-  { aufruf: "entfernen", lage: "es gibt keine Spur, und die neue Nummer ist unbekannt", nummern: { alt: "aktiv" }, ergebnis: { ok: false, grund: "keine_spur" } },
-  { aufruf: "entfernen", lage: "die Spur zeigt auf eine andere Nummer", nummern: { ...BEIDE_AKTIV, andere: "aktiv" }, spuren: ["alt→andere"], ergebnis: { ok: false, grund: "andere_ersatz_spur" } },
-  { aufruf: "entfernen", lage: "die alte Nummer ist nicht mehr aktiv", nummern: { alt: "freigegeben", neu: "aktiv" }, spuren: ["alt→neu"], ergebnis: { ok: false, grund: "alte_nummer_nicht_aktiv" } },
-  { aufruf: "entfernen", lage: "der Ersatz ist schon zurückgebaut", nummern: BEIDE_AKTIV, ergebnis: { ok: true } },
+  { aufruf: "eintragen", lage: "die alte Nummer gehört einem anderen Mandanten", nummern: { alt: "fremd" }, ergebnis: { ok: false, fehler: "alte_nummer_nicht_aktiv" } },
+  { aufruf: "eintragen", lage: "die alte Nummer ist freigegeben", nummern: { alt: "freigegeben" }, ergebnis: { ok: false, fehler: "alte_nummer_nicht_aktiv" } },
+  { aufruf: "eintragen", lage: "die neue Nummer gehört einem anderen Mandanten", nummern: { alt: "aktiv", neu: "fremd" }, ergebnis: { ok: false, fehler: "neue_nummer_nicht_aktiv" } },
+  { aufruf: "eintragen", lage: "die neue Nummer ist freigegeben", nummern: { alt: "aktiv", neu: "freigegeben" }, ergebnis: { ok: false, fehler: "neue_nummer_nicht_aktiv" } },
+  { aufruf: "eintragen", lage: "die alte Nummer ist schon durch eine andere ersetzt", nummern: { alt: "aktiv", andere: "aktiv" }, spuren: ["alt→andere"], ergebnis: { ok: false, fehler: "andere_ersatz_spur" } },
+  { aufruf: "eintragen", lage: "der Ersatz ist schon eingetragen", nummern: BEIDE_AKTIV, spuren: ["alt→neu"], ergebnis: { ok: true, wert: null } },
+  { aufruf: "entfernen", lage: "es gibt keine Spur, und die neue Nummer ist unbekannt", nummern: { alt: "aktiv" }, ergebnis: { ok: false, fehler: "keine_spur" } },
+  { aufruf: "entfernen", lage: "die Spur zeigt auf eine andere Nummer", nummern: { ...BEIDE_AKTIV, andere: "aktiv" }, spuren: ["alt→andere"], ergebnis: { ok: false, fehler: "andere_ersatz_spur" } },
+  { aufruf: "entfernen", lage: "die alte Nummer ist nicht mehr aktiv", nummern: { alt: "freigegeben", neu: "aktiv" }, spuren: ["alt→neu"], ergebnis: { ok: false, fehler: "alte_nummer_nicht_aktiv" } },
+  { aufruf: "entfernen", lage: "der Ersatz ist schon zurückgebaut", nummern: BEIDE_AKTIV, ergebnis: { ok: true, wert: null } },
 ];
 
 const MIT_AENDERUNG = [
@@ -342,7 +342,7 @@ describe("Ersatz-Spur: Entscheidung an der Datenbank", () => {
   }
 
   for (const { aufruf, lage, ergebnis, ...angelegt } of OHNE_AENDERUNG) {
-    test(`Ersatz ${aufruf}, ${lage}: das Ergebnis ist ${ergebnis.grund ?? "ok"}, und Nummern und Aufträge bleiben, wie sie sind`, async () => {
+    test(`Ersatz ${aufruf}, ${lage}: das Ergebnis ist ${ergebnis.fehler ?? "ok"}, und Nummern und Aufträge bleiben, wie sie sind`, async () => {
       const fall = await legeAn(angelegt);
       const davor = await inhalt(fall);
       assert.deepEqual(await rufeAuf(aufruf, fall), ergebnis);
@@ -353,7 +353,7 @@ describe("Ersatz-Spur: Entscheidung an der Datenbank", () => {
   for (const { aufruf, lage, danach, ...angelegt } of MIT_AENDERUNG) {
     test(`Ersatz ${aufruf}, ${lage}: die eigene Spur wird geändert, jeder andere Auftrag bleibt`, async () => {
       const fall = await legeAn(angelegt);
-      assert.deepEqual(await rufeAuf(aufruf, fall), { ok: true });
+      assert.deepEqual(await rufeAuf(aufruf, fall), { ok: true, wert: null });
       assert.deepEqual(await auftraege(fall), danach);
     });
   }
