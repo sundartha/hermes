@@ -3,6 +3,7 @@ import { type Abhaengigkeiten, type Anrufwege, type Ende, type Endeoptionen, typ
 import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";
 
+export { macheAnrufAnlegen } from "./anruf-anlegen.ts";
 export { zeilenZuAnrufen } from "./anruf-lesen.ts";
 
 interface Anrufzugriffe {
@@ -39,7 +40,6 @@ interface Anrufzugriffe {
 
 type Anrufdaten = RueckfrageAblage &
   Anrufzugriffe &
-  Anrufwege["anlegen"] &
   Anrufwege["marken"] &
   Anrufwege["felder"] &
   Anrufwege["rueckfragen"] &
@@ -48,14 +48,10 @@ type Anrufdaten = RueckfrageAblage &
 export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
   const { schreibend, wache } = abhaengigkeiten;
   const rueckfrage = macheRueckfrage(schreibend);
-  const { anlegen, uebernehmen, zaehleAusgehende, lesen, ende, marken, felder, rueckfragen, verlauf, ansichten, verwaltung, suchen } =
+  const { uebernehmen, zaehleAusgehende, lesen, ende, marken, felder, rueckfragen, verlauf, ansichten, verwaltung, suchen } =
     macheAnrufwege(abhaengigkeiten);
   const { aktive, nummern, konversationen } = suchen;
   return {
-    createCall: anlegen.createCall,
-    persistCall: anlegen.persistCall,
-    beanspruecheAnruf: anlegen.beanspruecheAnruf,
-    beanspruecheEingehend: anlegen.beanspruecheEingehend,
     uebernimmAnruf: uebernehmen,
 
     anrufHierBewacht: wache.hat,

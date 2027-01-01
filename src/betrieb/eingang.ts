@@ -6,10 +6,10 @@ import { macheKundenkennzahlen, type Kundenkennzahlen } from "./kundenkennzahlen
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt, type WebhookZustellung } from "./webhook-zustellung.ts";
 
-export { makeBrevoMailer, verifyBrevoAccount } from "./brevo-mail.js";
-export { makeSmtpMailer, buildTransporter } from "./smtp-mail.js";
-export { probeMailBoot } from "./mail-boot-probe.js";
-export { starteLebenszeichen } from "./lebenszeichen.js";
+export { makeBrevoMailer, verifyBrevoAccount } from "./brevo-mail.ts";
+export { makeSmtpMailer, buildTransporter } from "./smtp-mail.ts";
+export { probeMailBoot } from "./mail-boot-probe.ts";
+export { starteLebenszeichen } from "./lebenszeichen.ts";
 
 interface Speicherzugang {
   lesend: Laeufer;

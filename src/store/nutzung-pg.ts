@@ -167,8 +167,6 @@ export async function anrufZaehlen(runner: Laeufer, tenantId: string): Promise<v
   }
 }
 
-export const aufVerbindung = (client: Verbindung): Laeufer => ({ withClient: (arbeit) => arbeit(client) });
-
 export function nutzungGelesen(runner: Laeufer, tenantId: string): Promise<Nutzung> {
   return runner.withClient((client) =>
     imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {

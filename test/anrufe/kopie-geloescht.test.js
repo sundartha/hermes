@@ -68,6 +68,24 @@ test("Ließ sich das Abheben nicht speichern und übernimmt Hermes den Anruf dan
   assert.deepEqual(rows, [{ minuten: 2 }], "90 Sekunden Gespräch sind genau eine Buchung über 2 Minuten");
 });
 
+const ERGEBNISSE_VOR_DEM_ENDE = [
+  { ergebnis: "der vereinbarte Betrag", speichern: (callId) => store.recordProviderCollectedFields(callId, { amount: "49.90", currency: "EUR" }) },
+  {
+    ergebnis: "die bestätigte Zeitzone",
+    speichern: (callId) => store.merkeBestaetigteZeitzone(callId, { timezone: "Europe/Berlin", origin: "elevenlabs_data_collection", confirmedAt: "2020-03-04T10:01:00.000Z" }),
+  },
+];
+
+for (const { ergebnis, speichern } of ERGEBNISSE_VOR_DEM_ENDE) {
+  test(`Ließ sich das Abheben nicht speichern und wird vor dem Ende noch ${ergebnis} gespeichert, stehen die Gesprächsminuten trotzdem auf der Rechnung`, async (t) => {
+    const callId = await anrufMitGescheitertemAbheben(t, "2020-03-04T10:00:00.000Z");
+    await speichern(callId);
+    await store.setCallEndedAt(callId, "completed", "2020-03-04T10:01:30.000Z");
+    const { rows } = await db.query("SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'", [callId]);
+    assert.deepEqual(rows, [{ minuten: 2 }], "90 Sekunden Gespräch sind genau eine Buchung über 2 Minuten");
+  });
+}
+
 test("Beendet eine andere Instanz den Anruf, gilt er hier nicht mehr als laufend, auch wenn danach noch seine Gesprächskennung gespeichert wird", async () => {
   const beendet = await gespeicherterAnruf();
   const laufend = await gespeicherterAnruf();

@@ -308,7 +308,7 @@ export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { anrufZaehlen, aufVerbindung, buchungVerloren } from "./nutzung-pg.ts";
+export { anrufZaehlen, buchungVerloren } from "./nutzung-pg.ts";
 export { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./nutzung-regeln.ts";
 export { makePostgresPreisliste };
 

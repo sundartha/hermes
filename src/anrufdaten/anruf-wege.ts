@@ -8,7 +8,6 @@ import {
 } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.ts";
-import { macheAnrufAnlegen } from "./anruf-anlegen.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAnrufFelder } from "./anruf-felder-schreiben.ts";
 import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilenZuAnrufen } from "./anruf-lesen.ts";
@@ -186,7 +185,6 @@ function macheSchreibwege(abhaengigkeiten: Abhaengigkeiten) {
 }
 
 export interface Anrufwege extends ReturnType<typeof macheSchreibwege> {
-  anlegen: ReturnType<typeof macheAnrufAnlegen>;
   uebernehmen: ReturnType<typeof macheAnrufUebernehmen>;
   zaehleAusgehende: ReturnType<typeof macheAusgehendeZaehlen>;
   ansichten: ReturnType<typeof macheAnsichten>;
@@ -195,7 +193,7 @@ export interface Anrufwege extends ReturnType<typeof macheSchreibwege> {
 }
 
 export function macheAnrufwege(abhaengigkeiten: Abhaengigkeiten): Anrufwege {
-  const { lesend, schreibend, schreibvorgaenge, schreibreihe, wache } = abhaengigkeiten;
+  const { lesend, schreibend, wache } = abhaengigkeiten;
   const { marken, ...schreibwege } = macheSchreibwege(abhaengigkeiten);
   const nachgefuehrt = macheNachgefuehrt(wache);
   return {
@@ -205,7 +203,6 @@ export function macheAnrufwege(abhaengigkeiten: Abhaengigkeiten): Anrufwege {
       markAnswered: macheAbheben(wache, nachgefuehrt(marken.markAnswered)),
       recordBridgedAt: nachgefuehrt(marken.recordBridgedAt),
     },
-    anlegen: macheAnrufAnlegen({ runner: lesend, schreiber: schreibend, wache, schreibreihe, schreibvorgaenge }),
     uebernehmen: macheAnrufUebernehmen(schreibend),
     zaehleAusgehende: macheAusgehendeZaehlen(lesend),
     ansichten: macheAnsichten(abhaengigkeiten),

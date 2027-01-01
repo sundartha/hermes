@@ -1,6 +1,6 @@
 import { createHistogram } from "node:perf_hooks";
 import { config } from "../config.ts";
-import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.js";
+import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.ts";
 import { ZaehlenderClient, anfrage, laufendeAdresse, monotonMs, stelleTakt } from "../utils/eingang.ts";
 
 const MESSTAKT_MS = 10;
@@ -9,13 +9,25 @@ const KUERZESTE_FRIST_MS = 1;
 const DB_LOG_VORSILBE = "[lebenszeichen] Datenbankprüfung gescheitert:";
 const LOG_VORSILBE = "[lebenszeichen] Meldung gescheitert:";
 
-async function meldeHerzschlag(adresse, fristMs) {
+interface Zeit {
+  jetzt: () => number;
+  planeTakt: (aufgabe: () => unknown, abstandMs: number) => unknown;
+}
+
+interface Einstellungen {
+  herzschlagUrl: string;
+  herzschlagTaktMs: number;
+  herzschlagVerzugGrenzeMs: number;
+  herzschlagFristMs: number;
+}
+
+async function meldeHerzschlag(adresse: string, fristMs: number): Promise<void> {
   const antwort = await anfrage(adresse, { fristMs });
   if (antwort instanceof Response) await antwort.body?.cancel();
   if (!antwort.ok) console.warn(`${LOG_VORSILBE} HTTP ${String(antwort.status)}`);
 }
 
-async function pruefeDatenbank(adresse, fristMs) {
+async function pruefeDatenbank(adresse: string, fristMs: number): Promise<void> {
   const beginn = monotonMs();
   const client = new ZaehlenderClient({ connectionString: adresse, connectionTimeoutMillis: fristMs });
   client.on("error", () => undefined);
@@ -28,16 +40,16 @@ async function pruefeDatenbank(adresse, fristMs) {
   }
 }
 
-const ECHTE_ZEIT = {
+const ECHTE_ZEIT: Zeit = {
   jetzt: monotonMs,
   planeTakt: (aufgabe, abstandMs) => stelleTakt(aufgabe, abstandMs).unref(),
 };
 
 export function starteLebenszeichen(
-  { herzschlagUrl, herzschlagTaktMs, herzschlagVerzugGrenzeMs, herzschlagFristMs },
-  speicher = config.store,
-  zeit = ECHTE_ZEIT,
-) {
+  { herzschlagUrl, herzschlagTaktMs, herzschlagVerzugGrenzeMs, herzschlagFristMs }: Einstellungen,
+  speicher: Parameters<typeof laufendeAdresse>[0] = config.store,
+  zeit: Zeit = ECHTE_ZEIT,
+): void {
   const adresse = herzschlagUrl.trim();
   if (!adresse) return;
   const histogramm = createHistogram();
@@ -71,7 +83,7 @@ export function starteLebenszeichen(
     } finally {
       pruefungLaeuft = false;
     }
-    meldeHerzschlag(adresse, herzschlagFristMs).catch((fehler) => {
+    meldeHerzschlag(adresse, herzschlagFristMs).catch((fehler: unknown) => {
       console.warn(`${LOG_VORSILBE} ${fehlerart(fehler)}`);
     });
   }, herzschlagTaktMs);

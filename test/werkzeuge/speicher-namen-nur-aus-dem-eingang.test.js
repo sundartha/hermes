@@ -17,6 +17,7 @@ for (const [fall, quelltext] of [
   ["das Lesen des Anrufs am übergebenen store", 'export const lies = (store) => store.leseCall("call_1");\n'],
   ["das Anlegen einer Aufgabe am übergebenen store", 'export const lege = (store) => store.addActionItem("call_1", "Rückruf");\n'],
   ["das Anlegen einer Meldung am übergebenen store", 'export const melde = (store) => store.addNotification("Anruf beendet", "Text", "call_1");\n'],
+  ["das Anlegen eines ausgehenden Anrufs am übergebenen store", "export const lege = (store, anfrage) => store.beanspruecheAnruf(anfrage);\n"],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
