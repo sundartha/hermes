@@ -210,6 +210,20 @@ test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants, ohn
   });
 });
 
+test("Portal-Status: Ein Anruf ohne Zusammenfassung steht vollständig in der Anrufliste, mit summary null", async () => {
+  const { session } = await devLogin(dienst.url, { sub: "ohne-zusammenfassung" });
+  await freischalten(dienst, "ohne-zusammenfassung");
+  await anrufSpeichern(dienst, { id: "call_ohne_zusammenfassung", tenantId: "t_ohne-zusammenfassung", summary: null });
+
+  const antwort = await portalStatus(dienst, session);
+
+  assert.equal(antwort.status, 200);
+  assert.deepEqual(await antwort.json(), {
+    tenantId: "t_ohne-zusammenfassung",
+    calls: [{ id: "call_ohne_zusammenfassung", direction: "inbound", status: "completed", started_at: "2026-12-01T10:00:00.000Z", summary: null }],
+  });
+});
+
 test("Portal-Status: Sind die Anrufe nicht lesbar, bekommt der Kunde 500 mit der Kennung internal_error", async (t) => {
   t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
