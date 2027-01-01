@@ -2,7 +2,6 @@ import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
   ANRUF_AKTIV,
-  ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
 import { setzeEnde } from "./anruf-ende.ts";
 export {
@@ -104,17 +103,6 @@ export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, a
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
   if (ergebnis.changed && abgehobenUm) setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
-}
-
-export function inboxEntryView(call, actionItemTexts) {
-  return {
-    call_id: call.id,
-    caller: call.from ?? null,
-    started_at: call.startedAt ?? null,
-    ...ergebnisAnsicht(call),
-    action_items: actionItemTexts,
-    action_required: actionItemTexts.length > 0,
-  };
 }
 
 export function countOutboundCallsSince(

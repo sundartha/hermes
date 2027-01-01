@@ -1,17 +1,11 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV, BESTAETIGTE_ZEITZONE_SPALTEN, type GespeicherterAnruf, type Transkriptzeile } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import type { Leser } from "../db/ueber-alle-kunden.ts";
+import { findeAnrufZuKennung, imMandantenArbeit, mitZeitgrenze as zeitgrenze } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import { anrufAusSpalten, leseAnrufzeile, type Anrufzeile } from "./anruf-aus-zeile.ts";
-import { findeAnrufZuKennung } from "./anruf-finden.ts";
 import { anlegenAbwarten, lesefristMs } from "./lesefrist.ts";
-import type { Schreibreihe } from "./schreibreihe.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
-import type { WacheRegister } from "./wache-register.ts";
-import { mitZeitgrenze as zeitgrenze } from "./webhook-zustellung.js";
+import type { Laeufer, Schreibreihe, Verbindung, WacheRegister } from "./typen.ts";
 
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
@@ -33,7 +27,6 @@ export const ANSICHT_SPALTEN: readonly string[] = [
 const SEGMENTZEILEN = z.array(z.object({ call_id: z.string(), role: z.string(), text: z.string(), at: z.string() }));
 const PUNKTZEILEN = z.array(z.object({ id: z.string(), call_id: z.string().nullable() }));
 
-type Laeufer = Runner<[client: Verbindung]>;
 type MitZeitgrenze = <T>(runner: Laeufer, transaktion: { arbeit: (client: Verbindung) => Promise<T>; nurFrist: true }) => Promise<T>;
 
 const mitZeitgrenze: MitZeitgrenze = zeitgrenze;
@@ -97,13 +90,13 @@ export function zeilenZuAnrufen(anrufe: unknown[], segmente: unknown[], punkte: 
   return anrufe.map(leseAnrufzeile).map(mitVerlauf(segmente, punkte));
 }
 
-async function verlaufLesen(client: Leser<unknown>, zeile: Anrufzeile): Promise<GespeicherterAnruf> {
+async function verlaufLesen(client: Verbindung, zeile: Anrufzeile): Promise<GespeicherterAnruf> {
   const { rows: segmente } = await client.query(SEGMENTE_SQL, [zeile.id]);
   const { rows: punkte } = await client.query(PUNKTE_SQL, [zeile.id]);
   return mitVerlauf(segmente, punkte)(zeile);
 }
 
-export const anrufAusZeile = (client: Leser<unknown>, zeile: unknown): Promise<GespeicherterAnruf> =>
+export const anrufAusZeile = (client: Verbindung, zeile: unknown): Promise<GespeicherterAnruf> =>
   verlaufLesen(client, leseAnrufzeile(zeile));
 
 async function ersteZeile(client: Verbindung, sql: string, werte: unknown[]): Promise<Anrufzeile | null> {

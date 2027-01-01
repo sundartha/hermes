@@ -13,6 +13,7 @@ for (const [fall, quelltext] of [
   ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
   ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
   ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
+  ["das Lesen des Anrufs am übergebenen store", 'export const lies = (store) => store.leseCall("call_1");\n'],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
@@ -43,6 +44,16 @@ for (const [fall, name, quelltext] of [
     "eine Funktion der Anrufdaten am selbst importierten Speicher",
     "rueckfrageGelesen",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.rueckfrageGelesen("call_1", "kunde_1", null);\n`,
+  ],
+  [
+    "das Lesen des Anrufs am selbst importierten Speicher",
+    "leseCall",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.leseCall("call_1");\n`,
+  ],
+  [
+    "das Abschließen der Zusammenfassung am selbst importierten Speicher",
+    "zusammenfassungAbschliessen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const schliesse = (ergebnis) => store.zusammenfassungAbschliessen("call_1", ergebnis);\n`,
   ],
   [
     "eine Funktion der Nummern am selbst importierten Speicher",

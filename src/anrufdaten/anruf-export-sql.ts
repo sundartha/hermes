@@ -1,6 +1,9 @@
-import { fehlerText } from "../utils/eingang.ts";
+import { z } from "zod";
+
 import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
+import { fehlerText } from "../utils/eingang.ts";
+import type { Laeufer, Verbindung } from "./typen.ts";
 
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
@@ -24,32 +27,26 @@ const einzelnSql = (spalten: readonly string[]): string => `${ansichtFelder(spal
 const SEIT_SQL = `SELECT count(*)::int AS anzahl FROM call WHERE tenant_id = $1 AND started_at >= $2 COLLATE "C"`;
 const FEHLER = "[pg] anruf-export lesen fehlgeschlagen:";
 
-interface Zeile {
-  tenant_id?: string;
-  id: string;
-  anzahl?: number;
-  segmente?: Zeile[] | null;
-  punkte?: ZeileMitFolge[] | null;
-  meldungen?: ZeileMitFolge[] | null;
-  [spalte: string]: unknown;
-}
+const ZEILE = z.object({ id: z.string() }).passthrough();
+const ZEILE_MIT_FOLGE = ZEILE.extend({ seq: z.number() });
+const ZEILEN = z.array(ZEILE);
+const ANSICHTEN = z.array(
+  ZEILE.extend({
+    segmente: z.array(z.unknown()).nullable(),
+    punkte: z.array(ZEILE_MIT_FOLGE).nullable(),
+    meldungen: z.array(ZEILE_MIT_FOLGE).nullish(),
+  }),
+);
+const ANZAHL = z.tuple([z.object({ anzahl: z.number() })]);
 
-interface ZeileMitFolge extends Zeile {
-  seq: number;
-}
+type Zeile = z.infer<typeof ZEILE>;
+type ZeileMitFolge = z.infer<typeof ZEILE_MIT_FOLGE>;
+type Ansicht = z.infer<typeof ANSICHTEN>[number];
 
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
-
-type ZeilenZuAnrufen = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => GespeicherterAnruf[];
+type ZeilenZuAnrufen = (anrufe: unknown[], segmente: unknown[], punkte: unknown[]) => GespeicherterAnruf[];
 
 interface Abhaengigkeiten {
-  runner: Runner;
+  runner: Laeufer;
   zeilenZuAnrufen: ZeilenZuAnrufen;
   ansichtSpalten: readonly string[];
 }
@@ -101,35 +98,35 @@ const neuesteZuerst = (zeilen: ZeileMitFolge[]): ZeileMitFolge[] => zeilen.sort(
 export function macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten }: Abhaengigkeiten): AnrufExport {
   const abfrageFuerAnsicht = anrufeSql(ansichtSpalten);
   const abfrageEinzeln = einzelnSql(ansichtSpalten);
-  const lesend = <T>(lesen: (client: Client) => Promise<T>): Promise<T> =>
+  const lesend = <T>(lesen: (client: Verbindung) => Promise<T>): Promise<T> =>
     runner.withClient(lesen).catch((err: unknown) => {
       console.error(FEHLER, fehlerText(err));
       throw err;
     });
-  const imKontext = <T>(tenantId: string, lesen: (client: Client) => Promise<T>): Promise<T> =>
+  const imKontext = <T>(tenantId: string, lesen: (client: Verbindung) => Promise<T>): Promise<T> =>
     lesend((client) => imMandantenArbeit(client, { tenantId }, () => lesen(client)));
-  const mitAufgaben = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]): AnrufeMitAufgaben => ({
+  const mitAufgaben = (anrufe: unknown[], segmente: unknown[], punkte: Zeile[]): AnrufeMitAufgaben => ({
     calls: zeilenZuAnrufen(anrufe, segmente, punkte),
     actionItems: punkte.map(zeileZuAufgabe),
   });
-  const ausAnsicht = (rows: Zeile[]): AnrufeMitAufgaben =>
+  const ausAnsicht = (rows: Ansicht[]): AnrufeMitAufgaben =>
     mitAufgaben(rows, rows.flatMap((zeile) => zeile.segmente ?? []), neuesteZuerst(rows.flatMap((zeile) => zeile.punkte ?? [])));
   return {
     lies: (tenantId: string) =>
       imKontext(tenantId, async (client) => {
         const anrufe = (await client.query(ANRUFE_SQL, [tenantId])).rows;
         const segmente = (await client.query(SEGMENTE_SQL, [tenantId])).rows;
-        const punkte = (await client.query(PUNKTE_SQL, [tenantId])).rows;
+        const punkte = ZEILEN.parse((await client.query(PUNKTE_SQL, [tenantId])).rows);
         return mitAufgaben(anrufe, segmente, punkte);
       }),
     zaehleSeit: (tenantId: string, seitIso: string) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);
-        return rows[0]?.anzahl ?? 0;
+        return ANZAHL.parse(rows)[0].anzahl;
       }),
     fuerAnsicht: (tenantId: string, { hoechstens }: { hoechstens?: number } = {}) =>
       imKontext(tenantId, async (client) => {
-        const { rows } = await client.query(abfrageFuerAnsicht, [tenantId, hoechstens ?? null]);
+        const rows = ANSICHTEN.parse((await client.query(abfrageFuerAnsicht, [tenantId, hoechstens ?? null])).rows);
         const meldungen = neuesteZuerst(rows.flatMap((zeile) => zeile.meldungen ?? []));
         return {
           ...ausAnsicht(rows),
@@ -140,7 +137,7 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten }: Ab
       runner.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
           const { rows } = await client.query(abfrageEinzeln, [kennung, tenantId]);
-          return ausAnsicht(rows).calls[0] ?? null;
+          return ausAnsicht(ANSICHTEN.parse(rows)).calls[0] ?? null;
         }),
       ),
   };

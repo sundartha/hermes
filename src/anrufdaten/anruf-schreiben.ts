@@ -1,12 +1,9 @@
 import { z } from "zod";
 
 import type { Detektorzahlen, GespeicherterAnruf } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { anrufFelder as regeln, imMandantenArbeit } from "../store/eingang.js";
 import { jetztDatum, jetztMs } from "../utils/eingang.ts";
-import * as regeln from "./anruf-felder.ts";
-import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
-import type { Schreibreihe } from "./schreibreihe.ts";
+import type { Anrufbestand, Feldaenderung, Laeufer, Schreibreihe } from "./typen.ts";
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
@@ -33,7 +30,7 @@ interface Geschrieben {
 type SchreibeAnruf = (auftrag: Auftrag) => Promise<Geschrieben>;
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T> };
+  runner: Laeufer;
   schreibreihe: Pick<Schreibreihe, "schreibeJeAnruf" | "merke">;
   lese: (callId: string) => Promise<GespeicherterAnruf | null>;
   zeileFehlt: (callId: string) => void;

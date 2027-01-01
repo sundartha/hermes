@@ -134,7 +134,7 @@
     },
     {
       "baustein": "anrufdaten",
-      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
+      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Nur das Anrufende (`src/store/anrufe.js`) und die Regeln, die es mitbenutzt, liegen noch im Speicher. `macheAnrufdaten` in `src/anrufdaten/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
       "quellen": ["src/anrufdaten/"],
       "eingaenge": ["src/anrufdaten/eingang.ts"],
       "nutzt": [],
