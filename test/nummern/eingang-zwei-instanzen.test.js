@@ -224,6 +224,54 @@ test("28a: traegt A die Registrierung der Nummer nach dem Start von B ein, liefe
   assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_von_a");
 });
 
+const GESPEICHERTE_NUMMERN = [
+  {
+    fall: "nur die Pflichtangaben",
+    sql: "INSERT INTO number (id, tenant_id, e164, status) VALUES ('num_karg', $1, $2, 'active')",
+    erwartet: {
+      id: "num_karg",
+      tenantId: MANDANT,
+      e164: E164,
+      status: "active",
+      provider: null,
+      country: null,
+      providerNumberId: null,
+      providerAgentPhoneNumberId: null,
+    },
+  },
+  {
+    fall: "alle Angaben, mit einer Monatsmiete von 0 Cent",
+    sql: `INSERT INTO number (id, tenant_id, e164, status, provider, country, provider_number_id, provider_agent_phone_number_id,
+        monthly_cost_cents, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at)
+      VALUES ('num_voll', $1, $2, 'active', 'telnyx', 'US', 'tel_voll', 'phnum_voll',
+        0, '2026-11-02T10:00:00+01:00', 'fp_voll', '2026-11-01T08:30:00Z')`,
+    erwartet: {
+      id: "num_voll",
+      tenantId: MANDANT,
+      e164: E164,
+      status: "active",
+      provider: "telnyx",
+      country: "US",
+      providerNumberId: "tel_voll",
+      providerAgentPhoneNumberId: "phnum_voll",
+      monthlyCostCents: 0,
+      elInboundTrunkBelegtAt: "2026-11-02T09:00:00.000Z",
+      elInboundTrunkZugangFp: "fp_voll",
+      kaufAufgegebenAt: "2026-11-01T08:30:00.000Z",
+    },
+  },
+];
+
+for (const { fall, sql, erwartet } of GESPEICHERTE_NUMMERN) {
+  test(`Die Suche nach einer angerufenen Nummer liefert alles, was gespeichert ist: ${fall}`, async () => {
+    const db = await aufbau();
+    await kontext(db, MANDANT);
+    await db.query(sql, [MANDANT, E164]);
+    const store = await instanz(db);
+    assert.deepEqual(await store.numberRecordByE164(E164), erwartet);
+  });
+}
+
 test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer einen Anruf die Nummer sucht", async () => {
   const db = await aufbau();
   await nummerKaufenAufA(db);
