@@ -31,7 +31,11 @@ const DATENBANKZUSTAND = [
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
 const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
-const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
+const betriebsdaten = macheBetriebsdaten({
+  lesend: speicher.leseVerbindung,
+  schreibend: speicher.schreibVerbindung,
+  eigeneKennung: speicher.eigeneKennung,
+});
 const { wackeligeWarteschlange } = await import("./pgboss-umgebung.js");
 
 function stelleUhrAuf(zeitpunkt) {
