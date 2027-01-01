@@ -12,6 +12,7 @@ import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibvorgaenge, macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
+import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
@@ -240,7 +241,7 @@ export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge()
   const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = speicher;
   const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, anrufeDesKundenLoeschen, einstellungenFristMs });
-  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen) };
+  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...macheNummerndaten(verbindungen) };
 }
 
 export function makePgStoreMitSperre(runner, optionen) {
