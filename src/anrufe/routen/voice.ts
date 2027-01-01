@@ -4,6 +4,9 @@ import { z } from "zod";
 import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
 import {
   normNum,
+  type GespeicherterAnruf,
+  type GespeicherterKunde,
+  type Kundenkontext,
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
   ELEVENLABS_HOECHSTDAUER_S,
@@ -75,33 +78,34 @@ import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminutenOderFehler, telnyxKostenErfassen } from "../../billing/eingang.ts";
-import type { Kostenmeldung } from "../../billing/eingang.ts";
+import type { Kostenmeldung, RestminutenSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
 type Diagnose = NonNullable<Parameters<typeof callFailureReason>[0]>["diagnostics"];
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  to: string;
-  provider: string;
-  status?: string;
-  language?: string;
-  answeredAt?: string | undefined;
-  startedAt?: string | undefined;
-  elBoundAt?: string;
-  maxDurationS?: number;
-  minutenfaktor: number;
-  costProfile?: unknown;
-  elFallbackAt?: unknown;
-  elevenlabsConversationId?: string | null;
-  streamToken?: string;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "to"
+  | "provider"
+  | "status"
+  | "language"
+  | "answeredAt"
+  | "startedAt"
+  | "elBoundAt"
+  | "maxDurationS"
+  | "minutenfaktor"
+  | "costProfile"
+  | "elFallbackAt"
+  | "elevenlabsConversationId"
+  | "streamToken"
+>;
 
 type AnrufOderLeer = Anruf | null | undefined;
-type AnrufTeil = Partial<Anruf>;
+type AnrufTeil = Pick<Anruf, "tenantId" | "provider" | "language" | "costProfile" | "elFallbackAt">;
 
 interface Wiederanbindung {
   call?: AnrufOderLeer;
@@ -126,15 +130,17 @@ interface Konfiguration {
 
 type NummernBeleg = NonNullable<Parameters<typeof inboundPfadEntscheidung>[0]["numberRecord"]> & { tenantId: string };
 
+type Kundenname = Pick<Kundenkontext, "ownerName">;
+
 interface Speicher extends Endespeicher {
-  getCall: (callId: unknown) => AnrufOderLeer;
-  leseCall?: (callId: string) => Promise<AnrufOderLeer>;
-  leseCallUngebunden?: (callId: string) => Promise<AnrufOderLeer>;
+  leseCall: (callId: string) => Promise<AnrufOderLeer>;
+  leseCallUngebunden: (callId: string) => Promise<AnrufOderLeer>;
   anrufHierBewacht: (callId: string) => boolean;
-  tenantContext: (tenantId: string | undefined) => { ownerName: unknown } | Promise<{ ownerName: unknown }>;
-  tenantPrivateNumber: (tenantId: string) => unknown;
-  mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
-  tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
+  tenantContext: (tenantId: string | undefined) => Kundenname | Promise<Kundenname>;
+  handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean>;
+  tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
+  mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => GespeicherterKunde["stripeAboZustand"] }>;
+  tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
@@ -149,8 +155,6 @@ interface Bereiche {
   anrufe: {
     numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   };
-  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: unknown }> };
-  konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
 }
 
 interface Ereignisse {
@@ -180,7 +184,7 @@ interface Zugang {
   password: string;
 }
 
-type Render = (directives: unknown[], provider: string | undefined) => string;
+type Render = (directives: unknown[], provider: string | null | undefined) => string;
 type SendeXml = (res: Antwort, call: Anruf, directives: unknown[]) => Promise<void>;
 interface Aufruf {
   query: { callId?: unknown; quelle?: unknown; bein?: unknown };
@@ -195,7 +199,7 @@ interface VoiceDeps {
   bereiche: Bereiche;
   config: Konfiguration;
   lifecycle: Lebenszyklus;
-  webhookEvents: (provider: string | undefined) => Ereignisse;
+  webhookEvents: (provider: string | null | undefined) => Ereignisse;
   inboundBridges: Bruecken;
   directiveSynth: Synthese;
   render: Render;
@@ -321,7 +325,7 @@ const elZugangVon = (config: Konfiguration): Zugang => ({
 });
 
 async function sendElDial(
-  { res, call, did, wartetonUrl }: { res: Antwort; call: Anruf; did: string; wartetonUrl: string | undefined },
+  { res, call, did, wartetonUrl }: { res: Antwort; call: Anruf; did: string | null; wartetonUrl: string | undefined },
   { config, inboundBridges, sendVoiceXml }: VoiceDeps,
 ): Promise<void> {
   inboundBridges.armDeadlines(call.id);
@@ -388,9 +392,9 @@ async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promi
   return (await liesRestminuten(tenantId, deps)) * SEKUNDEN_JE_MINUTE;
 }
 
-async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
+async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { store }: VoiceDeps): Promise<boolean> {
   try {
-    return await bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
+    return await store.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
   } catch (fehler) {
     console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${fehlerText(fehler)}`);
     return false;
@@ -447,7 +451,7 @@ async function wiederanbinden(
 }
 
 async function aktiverCallFuer(callId: string, deps: VoiceDeps): Promise<AnrufOderLeer> {
-  const call = await leseCall(deps.store, callId);
+  const call = await deps.store.leseCall(callId);
   return (await wiederanbinden(deps, call, callId)).call;
 }
 
@@ -455,11 +459,11 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
   res.type("text/xml").send(render([hangupD()], call?.provider));
 }
 
-async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
+async function fehlersatzFuer({ call }: { call: Anruf }, { store }: VoiceDeps) {
   const aufloesung = elevenlabsOutbound().inboundElLocaleOf({ call });
   const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
-    text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),
+    text: bundle.inboundFehlersatz((await store.tenantContext(call.tenantId)).ownerName),
     voiceProfile: bundle.voiceProfile,
     voiceId: aufloesung.voiceId,
   };
@@ -510,7 +514,7 @@ async function vermerkeNachFehlerBestEffort(
   }
 }
 
-async function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): Promise<unknown> {
+async function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): Promise<Kundenname["ownerName"]> {
   if (!call) return "";
   try {
     return (await store.tenantContext(call.tenantId)).ownerName;
@@ -588,12 +592,8 @@ function beinAngenommen({ call, status }: { call: Anruf; status: string }): bool
   return ANGENOMMEN_STATUS.includes(status) && call.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
 }
 
-const leseCall = (store: Speicher, callId: string): AnrufOderLeer | Promise<AnrufOderLeer> => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
-const leseCallUngebunden = (store: Speicher, callId: string): AnrufOderLeer | Promise<AnrufOderLeer> =>
-  store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId);
-
 async function lesenMitFehler(
-  lesen: (callId: string) => AnrufOderLeer | Promise<AnrufOderLeer>,
+  lesen: (callId: string) => Promise<AnrufOderLeer>,
   callId: string,
   logPrefix: string,
 ): Promise<{ call?: AnrufOderLeer; fehler?: true }> {
@@ -605,17 +605,15 @@ async function lesenMitFehler(
   }
 }
 
-const leseCallMitFehler = (store: Speicher, callId: string, logPrefix: string) => lesenMitFehler((id: string) => leseCall(store, id), callId, logPrefix);
+const leseCallMitFehler = (store: Speicher, callId: string, logPrefix: string) => lesenMitFehler((id: string) => store.leseCall(id), callId, logPrefix);
 
 const leseCallUngebundenBestEffort = async (store: Speicher, callId: string, logPrefix: string): Promise<AnrufOderLeer> =>
-  (await lesenMitFehler((id: string) => leseCallUngebunden(store, id), callId, logPrefix)).call;
+  (await lesenMitFehler((id: string) => store.leseCallUngebunden(id), callId, logPrefix)).call;
 
-const statusCallFinden = (req: Aufruf, store: Speicher): Promise<{ call?: AnrufOderLeer; fehler?: true }> | { call: Anruf; fehler?: true } => {
+const statusCallFinden = (req: Aufruf, store: Speicher): Promise<{ call?: AnrufOderLeer; fehler?: true }> => {
   const callId = queryText(req.query.callId);
   const callSid = VOICE_KOERPER.parse(req.body).CallSid;
-  const gespiegelt = (!store.leseCall || callId === "") && typeof store.getCall === "function" ? store.getCall(callSid) : null;
-  if (gespiegelt) return { call: gespiegelt };
-  if (callId === "") return lesenMitFehler(() => leseCall(store, callSid ?? ""), callId, STATUS_LOG_PREFIX);
+  if (callId === "") return lesenMitFehler(() => store.leseCall(callSid ?? ""), callId, STATUS_LOG_PREFIX);
   return leseCallMitFehler(store, callId, STATUS_LOG_PREFIX);
 };
 
@@ -623,7 +621,7 @@ async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   res.sendStatus(HTTP_OK);
   const callId = queryText(req.query.callId);
-  const call = store.leseCallUngebunden ? await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX) : store.getCall(callId);
+  const call = await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX);
   if (!call) return;
   const { status } = webhookEvents(call.provider).parseLifecycleEvent(req.body);
   const angenommen = beinAngenommen({ call, status });
@@ -679,7 +677,7 @@ async function beantworteKostenmeldung(
 
 async function leseCallZurLeitung(store: Speicher, leitung: string): Promise<Anruf> {
   const { callId } = await store.anrufstartMarker.ordneLeitungZu({ leitung });
-  const call = callId ? await leseCall(store, callId) : null;
+  const call = callId ? await store.leseCall(callId) : null;
   if (!call) throw new Error(`Noch kein Anruf zur Leitung ${leitung}`);
   return call;
 }
@@ -689,7 +687,7 @@ async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldu
   try {
     if (!auflegen) throw new Error("Das Auflegen ist nicht verdrahtet (deps.auflegen fehlt)");
     const elevenLabsWaehltNeue = config.voice.elevenLabsOutbound?.weg === OUTBOUND_WEG.ELEVENLABS;
-    const wege = { ...deps, auflegen, elevenLabsWaehlt: elevenLabsWaehltNeue, leseCall: (id: string) => leseCall(store, id) };
+    const wege = { ...deps, auflegen, elevenLabsWaehlt: elevenLabsWaehltNeue, leseCall: (id: string) => store.leseCall(id) };
     const { callId, folge } = await verarbeiteLeitungsmeldung(wege, meldung);
     console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis, folge }));
   } catch (fehler) {
@@ -723,7 +721,7 @@ async function antworteAufVorspannEreignis(
   try {
     const meldeErledigt = await bestaetigeEnde(beendeteLeitung, antworte, auflegen);
     await vorspannAblauf.behandle({ call, ereignis, anElAdresse: req.query.bein === EL_BEIN_ABFRAGE.bein, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
-    if (!res.headersSent) meldeErledigt(!beendeteLeitung || (await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
+    if (!res.headersSent) meldeErledigt(!beendeteLeitung || (await store.leseCall(call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
     antworte(false);
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
@@ -950,7 +948,7 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
     meldeErledigt(!fehlgeschlagen);
     return;
   }
-  const provider = call.provider || DEFAULT_PROVIDER;
+  const provider = call.provider ?? DEFAULT_PROVIDER;
   const ereignisse = webhookEvents(provider);
 
   const speak = ereignisse.parseSpeakOutcome(req.body);
@@ -1003,7 +1001,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
 
   auflegen?.beiLeitungsende(async (leitungsende) => {
     const { leitung, weg, callId, status } = leitungsende;
-    const call = await store.leseCall?.(callId);
+    const call = await store.leseCall(callId);
     if (call?.status !== ANRUF_AKTIV) return;
     if (elevenLabsWaehlt(call)) return beendeNachAuflegen(call, { callControlId: leitung, gemeldetUm: leitungsende.endeUm }, voiceDeps);
     const endeUm = endeUmAus(call, leitungsende.endeUm);

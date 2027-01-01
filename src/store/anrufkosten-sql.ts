@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
@@ -64,11 +64,9 @@ interface Runner {
   withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
-export interface OffenerAnruf {
-  id: string;
-  tenantId: string;
-  elevenlabsConversationId: string;
-}
+export type OffenerAnruf = Pick<GespeicherterAnruf, "id" | "tenantId"> & {
+  elevenlabsConversationId: NonNullable<GespeicherterAnruf["elevenlabsConversationId"]>;
+};
 
 export interface OffeneAnrufeAnfrage {
   seitIso: string;
@@ -127,7 +125,7 @@ export interface AnrufKennung {
 
 export interface Anrufkosten {
   telnyxAblegen: (kosten: TelnyxKosten) => Promise<void>;
-  telnyxFehlende: (anfrage: OffeneAnrufeAnfrage) => Promise<{ id: string; tenantId: string }[]>;
+  telnyxFehlende: (anfrage: OffeneAnrufeAnfrage) => Promise<Pick<GespeicherterAnruf, "id" | "tenantId">[]>;
   telnyxFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
   elevenlabsFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
   sucheAblegen: (suche: SucheKosten) => Promise<void>;

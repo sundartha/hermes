@@ -1,14 +1,10 @@
-import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { elevenLabsWaehlt, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { WARTESTRECKE, messeWartezeit } from "../utils/eingang.ts";
 
 export const LOG_TAG = "[el-vorspann]";
 const TEILE = ["ms_tts", "ms_pruefe", "ms_waehle"];
 
-interface Messbarer {
-  id: string;
-  startedAt: string;
-  elCallControlId?: string | null;
-}
+type Messbarer = Pick<GespeicherterAnruf, "id" | "startedAt">;
 
 const msSeitStart = ({ call, jetzt }: { call: Messbarer; jetzt: number }): string => String(jetzt - Date.parse(call.startedAt));
 
@@ -59,7 +55,7 @@ export function meldeAuftragBisKlingeln({
   ereignis,
   jetzt,
 }: {
-  call: Messbarer;
+  call: Messbarer & Pick<GespeicherterAnruf, "elCallControlId">;
   ereignis: { callControlId: string | null };
   jetzt: number;
 }): void {
@@ -104,7 +100,7 @@ interface Gespraech {
 }
 
 interface Rede {
-  call: Messbarer & { answeredAt?: string | null; costProfile?: string | null };
+  call: Messbarer & Pick<GespeicherterAnruf, "answeredAt" | "costProfile">;
   conversation: Gespraech;
 }
 

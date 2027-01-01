@@ -152,6 +152,7 @@ function gapBesideTable() {
 }
 
 function wordsInLastLineOfHeading() {
+  const HALF_A_LINE = 0.5;
   const text = document.createTreeWalker(document.querySelector("[data-geschichte] .zt-kopf"), NodeFilter.SHOW_TEXT);
   const words = [];
   while (text.nextNode()) {
@@ -159,10 +160,12 @@ function wordsInLastLineOfHeading() {
       const range = document.createRange();
       range.setStart(text.currentNode, index);
       range.setEnd(text.currentNode, index + word.length);
-      words.push(Math.round(range.getBoundingClientRect().top));
+      words.push(range.getBoundingClientRect());
     }
   }
-  return words.filter((top) => top === words.at(-1)).length;
+  const last = words.at(-1);
+  const isInLastLine = ({ bottom }) => bottom > last.top + last.height * HALF_A_LINE;
+  return words.filter(isInLastLine).length;
 }
 
 function overlapsAtTheTop() {
@@ -270,14 +273,20 @@ function testCleopatrasCall(onStory) {
     });
   }
 
-  for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
-    onStory(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, size, async (tab) => {
-      await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
-      await goToScene(tab, SENATE);
-      await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
-      assert.equal(await tab.evaluate(inPage("overlapOfBubbles()", { functions: [isShown, overlapOfBubbles] })), 0, "So viele Pixel sind verdeckt");
-    });
-  }
+  onStory("1366×600: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht", { width: 1366, height: 600 }, async (tab) => {
+    await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
+    await goToScene(tab, SENATE);
+    await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
+    assert.equal(await tab.evaluate(inPage("overlapOfBubbles()", { functions: [isShown, overlapOfBubbles] })), 0, "So viele Pixel sind verdeckt");
+  });
+
+  onStory("740×360: Bei Kleopatras Anruf ist nur die Antwort von Hermes zu sehen, sobald er spricht", { width: 740, height: 360 }, async (tab) => {
+    await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
+    await goToScene(tab, SENATE);
+    await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
+    const shown = await tab.evaluate(`[...document.querySelectorAll("[data-geschichte] [data-blase]")].filter(${isShown}).map((bubble) => bubble.dataset.blase)`);
+    assert.deepEqual(shown, ["c5"], "Zu sehen sind diese Sprechblasen");
+  });
 
   for (const size of [{ width: 844, height: 390 }, { width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
     onStory(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, size, async (tab) => {

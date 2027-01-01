@@ -1,6 +1,8 @@
 import {
   AUSWERTUNG,
   type Auswertung,
+  type GespeicherterAnruf,
+  type Kundeneinstellungen,
   AT_CAPACITY,
   FAILURE_REASON_BASE_TOKENS,
   failureReasonBase,
@@ -21,41 +23,37 @@ import { maskiereLogText } from "../sperrdaten/eingang.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
 
-interface Anruf {
-  id: string;
-  direction: string;
-  to: string;
-  from: string;
-  status: string;
-  failureReason?: string | null;
-  costProfile: unknown;
-  twilioSid: unknown;
-  callControlId: unknown;
-  elevenlabsConversationId: unknown;
-  elFallbackAt: unknown;
-  answeredUnclearReason: unknown;
-  answeredAt?: string | null;
-  bridgedAt?: string | null;
-  startedAt: string;
-  endedAt: string;
-  minutenfaktor: number;
-  tenantId: string;
-  summary?: string | null;
-  auswertung?: string | null;
-  billedAt: unknown;
-  language?: string | undefined;
-  transcript: { role?: string; text?: string }[];
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "direction"
+  | "from"
+  | "to"
+  | "status"
+  | "language"
+  | "costProfile"
+  | "failureReason"
+  | "answeredUnclearReason"
+  | "startedAt"
+  | "answeredAt"
+  | "bridgedAt"
+  | "endedAt"
+  | "billedAt"
+  | "minutenfaktor"
+  | "transcript"
+  | "auswertung"
+  | "elevenlabsConversationId"
+  | "elFallbackAt"
+>;
 
 interface Zusammenfassung {
   summary?: string | null;
 }
 
-interface Einstellungen {
-  allowSummaries?: unknown;
-}
+type Einstellungen = Pick<Kundeneinstellungen, "allowSummaries">;
 
-interface Kundenkontext {
+interface Kundenstand {
   settings: Einstellungen;
 }
 
@@ -66,12 +64,11 @@ interface Speicher {
   zusammenfassungVerbraucht?: (callId: string) => Promise<boolean>;
   ergebnisSchliessen: (call: Anruf, auswertung: Auswertung) => Promise<unknown>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
-  tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
+  tenantContext: (tenantId: string) => Kundenstand | Promise<Kundenstand>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
-  getCall?: (callId: string) => Anruf | null | undefined;
-  leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
 }
 
 interface Konfiguration extends AlarmConfig {
@@ -165,10 +162,6 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
 }
 
-async function leseAnruf(store: Speicher, callId: string): Promise<Anruf | null | undefined> {
-  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
-}
-
 async function versucheErschoepft(store: Speicher, callId: string): Promise<boolean> {
   if (!(await store.zusammenfassungVerbraucht?.(callId))) return false;
   console.log(`[summary] Versuche erschoepft, dieser Anruf bekommt keine Zusammenfassung call=${callId}`);
@@ -215,7 +208,7 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
 
-type Bewerten = (call: Anruf, kunde: Kundenkontext, ablage: { imPosteingang: boolean }) => Promise<Zusammenfassung | null>;
+type Bewerten = (call: Anruf, kunde: Kundenstand, ablage: { imPosteingang: boolean }) => Promise<Zusammenfassung | null>;
 
 interface CallFinishDeps {
   store: Speicher;
@@ -241,7 +234,7 @@ async function meldeErgebnis(store: Speicher, call: Anruf, summary: string): Pro
 type Versuchsausgang = "gemeldet" | "transkript_geschlossen" | "gescheitert";
 
 function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: Bewertungswege) {
-  async function versucheBewertung(call: Anruf, kunde: Kundenkontext, imPosteingang: boolean): Promise<Versuchsausgang> {
+  async function versucheBewertung(call: Anruf, kunde: Kundenstand, imPosteingang: boolean): Promise<Versuchsausgang> {
     try {
       const ergebnis = await summarizeCall(call, kunde, { imPosteingang });
       if (!ergebnis) return "transkript_geschlossen";
@@ -261,7 +254,7 @@ function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: 
   }
 
   return async function ergebnisErstellen(callId: string, { auswertbar }: { auswertbar: boolean }): Promise<void> {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCallUngebunden(callId);
     if (!call) return;
     const kunde = await store.tenantContext(call.tenantId);
     const imPosteingang = qualifiesAsInboxEntry(call, kunde.settings);

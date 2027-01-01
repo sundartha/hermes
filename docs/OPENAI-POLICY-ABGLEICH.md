@@ -206,7 +206,7 @@ nie gemessen.
   lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzung: exakte
   String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`). Hinterlegt wird
   nur eine Nummer, die der Mandant durch einen Anruf an seine Hermes-Nummer bestaetigt hat
-  (`src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
+  (`src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
@@ -475,7 +475,7 @@ nie gemessen.
 > "Data practices: Do not engage in surveillance, tracking, or behavioral profiling—including metadata collection such as timestamps, IP addresses, or query patterns—unless explicitly disclosed, narrowly scoped, subject to meaningful user control, and aligned with OpenAI’s usage policies." - https://developers.openai.com/plugins/app-guidelines (Abschnitt "Transparency and user control")
 
 - Einschlaegig: ja. Hermes schreibt ein Audit-Log mit Zeitstempel, handelnder Identitaet,
-  Mandant und Aktion (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) und ohne
+  Mandant und Aktion (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/kundenkonto/audit-store.ts#makeAuditStore`) und ohne
   Loeschfrist im Code.
 - Mechanismus: kein Profiling-Code bekannt; die Offenlegung der Metadaten ist Rechtstext.
 - Status: `offen` (Rechtstext). Luecke 6 in Teil C (keine Frist).
@@ -572,7 +572,7 @@ alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) (nur Bestand, Hermes schreibt nichts mehr hinein) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
 | Kalender | Tabelle `calendar_event` (`src/db/migrations/0001_ausgang.sql#calendar_event`) | Anzeige der naechsten Termine | keine Frist im Code | keiner mehr - das MCP-Kalender-Werkzeug ist entfallen, die Daten bleiben im Store, gehen aber ueber kein Werkzeug mehr nach aussen |
 | Feedback: Text, Sprache, Zeitpunkt; die E-Mail-Adresse des Kontos nur, wenn der Nutzer eine Antwort erlaubt | Tabelle `kundenwunsch` (`src/db/migrations/20261231112015_kundenwunsch_herkunft.sql`), Eingang ueber `send_feedback` (`src/kundenkonto/feedback.ts#makeFeedbackAnnahme`) | Hermes verbessern, Antwort auf Wunsch | 12 Monate, taeglicher Lauf `kundenwunsch` (`docs/AUFBEWAHRUNG.md`) | nur die Betreiber ueber `/app/wuensche`; der Hinweis per E-Mail an sie enthaelt weder Text noch Adresse |
-| Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
+| Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/kundenkonto/audit-store.ts#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
 
 ### Empfaenger laut Code
 
@@ -808,7 +808,7 @@ src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
 elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
 src/elevenlabs/outbound.js#dynamicVariables | eroeffnung
 src/anrufe/callee-is-owner.ts#calleeIsOwner | to === ownNumber
-src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
+src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
 src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing
@@ -834,7 +834,7 @@ src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
-src/store/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
+src/kundenkonto/audit-store.ts#makeAuditStore | Append-only Audit-Log-Schreiber
 src/elevenlabs/precall-briefing.js#briefingTool | const briefingTool
 src/elevenlabs/precall-briefing.js#sanitizedBriefing | mandate: mandate.value
 src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000

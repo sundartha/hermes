@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, fertigesAnbieterErgebnis, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 
@@ -14,16 +14,10 @@ export interface Leitungsmeldung {
   sipHangupCause?: string;
 }
 
-export interface Anruf {
-  id: string;
-  tenantId: string;
-  provider?: string;
-  status?: string | undefined;
-  startedAt?: string | undefined;
-  answeredAt?: string | undefined;
-  maxDurationS?: number;
-  minutenfaktor: number;
-}
+export type Anruf = Pick<
+  GespeicherterAnruf,
+  "id" | "tenantId" | "provider" | "status" | "startedAt" | "answeredAt" | "maxDurationS" | "minutenfaktor"
+>;
 
 export const kommtVonEigenerVerbindung = ({ verbindung }: Leitungsmeldung, eigene: string | undefined): boolean =>
   Boolean(eigene) && verbindung === eigene;
@@ -72,7 +66,7 @@ interface Gespraechszeiten {
 }
 
 interface Zeitfrage {
-  call: { startedAt?: string | null; answeredAt?: string | null };
+  call: Pick<Anruf, "startedAt" | "answeredAt">;
   grenzeUm: string;
   gespraech: AnbieterGespraech | null;
 }
@@ -82,7 +76,7 @@ function abhebenLautElevenLabs({ call, gespraech }: Zeitfrage): string | undefin
   const { accepted_time_unix_secs: angenommen, start_time_unix_secs: begonnen } = gespraech?.metadata ?? {};
   const abgehobenS = zahlOderNull(angenommen) ?? zahlOderNull(begonnen);
   if (abgehobenS === null) return undefined;
-  return abgehobenUm({ startedAt: call.startedAt ?? undefined }, new Date(abgehobenS * MS_PER_SECOND).toISOString());
+  return abgehobenUm(call, new Date(abgehobenS * MS_PER_SECOND).toISOString());
 }
 
 export function zeitenLautElevenLabs(frage: Zeitfrage): Gespraechszeiten | null {

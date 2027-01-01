@@ -1,4 +1,6 @@
 import type { AbgleichAbhaengigkeiten } from "../billing/eingang.ts";
+import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { machePlattformNutzung, type PlattformNutzung, type Verbindungen } from "./plattform-nutzung.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
 export { provisionNumber } from "./onboarding.ts";
@@ -44,3 +46,14 @@ export const nummernFreigabe = {
   gebeFehlgeschlageneNummernFrei,
   releaseTenantNumbersOnErase,
 } satisfies NonNullable<AbgleichAbhaengigkeiten["deps"]["nummernFreigabe"]>;
+
+export function macheNummerndaten({ lesend, schreibend }: Verbindungen): PlattformNutzung {
+  const plattformNutzung = machePlattformNutzung({ lesend, schreibend });
+  return {
+    plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
+    plattformBindungenAbgleichen: plattformNutzung.plattformBindungenAbgleichen,
+    eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
+  };
+}
+
+export const nummerndaten = macheNummerndaten({ lesend: leseVerbindung, schreibend: schreibVerbindung });

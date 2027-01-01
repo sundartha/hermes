@@ -3,11 +3,13 @@ import {
   bridgeStateOf,
   istOutboundElProfil,
   ANRUF_AKTIV,
+  type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
 
-interface Anruf {
-  status?: unknown;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  "status" | "costProfile" | "answeredAt" | "elFallbackAt" | "elevenlabsConversationId"
+>;
 
 interface NachlaufPolitik {
   ankerNachziehen: boolean;

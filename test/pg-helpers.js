@@ -6,10 +6,13 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { macheKundendaten } from "../src/kundendaten/eingang.ts";
 import * as pgSpeicher from "../src/store/pg.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
-import { macheSpeicherSperre } from "../src/store/pg.js";
+import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
+import { macheSchreibvorgaenge, macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
+import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
+import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
@@ -185,6 +188,13 @@ export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end
   return termin;
 }
 
+export async function setzeZusammenfassung(speicherOderDb, { tenantId, callId, summary }) {
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  const { rows } = await db.query("UPDATE call SET summary = $2 WHERE id = $1 RETURNING id", [callId, summary]);
+  if (rows.length !== 1) throw new Error(`setzeZusammenfassung: Anruf ${callId} von ${tenantId} steht nicht in der Datenbank`);
+}
+
 const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 
@@ -222,12 +232,17 @@ export async function testdatenbankAlsRolleOhneSuperuser() {
   return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
-export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
-
 export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
 
 export { BOOTSTRAP_TENANT_ID };
-export { makePgStore };
+
+export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), einstellungenFristMs, ...optionen } = {}) {
+  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
+  const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = speicher;
+  const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
+  const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, anrufeDesKundenLoeschen, einstellungenFristMs });
+  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...macheNummerndaten(verbindungen) };
+}
 
 export function makePgStoreMitSperre(runner, optionen) {
   const store = makePgStore(runner, optionen);

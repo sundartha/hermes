@@ -10,12 +10,7 @@ const WORDS = Object.freeze({
   de: { phone: "Dein Handy", noPhone: "Noch keins", subscription: "Abo", ends: "Endet am 14. Januar" },
   en: { phone: "Your phone", noPhone: "None yet", subscription: "Subscription", ends: "Ends on January 14" },
 });
-const CASES = [
-  { size: { width: 402, height: 714 }, lang: "de" },
-  { size: { width: 402, height: 714 }, lang: "en" },
-  { size: { width: 360, height: 640 }, lang: "de" },
-  { size: { width: 360, height: 640 }, lang: "en" },
-];
+const SIZES = Object.freeze([{ width: 402, height: 714 }, { width: 360, height: 640 }]);
 
 const lineInCard = (text) => inPage(`(() => {
   const line = [...shownCard().querySelectorAll("*")].findLast((element) => isShown(element) && oneLine(element.innerText) === ${JSON.stringify(text)});
@@ -28,18 +23,21 @@ async function boxOfLine(tab, text) {
   return box;
 }
 
-async function linesOfBothNotes({ size, lang, cancelled }) {
+async function linesOfBothNotes({ lang, cancelled }) {
   const { phone, noPhone, subscription, ends } = WORDS[lang];
   const plan = cancelled ? ends : PLAN;
   const reply = ({ language }) => account({ language, calls: [CALL], minutePacks: { packs: PACKS }, cancelAtPeriodEnd: cancelled });
-  let lines;
-  await withTab({ size, lang, reply }, async (tab) => {
+  const lines = new Map();
+  await withTab({ size: SIZES[0], lang, reply }, async (tab) => {
     await openPage(tab);
     await lookWhen(tab, `In der Karte steht „${plan}“`, cardSays(plan));
-    lines = {
-      phone: { label: await boxOfLine(tab, phone), value: await boxOfLine(tab, noPhone) },
-      subscription: { label: await boxOfLine(tab, subscription), value: await boxOfLine(tab, plan) },
-    };
+    for (const size of SIZES) {
+      await tab.resize(size);
+      lines.set(size, {
+        phone: { label: await boxOfLine(tab, phone), value: await boxOfLine(tab, noPhone) },
+        subscription: { label: await boxOfLine(tab, subscription), value: await boxOfLine(tab, plan) },
+      });
+    }
   });
   return lines;
 }
@@ -51,22 +49,30 @@ function assertClose(actual, expected, message) {
 }
 
 describe("Neuer Kundenbereich /app: Nach einer Kündigung stehen „Dein Handy“ und „Abo“ am Handy ordentlich nebeneinander", { skip: SKIP }, () => {
-  before(startAccountSite);
+  const notes = { de: {}, en: {} };
+
+  before(async () => {
+    await startAccountSite();
+    for (const lang of ["de", "en"]) {
+      notes[lang].running = await linesOfBothNotes({ lang, cancelled: false });
+      notes[lang].cancelled = await linesOfBothNotes({ lang, cancelled: true });
+    }
+  });
   after(stopAccountSite);
 
-  for (const { size, lang } of CASES) {
+  for (const { size, lang } of SIZES.flatMap((one) => [{ size: one, lang: "de" }, { size: one, lang: "en" }])) {
     const { phone, noPhone, subscription, ends } = WORDS[lang];
     const where = `${size.width} × ${size.height} px (${lang})`;
 
-    test(`${where}: „${phone}“ steht auf der Höhe von „${subscription}“ und „${noPhone}“ auf der Höhe von „${ends}“`, async () => {
-      const notes = await linesOfBothNotes({ size, lang, cancelled: true });
-      assertClose(notes.phone.label.top, notes.subscription.label.top, `„${phone}“ beginnt nicht auf der Höhe von „${subscription}“`);
-      assertClose(notes.phone.value.top, notes.subscription.value.top, `„${noPhone}“ beginnt nicht auf der Höhe von „${ends}“`);
+    test(`${where}: „${phone}“ steht auf der Höhe von „${subscription}“ und „${noPhone}“ auf der Höhe von „${ends}“`, () => {
+      const cancelled = notes[lang].cancelled.get(size);
+      assertClose(cancelled.phone.label.top, cancelled.subscription.label.top, `„${phone}“ beginnt nicht auf der Höhe von „${subscription}“`);
+      assertClose(cancelled.phone.value.top, cancelled.subscription.value.top, `„${noPhone}“ beginnt nicht auf der Höhe von „${ends}“`);
     });
 
-    test(`${where}: Beschriftung und Wert stehen in beiden Karten so dicht beisammen wie bei laufendem Abo`, async () => {
-      const running = await linesOfBothNotes({ size, lang, cancelled: false });
-      const cancelled = await linesOfBothNotes({ size, lang, cancelled: true });
+    test(`${where}: Beschriftung und Wert stehen in beiden Karten so dicht beisammen wie bei laufendem Abo`, () => {
+      const running = notes[lang].running.get(size);
+      const cancelled = notes[lang].cancelled.get(size);
       assertClose(gap(cancelled.phone), gap(running.phone), `Abstand zwischen „${phone}“ und „${noPhone}“ nach der Kündigung`);
       assertClose(gap(cancelled.subscription), gap(running.subscription), `Abstand zwischen „${subscription}“ und „${ends}“ nach der Kündigung`);
     });

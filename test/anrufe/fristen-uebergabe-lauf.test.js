@@ -14,7 +14,7 @@ function makeBetrieb() {
   const store = {
     faelligeFristen: async ({ art }) => (art === "uebergabe" && betrieb.geleert.length === 0 ? [FAELLIGE_FRIST] : []),
     attachActiveCall: async () => null,
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
     setzeUebergabeFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
       betrieb.geleert.push(frist);

@@ -46,8 +46,8 @@ for (const sprache of SPRACHEN) {
   });
 }
 
-test("Transkript und Zusammenfassung speichern keine Klammer-Tags, ein Eintrag ohne Text bleibt leer", () => {
-  const anruf = { id: "c1", transcript: [], summary: "" };
+test("Das Transkript speichert keine Klammer-Tags, ein Eintrag ohne Text bleibt leer", () => {
+  const anruf = { id: "c1", transcript: [] };
   const state = { calls: [anruf] };
   const speicher = storeOpsFacade(state);
   speicher.addTranscript("c1", "agent", " Hallo [warm] Welt [x]\n");
@@ -55,10 +55,6 @@ test("Transkript und Zusammenfassung speichern keine Klammer-Tags, ein Eintrag o
   speicher.addTranscript("c1", "agent", undefined);
   speicher.addTranscript("c1", "agent", 5);
   assert.deepEqual(anruf.transcript.map((z) => z.text), ["Hallo Welt", "", "", "5"]);
-  speicher.recordProviderCallResult("c1", { summary: "Termin [freundlich] steht" });
-  assert.equal(anruf.summary, "Termin steht");
-  speicher.recordProviderCallResult("c1", { summary: "" });
-  assert.equal(anruf.summary, "");
 });
 
 const ERGEBNISFELDER = ["summary", "reached", "counterparty_answer", "kind", "text", "quote", "next_steps", "who", "what", "until"];

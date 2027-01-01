@@ -526,7 +526,28 @@ const PUNCTUATION_ALONE_AFTER_LINK = `[...document.querySelectorAll("main .rt-te
   return mark.getBoundingClientRect().top >= [...link.getClientRects()].at(-1).bottom ? [link.innerText + next.data[0]] : [];
 })`;
 
+const LINES_SHORT_OF_THE_RIGHT_EDGE = `[...document.querySelectorAll("main .rt-text .rechtstext :is(p, li)")].filter((text) => text.checkVisibility()).flatMap((text) => {
+  const words = document.createRange();
+  words.selectNodeContents(text);
+  const ends = new Map();
+  for (const { bottom, right } of words.getClientRects()) {
+    const line = [...ends.keys()].find((other) => Math.abs(other - bottom) < 8) ?? bottom;
+    ends.set(line, Math.max(ends.get(line) ?? 0, right));
+  }
+  const edge = text.getBoundingClientRect().right;
+  return [...ends.values()].slice(0, -1).filter((end) => Math.abs(edge - end) > 1).map((end) => Math.round(edge - end) + " px: " + text.innerText.slice(0, 40));
+})`;
+
 function lineBreakTests(visit) {
+  for (const path of ["/agb", "/datenschutz"]) {
+    for (const { size, browserLanguage } of [{ size: { width: 402, height: 714 }, browserLanguage: "de-DE" }, { size: FULL_SCREEN, browserLanguage: "en-US" }]) {
+      test(`${path} bei ${size.width} px, Browser spricht „${browserLanguage}“: Jede volle Zeile endet genau an der rechten Kante`, () =>
+        visit(path, { ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual(await tab.evaluate(LINES_SHORT_OF_THE_RIGHT_EDGE), []);
+        }));
+    }
+  }
+
   for (const { width, browserLanguage } of [{ width: 402, browserLanguage: "de-DE" }, { width: 320, browserLanguage: "en-US" }]) {
     test(`/agb bei ${width} px, Browser spricht „${browserLanguage}“: Hinter einer Adresse rutscht kein Satzzeichen allein in die nächste Zeile`, () =>
       visit("/agb", { width, height: 714, browserLanguage }, async (tab) => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, setzeZusammenfassung } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -82,7 +82,7 @@ async function seedFinishedCall(store, { tenantId, summary, notificationTitle })
     tenantId,
   });
   await store.persistCall(call.id);
-  await store.recordProviderCallResult(call.id, { summary });
+  await setzeZusammenfassung(store, { tenantId, callId: call.id, summary });
   await store.endCallRecord(call.id, "completed");
   await store.addNotification(notificationTitle, `${summary}`, call.id);
   return call;

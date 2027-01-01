@@ -33,6 +33,7 @@ import {
   RECIPIENT_NAME_MAX_LENGTH,
   openingSentenceSchema,
   ANRUF_AKTIV,
+  type GespeicherterAnruf,
   CONSULT_ANSWER,
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
@@ -46,6 +47,7 @@ import {
   type AnspruchErgebnis,
   type Leser,
   mapStatus,
+  isConsultEventId,
 } from "../../begriffe/eingang.ts";
 import {
   eingabefehlerKoerper,
@@ -57,7 +59,7 @@ import {
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
 import { CONSULT_EVENT, NO_EVENT } from "../../consult/delivery.ts";
-import { isConsultEventId, newIdImZustand as newId } from "../../store/eingang.js";
+import { newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,
@@ -114,28 +116,29 @@ const vorabBriefing: (args: {
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  from: string;
-  to: string;
-  goal?: string | null;
-  direction: string;
-  status: string;
-  answeredAt?: string | null;
-  queued?: boolean;
-  startedAt: string;
-  twilioSid?: string;
-  callControlId: string;
-  elCallControlId: string;
-  provider?: string;
-  elevenlabsConversationId?: string | null;
-  maxDurationS?: number | null;
-  costProfile?: unknown;
-  minutenfaktor: number;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "from"
+  | "to"
+  | "goal"
+  | "direction"
+  | "status"
+  | "answeredAt"
+  | "startedAt"
+  | "twilioSid"
+  | "callControlId"
+  | "elCallControlId"
+  | "provider"
+  | "elFallbackAt"
+  | "elevenlabsConversationId"
+  | "maxDurationS"
+  | "costProfile"
+  | "minutenfaktor"
+> & { queued?: boolean };
 
-type AnrufKern = Pick<Anruf, "id" | "tenantId">;
+type AnrufKern = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
 interface Ablehnung {
   status: number;
@@ -175,7 +178,7 @@ interface Kontext {
   mandate?: unknown;
   fromNumber?: string | undefined;
   requestedBy?: string | undefined;
-  outboundProvider?: string | undefined;
+  outboundProvider?: string | null | undefined;
   minutenfaktor?: number | undefined;
   restminuten?: number | undefined;
   kunde?: KundeLesung | undefined;
@@ -219,12 +222,14 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   zusatzminuten: RestminutenSpeicher["zusatzminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
-  leseCall?: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
-  getCall: (callId: string) => Anruf | null | undefined;
+  leseCall: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
+  recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
+  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: {
-    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string; an: string; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
+    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string | null; an: string | null; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
     nimmAusZuordnung: (callId: string) => Promise<void>;
   };
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
@@ -243,11 +248,6 @@ interface Bereiche {
   };
   rueckfrageAbschluss: {
     zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
-  };
-  mandant: { tenantContext: (tenantId: string | undefined) => Promise<{ ownerName: string | null }> };
-  einstellungen: {
-    recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
-    resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   };
 }
 
@@ -296,7 +296,7 @@ interface Abhaengigkeiten {
   };
   anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
-  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | null | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
   billThunk: typeof billThunk;
@@ -344,11 +344,6 @@ async function anrufVonAndererInstanz(store: Speicher, callId: string, tenantId:
   const { status } = await store.rueckfrageGelesen(callId, tenantId, null);
   return status === null ? null : { id: callId, tenantId };
 }
-
-const leseAnruf = (store: Speicher, callId: string) => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
-
-const leseAnrufDesKunden = (store: Speicher, callId: string, mandant: string | undefined) =>
-  store.leseCall ? store.leseCall(callId, { mandant }) : store.getCall(callId);
 
 function providerStatusOf(err: unknown): number | string | undefined {
   const status: unknown = Reflect.get(Object(err), "providerStatus");
@@ -647,7 +642,7 @@ async function bereiteVorspannVor({ erzeugeVorspann }: Werk, call: Anruf) {
 }
 
 async function beendeOhneAnbieter({ store, abschlusswege }: Werk, callId: string, reason: string) {
-  await leseAnruf(store, callId);
+  await store.leseCall(callId);
   return beendeAnruf({ id: callId }, { ende: { endstatus: "failed", fehlergrund: reason }, auflegen: null }, abschlusswege);
 }
 
@@ -683,7 +678,7 @@ async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): P
 
 async function bereiteAuftragVor({ store, config, anrufstart: { uhr } }: Werk, beauftragung: AnrufBeauftragung<Anruf>, callId: string) {
   try {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCall(callId);
     if (!call) throw new Error("Anruf nicht lesbar");
     const maxDurationS = await liesGespraechsgrenzeS({ store, minutenJeTarif: config.billing.minutenJeTarif, call, jetztMs: uhr.jetztMs() });
     if (maxDurationS <= 0) return { grund: GRUND_MINUTEN_AUFGEBRAUCHT };
@@ -722,13 +717,13 @@ async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlau
 }
 
 function makeWaehleAnruf(werk: Werk): WaehleAnruf {
-  const { config, store, bereiche, anrufstart: { uhr } } = werk;
+  const { config, store, anrufstart: { uhr } } = werk;
   return async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = await outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
-    await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
+    await store.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
     return wahl.weg === OUTBOUND_WEG.ELEVENLABS ? lasseElevenLabsWaehlen(werk, call) : waehleUeberVorspann(werk, call, vorlauf);
   };
 }
@@ -739,7 +734,7 @@ function armeTimer({ arm }: Werk, call: Anruf) {
 
 async function leseVorDemEnde({ store }: Werk, call: Anruf): Promise<Anruf> {
   try {
-    return (await leseAnruf(store, call.id)) ?? call;
+    return (await store.leseCall(call.id)) ?? call;
   } catch (fehler) {
     console.error(`[place_call] Lesen vor dem Ende fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
     return call;
@@ -1076,12 +1071,12 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   const tenantId = tenant.requestTenant(req);
   const call = sichtbarerAnruf(
     werk,
-    (await leseAnrufDesKunden(store, callId, tenantId)) ??
+    (await store.leseCall(callId, { mandant: tenantId })) ??
       (await anrufVonAndererInstanz(store, callId, tenantId)),
     tenantId,
   );
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+  if (!consultAllowedFor(await store.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   await bereiche.rueckfrage.noteConsultPoll(call.id).catch((fehler: unknown) => {
     console.error("[consult] abfrage notieren fehlgeschlagen", `anruf=${call.id} mandant=${call.tenantId}`, fehlerText(fehler));
@@ -1106,9 +1101,9 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   if (callId === undefined) return undefined;
   const tenantId = tenant.requireTenant(req, res);
   if (!tenantId) return undefined;
-  const call = sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
+  const call = sichtbarerAnruf(werk, await store.leseCall(callId, { mandant: tenantId }), tenantId);
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+  if (!consultAllowedFor(await store.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
   const { event_id: eventId, answers, status } = CONSULT_ANTWORT_KOERPER.parse(
     pruefeKoerper(res, { schema: CONSULT_ANTWORT_KOERPER }, req.body),
@@ -1144,7 +1139,7 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const tenantId = tenant.requestTenant(req);
-  const leseSichtbaren = async () => sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
+  const leseSichtbaren = async () => sichtbarerAnruf(werk, await store.leseCall(callId, { mandant: tenantId }), tenantId);
   const call = await leseSichtbaren();
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });

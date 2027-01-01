@@ -32,7 +32,7 @@ function makeBetrieb() {
       if (!spiegel.has(id)) spiegel.set(id, { id, status: "active", twilioSid: "CA_fl" });
       return spiegel.get(id);
     },
-    getCall: (id) => spiegel.get(id) ?? null,
+    leseCallUngebunden: async (id) => spiegel.get(id) ?? null,
   };
   const beende = async (call) => {
     if (betrieb.beendenScheitert) throw new Error("db weg");

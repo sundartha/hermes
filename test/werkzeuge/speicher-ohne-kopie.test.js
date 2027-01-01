@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const eslint = new ESLint({ cwd: WURZEL });
-const SPEICHER = ["src/store/pg.js", "src/store/zustand/mandant.ts"];
+const pruefe = regelMeldungen("hermes-speicher/ohne-kopie");
+const SPEICHER = ["src/store/pg.js", "src/store/zustand/nummern.ts", "src/kundendaten/handy-verbinden.ts", "src/anrufdaten/rueckfrage.ts", "src/nummern/plattform-nutzung.ts"];
 const AUSSERHALB = ["src/boot.js", "test/helpers/inbound-router-harness.js"];
 const MELDUNG = /Datenbank ist der einzige Ort für Kundendaten/;
 const VERBOTEN = [
@@ -39,9 +36,7 @@ const QUELLTEXT = FAELLE.map(({ name, form }, zeile) => `${FORMEN[form](name, ze
 const VERBOTENE_FAELLE = VERBOTEN.flatMap((name) => Object.keys(FORMEN).map((form) => `${name} als ${form}`));
 
 async function gemeldeteFaelle(datei) {
-  const [ergebnis] = await eslint.lintText(QUELLTEXT, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), [], `${datei} ist lesbar`);
-  const zeilen = ergebnis.messages.filter((meldung) => MELDUNG.test(meldung.message)).map((meldung) => meldung.line);
+  const zeilen = (await pruefe(datei, QUELLTEXT)).filter((meldung) => MELDUNG.test(meldung.message)).map((meldung) => meldung.line);
   return [...new Set(zeilen)].sort((links, rechts) => links - rechts).map((zeile) => FAELLE[zeile - 1]).map(({ name, form }) => `${name} als ${form}`);
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import * as store from "../src/store/eingang.js";
+import { kundendaten } from "../src/kundendaten/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 
 const tenantId = process.argv[2];
@@ -11,8 +12,8 @@ if (!tenantId || !confirmed) {
 }
 
 await store.oeffneSpeicher();
-const removed = await store.eraseTenantData(tenantId);
-if ((await store.kunde(tenantId)).privateNumber !== null) {
+const removed = await kundendaten.eraseTenantData(tenantId);
+if ((await kundendaten.kunde(tenantId)).privateNumber !== null) {
   console.error(`[erase] Tenant ${tenantId}: eigene Nummer steht noch in der Datenbank, Loeschung unvollstaendig.`);
   process.exit(1);
 }

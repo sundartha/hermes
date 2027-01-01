@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LOCALES, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte, begruessungAus } from "../i18n/eingang.ts";
-import { anrufStart, type AnrufStart } from "../begriffe/eingang.ts";
-import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
+import { anrufStart, type AnrufStart, type GespeicherterAnruf, type Kundenkontext } from "../begriffe/eingang.ts";
+import { inboundElLocaleOf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
 import { gespraechslage } from "./gespraechslage.ts";
 import {
@@ -28,19 +28,9 @@ export interface InitiationsSpeicher {
   tenantContext(tenantId: string): Promise<Kundenstand> | Kundenstand;
 }
 
-export interface Kundenstand {
-  ownerName: unknown;
-  firstName: string;
-  timezone?: unknown;
-  profile?: unknown;
-}
+export type Kundenstand = Pick<Kundenkontext, "ownerName" | "firstName" | "timezone">;
 
-interface Anruf extends Pick<LocaleAnruf, "language"> {
-  id: string;
-  tenantId: string;
-  callerIsOwner?: unknown;
-  status?: unknown;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status" | "language"> & Partial<Pick<GespeicherterAnruf, "callerIsOwner">>;
 
 interface Werkzeugkonfiguration {
   voice: { elevenLabsToolToken?: unknown; elevenLabsOutbound: { environment?: string } };
@@ -56,10 +46,8 @@ const OHNE_RECHERCHETOR: Recherchetor = () => false;
 
 type Textpaket = ReturnType<typeof inboundElLocaleOf>["gespraechTexte"];
 
-interface Sollform {
+interface Sollform extends Pick<Kundenkontext, "ownerName" | "firstName"> {
   bundle: Textpaket;
-  ownerName: unknown;
-  firstName: string;
   variante: string;
 }
 

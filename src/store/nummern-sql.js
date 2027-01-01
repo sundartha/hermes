@@ -8,6 +8,7 @@ import {
   NUMBER_SWAP_JOB,
   PROVISION_NUMBER_JOB,
   normNum,
+  tenantMayRequestNumber,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
 } from "../begriffe/eingang.ts";
 import { innerhalbFrist, jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
@@ -15,10 +16,10 @@ import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { findActiveNumber } from "./views.ts";
+import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
-import { onboardingSchreiben } from "./kunde-sql.ts";
-import { tenantMayRequestNumber } from "./zustand/mandant.ts";
+import { onboardingSchreiben } from "./onboarding-sql.ts";
 
 const SPERRE_GRUND = "Eine Ablehnung nimmt auch den neu angelegten Kunden zurueck";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
@@ -91,11 +92,11 @@ const nummerEinfuegen = (client, tenantId, number) =>
     number.country ?? null,
   ]);
 
-async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
+async function nummerAnlegen(client, { kennung, standortSpalten }, eingabe) {
   const { tenantId, number, hoechstens, auftrag = null, ergaenzung = null } = eingabe;
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
-  if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
+  if (ergaenzung) await onboardingSchreiben(client, { standortSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
@@ -103,8 +104,8 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
 
 async function anmelden(client, optionen, { zeile, eingabe }) {
   const { tenantId, idpSubject } = eingabe;
-  const gesperrt = { id: tenantId, status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
-  if (!tenantMayRequestNumber({ tenants: [gesperrt] }, tenantId)) return { ok: false, grund: "inaktiv" };
+  const gesperrt = { status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
+  if (!tenantMayRequestNumber(gesperrt)) return { ok: false, grund: "inaktiv" };
   const gebucht = await nummerAnlegen(client, optionen, eingabe);
   if (idpSubject) await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
   return gebucht;
@@ -279,7 +280,7 @@ async function aktiveVorhandenLesen(client) {
   return zeile.vorhanden;
 }
 
-export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ freigabeSql, runner, schreiber = runner, belegSql, standortSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) =>
@@ -296,18 +297,18 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: async (tenantId) => findActiveNumber(await nummernbildVon(tenantId), tenantId) ?? null,
     nummernbildVon,
-    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe)),
+    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, standortSpalten }, eingabe)),
     anmeldungEintragen: (eingabe) =>
       unterSperre(
         eingabe.tenantId,
-        (client, zeile) => anmelden(client, { kennung, stammdatenSpalten }, { zeile, eingabe }),
-        (client) => anleger.anlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
+        (client, zeile) => anmelden(client, { kennung, standortSpalten }, { zeile, eingabe }),
+        (client) => mandantAnlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
         eingabe.tenantId,
         (client) => startnummerAnlegen(client, eingabe),
-        mandant && ((client) => anleger.anlegen(client, mandant)),
+        mandant && ((client) => mandantAnlegen(client, mandant)),
       );
       return zeile ? zeileZuNummer(zeile) : null;
     },

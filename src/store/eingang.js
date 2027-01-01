@@ -2,6 +2,7 @@ import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
+import { macheSchreibreihe } from "./schreibreihe.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import {
@@ -27,15 +28,14 @@ import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 
-import { rueckfrageLeser } from "./rueckfrage-sql.js";
-
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
 async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
-  const store = makePgStore(runner, { wache, schreibvorgaenge });
+  const schreibreihe = macheSchreibreihe(schreibvorgaenge);
+  const store = makePgStore(runner, { wache, schreibvorgaenge, schreibreihe });
   await direkt(async (startRunner) => {
     await startRunner.withClient(abfragefristAnRolleSetzen);
     await store.init(startRunner);
@@ -59,10 +59,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const {
-    makePgStore,
-    macheRueckfrageSql,
-  } = await import("./pg.js");
+  const { makePgStore } = await import("./pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
@@ -124,8 +121,6 @@ async function createPgBackend() {
     ...fristenSchreiber({ runner, store }),
     texteErzeugt: makePostgresTexteErzeugt(runner),
 
-    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
-
     webhookZustellung,
     starteZustellungsLoeschtakt,
     anrufStaende: macheAnrufStaende(runner),
@@ -185,8 +180,6 @@ export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend()
 export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
 
 export const withStoreLock = macheSpeicherSperre();
-
-export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
 
 const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
 
@@ -272,9 +265,6 @@ export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzL
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
-export const zustellungSchreiben = async (...argumente) =>
-  geoeffnetesBackend().zustellungSchreiben?.(...argumente);
-
 export let webhookZustellung = null;
 
 export const {
@@ -288,46 +278,6 @@ export const {
   datenbankzustand,
   schreibvorgaengeAbwarten,
   imArbeitsschritt,
-
-  ensureTenant,
-  kunde,
-  kundeMitAbo,
-  kundeOderRueckfall,
-  tenantContext,
-  tenantTimezone,
-  setTenantGeo,
-  tenantPrivateNumber,
-  handyFensterOeffnen,
-  handyAnruferMerken,
-  handyBestaetigen,
-  privateNummerLoeschen,
-  updateSettings,
-  resolveProfile,
-  setProfile,
-  deleteProfile,
-  identitaetSetzenFallsLeer,
-  mandantZuAnmeldung,
-  mandantSperreGelesen,
-  mandantenSperren,
-  setKycLevel,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-  aboGelesen,
-  tenantSubscription,
-  setTenantSubscription,
-  setTenantStripe,
-  stripeKundeSetzenFallsLeer,
-  findTenantByCustomer,
-  setContractEndCleanupPending,
-  contractEndCleanupPending,
-  tenantsPendingContractEndCleanup,
-  kontoLoeschKandidaten,
-  kontoLoeschStand,
-  kontoLoeschen,
 
   newId,
   createCall,
@@ -367,15 +317,11 @@ export const {
   recordActualSender,
   recordElDetectorCounts,
   recordBridgedAt,
-  recordProviderCallResult,
   recordProviderCollectedFields,
-  recordCalleeConfirmedTimezone,
+  merkeBestaetigteZeitzone,
   recordCallLookup,
   finishCallLookup,
-  countNoSpeechTurn,
-  clearNoSpeechStreak,
   pruneOldData,
-  eraseTenantData,
 
   nummernSql,
   nummernkaufSql,
@@ -388,10 +334,6 @@ export const {
   ersatzAnfordern,
   seedBootstrapNumber,
   bootstrapTenant,
-  plattformBindungenLesen,
-  plattformBindungenAbgleichen,
-  eigenePlattformBindungenSchliessen,
-  plattformBindungenWiederOeffnen,
 
   trackUsage,
   usageOf,
@@ -437,7 +379,6 @@ export const {
   exportTenantDataGelesen,
   getCalendar,
 
-  rueckfrageGelesen,
   emitConsult,
   answerConsult,
   markConsultAskDelivered,
@@ -446,7 +387,6 @@ export const {
   ackConsult,
   timeOutStagedConsult,
   expireOpenConsults,
-  pendingConsult,
   noteConsultPoll,
 
   addActionItem,
@@ -464,6 +404,14 @@ export const {
   kundenkennzahlen,
   kundenkennzahlenFesthalten,
 } = backend;
+
+export function nachLaufendenSchreibern(tenantId, loeschen) {
+  return backend.nachLaufendenSchreibern(tenantId, loeschen);
+}
+
+export function anrufeDesKundenLoeschen(tenantId) {
+  return backend.anrufeDesKundenLoeschen(tenantId);
+}
 
 export function transkriptGeschlossen(callId) {
   return backend.transkriptGeschlossen(callId);
@@ -502,11 +450,6 @@ export function setzeAnrufpause(an) {
 }
 
 export {
-  SUBSCRIPTION_PATCH_FIELDS,
-  tenantActiveSubscriber as tenantActiveSubscriberImZustand,
-  tenantInactive as tenantInactiveImZustand,
-  tenantSubscription as tenantSubscriptionImZustand,
-
   newId as newIdImZustand,
   classifyCallTime,
   hasPrunedSomething,
@@ -514,10 +457,10 @@ export {
   requestNumber,
   kaufNummer,
   findNumber,
+  findTenant,
   numberBusyReason,
   kaufAufgegebenFuer,
   classifyQueuedProvisioningJobs,
-  tenantMayRequestNumber,
   tenantHasLiveNumber,
   tenantNumbersForErase,
 
@@ -529,7 +472,6 @@ export {
 
   takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   hasOpenInCallConsult,
-  isConsultEventId,
 } from "./state-ops.js";
 
 export {
@@ -556,7 +498,6 @@ export {
 export {
   DEFAULT_GREETING,
   defaultSettings,
-  defaultSettingsMap,
 
   emptyUsage,
 
@@ -576,15 +517,9 @@ export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
-export { kaufBestaetigen } from "./mandant-sql.js";
-
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";
 export { makePostgresPreisliste };
-
-export { makePortalStore, makeLoginBremse } from "./portal.js";
-export { makeAuditStore } from "./audit-store.js";
-export { makeDurableAudit } from "./durable-audit.js";
 
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };

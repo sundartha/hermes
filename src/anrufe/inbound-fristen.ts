@@ -1,4 +1,4 @@
-import { BRIDGE_STATE, bridgeStateOf, ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { BRIDGE_STATE, bridgeStateOf, ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imHintergrund } from "../utils/eingang.ts";
 
 export const EL_BRIDGE_START_DEADLINE_MS = 30000;
@@ -10,14 +10,18 @@ export const EL_RUECKFALL_QUELLE = Object.freeze({ DIAL_ENDE: "dial_ende", FRIST
 const FRIST_LAUF = "lauf";
 export const LOG_TAG = "el-inbound";
 
-export interface Anruf {
-  id: string;
-  tenantId: string;
-  status?: unknown;
-  answeredAt: string;
-  provider?: string;
-  twilioSid?: string;
-}
+export type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "status"
+  | "answeredAt"
+  | "provider"
+  | "twilioSid"
+  | "costProfile"
+  | "elFallbackAt"
+  | "elevenlabsConversationId"
+>;
 
 interface Umleitung {
   call: Anruf | null | undefined;
@@ -36,7 +40,7 @@ export function elRueckfallUrl({ callId, quelle }: { callId: string; quelle: str
 }
 
 export function aeussereRestfristMs(call: Anruf, nowMs: number): number {
-  const rest = Date.parse(call.answeredAt) + EL_BRIDGE_START_DEADLINE_MS - nowMs;
+  const rest = Date.parse(String(call.answeredAt)) + EL_BRIDGE_START_DEADLINE_MS - nowMs;
   return Number.isFinite(rest) ? Math.max(0, rest) : 0;
 }
 
@@ -50,9 +54,8 @@ export function makeInboundBridges({
   uebernahmeMs = 0,
 }: {
   store: {
-    getCall: (id: string) => Anruf | null | undefined;
     setzeUebergabeFrist?: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
-    leseCallUngebunden?: (id: string) => Promise<Anruf | null | undefined>;
+    leseCallUngebunden: (id: string) => Promise<Anruf | null | undefined>;
   };
   umleiten: (umleitung: Umleitung) => unknown;
   now: () => number;
@@ -63,11 +66,7 @@ export function makeInboundBridges({
   };
 
   function mitAnruf(callId: string, weiter: (call: Anruf | null | undefined) => void): void {
-    const gelesen = store.leseCallUngebunden?.(callId);
-    if (!gelesen) {
-      weiter(store.getCall(callId));
-      return;
-    }
+    const gelesen = store.leseCallUngebunden(callId);
     imHintergrund(
       () =>
         gelesen.then(weiter, () => {
@@ -84,7 +83,7 @@ export function makeInboundBridges({
   }
 
   async function uebergabeDurchLauf(callId: string): Promise<void> {
-    const call = store.leseCallUngebunden ? await store.leseCallUngebunden(callId) : store.getCall(callId);
+    const call = await store.leseCallUngebunden(callId);
     if ((await leiteUmWennWartend(callId, FRIST_LAUF, call)) === false)
       throw new Error(`Uebergabe weder umgeleitet noch aufgelegt: ${callId}`);
   }

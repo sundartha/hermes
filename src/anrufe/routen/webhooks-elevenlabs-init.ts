@@ -7,6 +7,7 @@ import {
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
   normNum,
+  type GespeicherterAnruf,
 } from "../../begriffe/eingang.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
@@ -40,19 +41,22 @@ import {
   stelleWecker,
 } from "../../utils/eingang.ts";
 
-interface Anruf {
-  id: string;
-  to: string;
-  from: string;
-  tenantId: string;
-  status?: string;
-  streamToken?: string;
-  costProfile?: unknown;
-  answeredAt?: string;
-  elFallbackAt?: unknown;
-  elBoundAt: string;
-  elevenlabsConversationId?: unknown;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "to"
+  | "from"
+  | "tenantId"
+  | "status"
+  | "language"
+  | "callerIsOwner"
+  | "streamToken"
+  | "costProfile"
+  | "answeredAt"
+  | "elFallbackAt"
+  | "elBoundAt"
+  | "elevenlabsConversationId"
+>;
 
 interface InitKoerper extends Bindungskoerper {
   agent_id?: unknown;
@@ -77,9 +81,7 @@ interface Bindung {
 
 interface Speicher extends InitiationsSpeicher {
   aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: unknown): Promise<Anruf[]>;
-  getCall(callId: string): Anruf | null | undefined;
-  leseCall?(callId: string): Promise<Anruf | null | undefined>;
-  attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
+  leseCall(callId: string): Promise<Anruf | null | undefined>;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
   setzeAbfrageFrist(frist: { callId: string; tenantId: string; faelligAt: string }): Promise<unknown>;
 }
@@ -231,7 +233,7 @@ function istWiederholung({ call, conversationId, nowMs }: Bindbar): boolean {
   return (
     bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN &&
     call.elevenlabsConversationId === conversationId &&
-    nowMs - Date.parse(call.elBoundAt) < EL_INIT_WIEDERHOLUNG_FRIST_MS
+    nowMs - Date.parse(String(call.elBoundAt)) < EL_INIT_WIEDERHOLUNG_FRIST_MS
   );
 }
 
@@ -355,15 +357,9 @@ async function bindungUebernommen({
   return true;
 }
 
-async function leseOderAnhaengen(
-  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
-  callId: string,
-): Promise<Anruf | null | undefined> {
-  if (store.leseCall) {
-    const gelesen = await store.leseCall(callId);
-    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
-  }
-  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+async function leseAktiven(store: Pick<Speicher, "leseCall">, callId: string): Promise<Anruf | null> {
+  const gelesen = await store.leseCall(callId);
+  return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
 }
 
 async function abfrageSofortFaellig({ store, call, nowMs }: { store: Speicher; call: Anruf; nowMs: number }): Promise<void> {
@@ -393,7 +389,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });
 
-  const angehaengt = await leseOderAnhaengen(store, call.id);
+  const angehaengt = await leseAktiven(store, call.id);
   if (!angehaengt)
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
 

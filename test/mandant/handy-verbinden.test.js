@@ -8,6 +8,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HANDY = "+4915112345678";
@@ -16,7 +17,7 @@ const DRITTES_HANDY = "+4915155555555";
 const UNTERDRUECKT = "anonymous";
 const HANDY_SPALTE = /handy_anrufer/;
 
-const mandanten = vorspannMandanten({ kennung: "handy", anzahl: 16, angaben: { country: "DE" } });
+const mandanten = vorspannMandanten({ kennung: "handy", anzahl: 17, angaben: { country: "DE" } });
 
 const starteHermes = () =>
   starteHermesAufTestdatenbank({
@@ -85,6 +86,17 @@ test("Ohne aktive Hermes-Nummer lässt sich kein Handy verbinden", GRENZE, async
 
 test("Ohne Anmeldung lässt sich kein Handy verbinden", GRENZE, async () => {
   assert.equal((await klicke(hermes)).status, HTTP_UNAUTHORIZED);
+});
+
+test("Ein gesperrter Kunde kann kein Handy verbinden", GRENZE, async () => {
+  const kunde = await neuerKunde();
+  await hermes.sql("UPDATE tenant SET status = 'suspended' WHERE id = $1", [kunde.id]);
+
+  const { status, text } = await kunde.klickAntwort();
+
+  assert.equal(status, HTTP_FORBIDDEN, text);
+  const { rows } = await hermes.sql("SELECT handy_fenster_bis FROM tenant WHERE id = $1", [kunde.id]);
+  assert.deepEqual(rows, [{ handy_fenster_bis: null }]);
 });
 
 test("Fällt die Datenbank beim Klick auf „Mein Handy verbinden“ aus, erfährt der Kunde es und kann es danach erneut versuchen", GRENZE, async () => {

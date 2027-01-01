@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { INBOUND_PATH } from "./anrufe.ts";
+import type { GespeicherteNummer } from "./nummern.ts";
 
 interface InboundZugang {
   sipUser?: string | undefined;
@@ -7,10 +8,7 @@ interface InboundZugang {
   initWebhookToken?: unknown;
 }
 
-export interface NummernBeleg {
-  elInboundTrunkBelegtAt?: unknown;
-  elInboundTrunkZugangFp?: unknown;
-}
+export type NummernBeleg = Pick<GespeicherteNummer, "elInboundTrunkBelegtAt" | "elInboundTrunkZugangFp">;
 
 interface Entscheidungsfall {
   config: { voice: { elevenLabsInbound: InboundZugang } };

@@ -1,11 +1,9 @@
+import type { KundenAbo } from "./mandant.ts";
 import { oneMonthBack, MS_PER_SECOND } from "../utils/eingang.ts";
 
 export { MS_PER_SECOND } from "../utils/eingang.ts";
 
-interface PeriodSeconds {
-  currentPeriodStart?: number | null | undefined;
-  currentPeriodEnd?: number | null | undefined;
-}
+type PeriodSeconds = Partial<Pick<KundenAbo, "currentPeriodStart" | "currentPeriodEnd">>;
 
 export function periodStartFromEnd(endSec: number): Date {
   return oneMonthBack(new Date(endSec * MS_PER_SECOND));

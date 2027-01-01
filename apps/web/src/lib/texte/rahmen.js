@@ -15,6 +15,7 @@ export default {
     "kontakt.frage": "Open an email in",
     "kontakt.mailprogramm": "Mail app",
     "kontakt.kopieren": "Copy address",
+    "kontakt.nichtsAufgegangen": "Nothing opened? Then no default mail app is set in your settings. You’re welcome to use Gmail or Outlook, or simply copy our email address.",
   },
   de: {
     "kopf.marke": ["Hermes ", { tag: "small", text: "von Sundartha" }],
@@ -32,5 +33,7 @@ export default {
     "kontakt.frage": "E-Mail schreiben mit",
     "kontakt.mailprogramm": "Mail-App",
     "kontakt.kopieren": "Adresse kopieren",
+    "kontakt.nichtsAufgegangen":
+      "Nichts passiert? Dann ist in deinen Ein\u00adstel\u00adlun\u00adgen noch keine Mail\u2011App als Standard fest\u00adge\u00adlegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere\u00a0Mail\u2011Adresse.",
   },
 };

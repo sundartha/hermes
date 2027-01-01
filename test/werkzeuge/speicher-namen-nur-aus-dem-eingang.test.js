@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { regelMeldungen } from "../helpers/eslint-regel.js";
+
+const DATEI = "src/billing/beispiel.js";
+const SPEICHER_SELBST_IMPORTIERT = 'import * as store from "../store/eingang.js";\n';
+const meldungenIn = regelMeldungen("hermes/speicher-fassade");
+
+const meldungen = async (quelltext) => (await meldungenIn(DATEI, quelltext)).map(({ message }) => message);
+
+for (const [fall, quelltext] of [
+  ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
+  ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
+  ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
+  ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
+  ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
+])
+  test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
+    assert.deepEqual(await meldungen(quelltext), []);
+  });
+
+for (const [fall, name, quelltext] of [
+  ["eine erfundene Funktion am übergebenen store", "erfunden", "export const rufe = (store, kunde) => store.erfunden(kunde);\n"],
+  [
+    "eine Funktion der Kundendaten am selbst importierten Speicher",
+    "handyFensterOeffnen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const oeffne = (kunde) => store.handyFensterOeffnen(kunde);\n`,
+  ],
+  [
+    "das Lesen des Kunden am selbst importierten Speicher",
+    "tenantContext",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.tenantContext(kunde);\n`,
+  ],
+  [
+    "die Sperre des Kunden am selbst importierten Speicher",
+    "mandantSperreGelesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.mandantSperreGelesen(kunde);\n`,
+  ],
+  [
+    "eine Funktion der Anrufdaten am selbst importierten Speicher",
+    "rueckfrageGelesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.rueckfrageGelesen("call_1", "kunde_1", null);\n`,
+  ],
+  [
+    "eine Funktion der Nummern am selbst importierten Speicher",
+    "plattformBindungenLesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.plattformBindungenLesen();\n`,
+  ],
+])
+  test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {
+    const gefunden = await meldungen(quelltext);
+    assert.equal(gefunden.length, 1, `genau eine Meldung zu ${name}, bekam: ${JSON.stringify(gefunden)}`);
+    assert.match(gefunden[0], new RegExp(`^${name} `));
+  });

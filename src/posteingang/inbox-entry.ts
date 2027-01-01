@@ -1,19 +1,11 @@
+import type { GespeicherterAnruf, Kundeneinstellungen } from "../begriffe/eingang.ts";
 import { isSubstantialCallerText } from "../anrufe/eingang.ts";
 
-interface Zeile {
-  role?: string;
-  text: string;
-}
+type Zeile = GespeicherterAnruf["transcript"][number];
 
-interface Anruf {
-  direction?: string;
-  status?: string;
-  transcript?: (Zeile | null)[];
-}
+type Anruf = Pick<GespeicherterAnruf, "direction" | "status"> & { transcript: (Zeile | null)[] };
 
-interface Einstellungen {
-  allowSummaries?: boolean;
-}
+type Einstellungen = Pick<Kundeneinstellungen, "allowSummaries">;
 
 const INBOX_MIN_CALLER_TURNS = 2;
 const INBOX_MIN_CALLER_CHARS = 12;

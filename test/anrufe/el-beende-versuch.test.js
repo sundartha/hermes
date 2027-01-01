@@ -39,12 +39,10 @@ function spyStore(call) {
   return {
     order,
     unklarGruende,
-    getCall: () => call,
     leseCall: async () => call,
     addTranscript: () => order.push("addTranscript"),
-    recordProviderCallResult: () => order.push("recordProviderCallResult"),
     recordProviderCollectedFields: () => order.push("recordProviderCollectedFields"),
-    recordCalleeConfirmedTimezone: () => {},
+    merkeBestaetigteZeitzone: () => {},
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
     recordFromRegistrationSource: () => {},
@@ -72,7 +70,7 @@ function makeOutbound(store) {
 }
 
 test("endActiveCall: unbekannter Anruf -> kein Fehler und kein Netzzugriff", async () => {
-  const store = { ...spyStore(null), getCall: () => undefined, leseCall: async () => undefined };
+  const store = { ...spyStore(null), leseCall: async () => undefined };
   const el = makeOutbound(store);
   const methoden = [];
   await withFetch(async (_url, init) => {
@@ -125,7 +123,8 @@ test("Max-Dauer-Cap: ein EL-Call loest jetzt den EL-Beende-Versuch aus (vorher: 
   const endCalls = [];
   const store = {
     bewachteAnrufe: () => [call],
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     setCallEndedAt: (id, status, endedAtIso) => {
       call.status = status;
       call.endedAt = endedAtIso;
@@ -196,7 +195,8 @@ async function postCancel(deps, callId) {
 test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Leitungs-Abbruch (nennt N)", async () => {
   const call = { ...elShapedCall("call_cancel_el"), maxDurationS: undefined };
   const store = {
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
@@ -217,7 +217,8 @@ test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Lei
 test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueber 600 s", async () => {
   const call = { ...elShapedCall("call_cancel_el_1800"), maxDurationS: 1800 };
   const store = {
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
@@ -230,7 +231,8 @@ test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueb
 test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, kein EL-Versuch)", async () => {
   const call = { id: "call_cancel_tx", status: "active", provider: "telnyx", twilioSid: "CA_1" };
   const store = {
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
@@ -248,7 +250,8 @@ test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, 
 test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem die ehrliche Antwortform", async () => {
   const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null, maxDurationS: undefined };
   const store = {
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;

@@ -75,6 +75,18 @@ test("Die zweite Instanz mit veraltetem Stand ueberschreibt eine gebundene Konve
   );
 });
 
+test("Hat eine andere Instanz den Anruf schon mit einem Gespräch verbunden, überwacht die zweite Instanz ihn mit diesem Gespräch", async () => {
+  const { a, b, callId, standA, standB } = await zweiInstanzen();
+  assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
+
+  await b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: SPAETER_ISO, stand: standB }).dauerhaft;
+
+  assert.deepEqual(
+    b.bewachteAnrufe().map(({ id, elevenlabsConversationId }) => ({ id, elevenlabsConversationId })),
+    [{ id: callId, elevenlabsConversationId: ERSTE }],
+  );
+});
+
 test("Dieselbe Konversation ein zweites Mal in der Datenbank gilt als gespeichert", async () => {
   const { a, b, runner, callId, standA, standB } = await zweiInstanzen();
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
@@ -221,6 +233,23 @@ test("Fehlt die Zeile beim Binden, schreibt kein spaeterer Schreibvorgang die Bi
     (await zeileLesen(runner, call.id))?.elevenlabs_conversation_id ?? null,
     null,
     "eine Bindung ohne Zeile darf nicht ueber den naechsten Schreibvorgang in die Datenbank kommen",
+  );
+});
+
+test("Ist das Anlegen eines Anrufs gescheitert, gilt er auch nach dem Binden nicht als mit dem Gespräch verbunden", async () => {
+  const { runner } = await makePgTestStore();
+  const a = makePgStore(runner);
+  await a.init();
+  await runner.withClient((client) => client.exec(ANLEGEN_ABGELEHNT_SQL));
+  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await assert.rejects(a.persistCall(call.id), /Anruf abgelehnt/);
+  const stand = { ...call, answeredAt: JETZT_ISO, elevenlabsConversationId: null, elBoundAt: null, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI };
+  const bindung = a.bindInboundElConversation(call.id, { conversationId: ZWEITE, nowIso: JETZT_ISO, stand });
+  assert.equal(await bindung.dauerhaft, true, "Testaufbau: das Binden wurde versucht");
+  assert.deepEqual(
+    { gespraech: bindung.call.elevenlabsConversationId, verbundenUm: bindung.call.elBoundAt },
+    { gespraech: null, verbundenUm: null },
+    "der Anruf steht nicht in der Datenbank und darf kein Gespräch tragen",
   );
 });
 

@@ -6,6 +6,7 @@
     ["sperrdaten"],
     ["texte"],
     ["speicher"],
+    ["kundendaten", "anrufdaten"],
     [
       "rueckfrage",
       "posteingang",
@@ -93,7 +94,7 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; Kunde, Konto, Profil und Einstellungen liegen in `src/kundendaten`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
         "src/db/"
@@ -114,10 +115,25 @@
         "^src/store/tagessummen\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/store/kundenkennzahlen\\.[jt]s$",
-        "^src/store/zustand/einstellungen\\.[jt]s$",
         "^src/store/zustand/nummern\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
+    },
+    {
+      "baustein": "kundendaten",
+      "zweck": "Ändert alles, was zum Kunden gehört: Kunde, Konto, Profil und Einstellungen. `macheKundendaten` in `src/kundendaten/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Der Speicher importiert nie von hier.",
+      "quellen": ["src/kundendaten/"],
+      "eingaenge": ["src/kundendaten/eingang.ts"],
+      "nutzt": [],
+      "fachlogik": ["^src/kundendaten/einstellungen\\.[jt]s$"]
+    },
+    {
+      "baustein": "anrufdaten",
+      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
+      "quellen": ["src/anrufdaten/"],
+      "eingaenge": ["src/anrufdaten/eingang.ts"],
+      "nutzt": [],
+      "fachlogik": []
     },
     {
       "baustein": "texte",
@@ -218,7 +234,7 @@
     },
     {
       "baustein": "nummern",
-      "zweck": "Nummern bestellen, binden und freigeben.",
+      "zweck": "Nummern bestellen, binden und freigeben. Besitzt die Bindungen der Plattform-Nummern (Tabelle `platform_number_use`), jede Abfrage darauf gehört hierher. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
       "quellen": [
         "src/nummern/"
       ],
@@ -338,6 +354,8 @@
     "^src/mcp/mcp-server-info\\.[jt]s$",
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store/eingang\\.[jt]s$",
+    "^src/kundendaten/eingang\\.ts$",
+    "^src/anrufdaten/eingang\\.ts$",
     "^src/config\\.[jt]s$",
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
@@ -399,26 +417,19 @@
     "src/store/anrufe.js",
     "src/store/anrufpause-sql.js",
     "src/store/anrufstart-marker.js",
-    "src/store/audit-store.js",
     "src/store/bereiche.js",
-    "src/store/durable-audit.js",
     "src/store/eingang.js",
-    "src/store/einstellungen-sql.js",
     "src/store/fristen-sql.js",
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",
     "src/store/leerzustaende.js",
     "src/store/leitungsplaetze-pg.js",
     "src/store/leitungsplaetze.js",
-    "src/store/login-bremse.js",
-    "src/store/mandant-sql.js",
     "src/store/nummern-sql.js",
     "src/store/nutzung-pg.js",
     "src/store/offene-auftraege-sql.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
-    "src/store/portal.js",
-    "src/store/rueckfrage-sql.js",
     "src/store/sperre.js",
     "src/store/start-sperre.js",
     "src/store/state-ops.js",

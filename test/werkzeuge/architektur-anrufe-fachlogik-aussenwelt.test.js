@@ -22,6 +22,7 @@ after(() => {
 });
 
 const VERBOTEN = [
+  "src/anrufdaten/eingang.ts",
   "src/store/eingang.js",
   "src/store/eingang.ts",
   "src/store/state-ops.js",
@@ -61,7 +62,7 @@ before(() => {
 
 const gemeldeteZiele = (von) => gemeldet.filter((eintrag) => eintrag.startsWith(`${REGEL}: ${von} → `)).map((eintrag) => eintrag.split(" → ")[1]).sort();
 
-test("Fachlogik des Anrufbereichs darf Speicher, Datenbank, Netz, Warten auf die Uhr und Anbieter-Adapter nicht importieren, reine Hilfen wie src/utils/timer.ts schon", () => {
+test("Fachlogik des Anrufbereichs darf Speicher, Anrufdaten, Datenbank, Netz, Warten auf die Uhr und Anbieter-Adapter nicht importieren, reine Hilfen wie src/utils/timer.ts schon", () => {
   assert.deepEqual(gemeldeteZiele(FACHLOGIK), [...VERBOTEN].sort());
 });
 
@@ -69,6 +70,6 @@ test("Fachlogik des Anrufbereichs in src/elevenlabs/ wird ebenfalls geprüft", (
   assert.deepEqual(gemeldeteZiele(FACHLOGIK_ELEVENLABS), ["src/store/eingang.js"]);
 });
 
-test("Eine Datei außerhalb der Fachlogik-Liste darf Speicher, Datenbank, Netz und Anbieter-Adapter importieren", () => {
+test("Eine Datei außerhalb der Fachlogik-Liste darf Speicher, Anrufdaten, Datenbank, Netz und Anbieter-Adapter importieren", () => {
   assert.deepEqual(gemeldeteZiele(KEINE_FACHLOGIK), []);
 });

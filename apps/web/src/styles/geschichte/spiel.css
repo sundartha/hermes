@@ -3,17 +3,17 @@
 .fa-leiste {
   position: absolute;
   right: 0;
-  bottom: 2.07em;
+  bottom: calc(var(--leiste-jetzt) + var(--taste-rand));
   left: 0;
   display: flex;
   gap: 1em;
   padding-inline: 2.07em;
-  font-size: max(12px, 1.45em);
   pointer-events: none;
 }
 
 [data-fassung] .fa-leiste > .fa-skip {
-  position: static;
+  position: relative;
+  inset: auto;
   font-size: 1em;
   white-space: nowrap;
   pointer-events: auto;
@@ -52,16 +52,15 @@
   border: 0.14em solid #fdf9f0;
   background: #8f3b2e;
   color: #fdf9f0;
+  height: 3.45em;
   font-size: max(15px, 1.5em);
 }
 
 /* Hochkant steht die Taste beim Titel über "Mit Ton", danach passt neben "Mit Ton" nur ihr Zeichen. */
 @media (max-aspect-ratio: 5/4) {
   .fa-leiste {
-    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
     gap: 0.8em;
     padding-inline: 1.2em;
-    font-size: 1em;
     container-type: inline-size;
   }
 
@@ -77,13 +76,6 @@
   @media (prefers-reduced-motion: reduce) {
     [data-fassung] .fa-leiste > .fa-ton {
       animation: none !important;
-    }
-  }
-
-  /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
-  @supports (height: 1dvh) {
-    .fa-leiste {
-      bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
     }
   }
 
@@ -107,8 +99,8 @@
   }
 
   [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
-    bottom: 5.1em;
-    height: 4.8em;
+    bottom: calc(var(--taste-hoch) + 0.6em);
+    height: 4.7em;
     padding: 0 2em 0 1.6em;
     font-size: 1em;
   }
@@ -125,8 +117,26 @@
   }
 
   [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
-    bottom: 4.9em;
-    height: 4.4em;
+    height: max(44px, 5em);
+  }
+
+  .fa-spiel.beim-titel > span > span {
+    font-size: 1.55em;
+  }
+}
+
+/* Auf schmalen Handys sind die Tasten so klein wie auf großen, im Verhältnis zum Bild. Die Schrift bleibt lesbar, dafür stehen die Buchstaben enger. */
+@media (max-width: 429.98px) and (max-aspect-ratio: 5/4) {
+  [data-fassung] .fa-leiste > .fa-skip {
+    letter-spacing: 0.08em;
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+    height: 10vw;
+  }
+
+  .fa-spiel.beim-titel > span > span {
+    font-size: 1.4em;
   }
 }
 

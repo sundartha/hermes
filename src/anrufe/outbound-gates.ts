@@ -9,10 +9,13 @@ import {
   normalizeDialTarget,
   KUNDENZUSTAND,
   nummernsperre,
+  type GespeicherterAnruf,
+  type GespeicherterKunde,
+  type NummerMitRufnummer,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
-import { liesRestminuten, minutenfaktor } from "../billing/eingang.ts";
+import { liesRestminuten, minutenfaktor, type RestminutenSpeicher } from "../billing/eingang.ts";
 import {
   anrufpauseGilt,
   type PausenSpeicher,
@@ -32,15 +35,12 @@ import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 
 type Konfiguration = typeof defaultConfig;
 
-interface EigeneNummer {
-  e164: string;
-  provider?: string | undefined;
-}
+type EigeneNummer = Pick<NummerMitRufnummer, "e164" | "provider">;
 
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
   inactive: () => boolean;
-  aboZustand: () => string | null;
+  aboZustand: () => GespeicherterKunde["stripeAboZustand"];
   activeSubscriber: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
 }
 
@@ -51,17 +51,7 @@ interface Profil {
   allowedNumbers?: readonly string[] | null | undefined;
 }
 
-interface Abonnement {
-  planSlug?: string | undefined;
-  currentPeriodStart?: number | null | undefined;
-  currentPeriodEnd?: number | null | undefined;
-}
-
-export interface KundeLesung {
-  privateNumber?: string | null | undefined;
-  country?: string | null | undefined;
-  ownerName?: string | null | undefined;
-  firstName?: string | null | undefined;
+export interface KundeLesung extends Pick<GespeicherterKunde, "privateNumber" | "country" | "ownerName" | "firstName"> {
   profile?: Parameters<typeof resolveProfileFrom>[1];
 }
 
@@ -73,8 +63,8 @@ interface Speicher extends PausenSpeicher {
     sinceIso: string,
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
-  tenantSubscription: (tenantId: string) => Promise<Abonnement>;
-  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null; minutenfaktor: number }[]>;
+  tenantSubscription: RestminutenSpeicher["tenantSubscription"];
+  activeCallsForSql: (tenantId: string) => Promise<readonly Pick<GespeicherterAnruf, "answeredAt" | "minutenfaktor">[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
@@ -114,7 +104,7 @@ interface Kontext extends AblehnungsKontext {
   kunde: KundeLesung;
   profile: Profil;
   fromNumber: string | null;
-  outboundProvider: string | undefined;
+  outboundProvider: string | null | undefined;
   minutenfaktor?: number;
   restminuten?: number;
   numberRecord: unknown;

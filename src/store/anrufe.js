@@ -123,12 +123,6 @@ export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVEN
 const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
-const ZAEHLER = {
-  noSpeech: {
-    sql: `UPDATE call SET no_speech_streak = no_speech_streak + 1 WHERE tenant_id = $1 AND id = $2 RETURNING no_speech_streak AS wert`,
-  },
-};
-const STILLE_ZURUECK_SQL = `UPDATE call SET no_speech_streak = 0 WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
 
 const LEBENSLAUF = {
@@ -411,7 +405,14 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     recordWebhookAnchors: feld("webhookAnker"),
     recordElDetectorCounts: async (...args) => nurVomErsten(await schreibe(FELDER, "detektorZaehlung")(undefined, ...args)),
     recordBridgedAt: feld("bruecke"),
-    ...macheZaehlerSql({ runner, schreibeJeAnruf, lese }),
+    noteConsultPoll: (callId, nowMs = jetztMs()) =>
+      schreibeJeAnruf(callId, async () => {
+        const call = await lese(callId);
+        if (!call) return;
+        await runner.withClient((client) =>
+          imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(ABFRAGE_SQL, [call.tenantId, callId, nowMs])),
+        );
+      }),
     markAnswered: ohneKontext(LEBENSLAUF, "answered"),
     recordAnsweredUnclearReason: ohneKontext(LEBENSLAUF, "unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
@@ -458,30 +459,6 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
       const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));
       return rows[0].anzahl;
-    },
-  };
-}
-
-function macheZaehlerSql({ runner, schreibeJeAnruf, lese }) {
-  const zeileAendern = (tenantId, sql, werte) =>
-    runner.withClient((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
-  const amAnruf = (callId, arbeit) =>
-    schreibeJeAnruf(callId, async () => {
-      const call = await lese(callId);
-      return call ? arbeit(call) : null;
-    });
-  const zaehler = (art) => async (callId) => {
-    const { sql } = ZAEHLER[art];
-    const zeilen = await amAnruf(callId, async (call) => (await zeileAendern(call.tenantId, sql, [call.tenantId, callId])).rows);
-    return zeilen?.length ? Number(zeilen[0].wert) : 0;
-  };
-  return {
-    countNoSpeechTurn: zaehler("noSpeech"),
-    clearNoSpeechStreak: async (callId) => {
-      await amAnruf(callId, (call) => zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]));
-    },
-    noteConsultPoll: async (callId, nowMs = jetztMs()) => {
-      await amAnruf(callId, (call) => zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]));
     },
   };
 }

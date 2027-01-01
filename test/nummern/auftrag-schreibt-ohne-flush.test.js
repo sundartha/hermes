@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { before, mock, test } from "node:test";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -14,7 +15,7 @@ process.env.TELNYX_API_BASE = ANBIETER;
 
 const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];

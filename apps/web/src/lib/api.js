@@ -119,9 +119,14 @@ export function startCheckoutSession(plan) {
   return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });
 }
 
-export function confirmCheckoutReady({ kasse, email, fassung }) {
-  const body = { kasse, email, sprache: getLang(), zustimmung: { fassung } };
-  return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
+const purchaseBody = ({ kasse, email, fassung }) => ({ kasse, email, sprache: getLang(), zustimmung: { fassung } });
+
+export function checkPurchase(purchase) {
+  return apiRequest("/api/self-service/billing/checkout-pruefung", { method: "POST", body: purchaseBody(purchase) });
+}
+
+export function confirmCheckoutReady(purchase) {
+  return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body: purchaseBody(purchase) });
 }
 
 export function changeAccountEmail(email) {

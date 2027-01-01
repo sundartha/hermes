@@ -3,6 +3,7 @@ import {
   KUNDENZUSTAND,
   NUMBER_DISPLAY_STATUS,
   NUMBER_STATUS,
+  type KundenAbo,
 } from "../begriffe/eingang.ts";
 import { STATUSZEILE_TEXTE, type StatuszeilenTexte, spracheVon } from "../i18n/eingang.ts";
 import { restanteil } from "./restminuten.ts";
@@ -66,13 +67,7 @@ export function statuszeile(eingabe: StatuszeilenEingabe): string {
   ].join(TRENNER);
 }
 
-interface Kopie {
-  subscriptionId?: string | null;
-  zustand?: string | null;
-  cancelAtPeriodEnd?: boolean | null;
-  endetAm?: number | null;
-  currentPeriodEnd?: number | null;
-}
+type Kopie = Pick<KundenAbo, "subscriptionId" | "zustand" | "cancelAtPeriodEnd" | "endetAm" | "currentPeriodEnd">;
 
 export function statuszeileAusKopie({
   sprache,

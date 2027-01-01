@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { aufbau, HTTP_OK, HTTP_TOO_MANY, mitServer, rufe, ZIEL } from "../helpers/ausgehende-sperren.js";
+import { aufbau, HTTP_FORBIDDEN, HTTP_OK, HTTP_TOO_MANY, mitServer, rufe, ZIEL } from "../helpers/ausgehende-sperren.js";
 
 const ZEITGRENZE_MS = 120_000;
 const BESTAND = "bestand";
@@ -53,6 +53,18 @@ test("Anrufstart: setzt ein anderer Server in den Einstellungen des Kunden einen
     const antwort = await rufe(srv, BESTAND, { to: ZWEITES_ZIEL });
 
     assert.equal(antwort.status, HTTP_TOO_MANY, JSON.stringify(antwort.body));
+    assert.deepEqual(gewaehlt(srv).map(({ to }) => to), [ZIEL], "das zweite Ziel wird nicht gewaehlt");
+  }),
+);
+
+test("Anrufstart: sperrt ein anderer Server den Kunden, lehnt B seinen naechsten Anruf mit abo ab und waehlt nicht", { timeout: ZEITGRENZE_MS }, () =>
+  mitInstanzB(async (srv) => {
+    assert.equal((await rufe(srv, BESTAND)).status, HTTP_OK, "Ausgangslage: der erste Anruf startet");
+    await srv.sql("UPDATE tenant SET status = 'suspended', suspended_at = '2026-01-01T00:00:00.000Z' WHERE id = $1", [`t-${BESTAND}`]);
+
+    const antwort = await rufe(srv, BESTAND, { to: ZWEITES_ZIEL });
+
+    assert.deepEqual({ status: antwort.status, grund: antwort.body.error }, { status: HTTP_FORBIDDEN, grund: "abo" });
     assert.deepEqual(gewaehlt(srv).map(({ to }) => to), [ZIEL], "das zweite Ziel wird nicht gewaehlt");
   }),
 );

@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { makePgTestStore, setzeZusammenfassung, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
@@ -101,7 +101,7 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
   await store.endCallRecord(call.id, "completed");
   const gespeichert = await store.leseCall(call.id);
-  await store.recordProviderCallResult(call.id, { summary: "Termin vereinbart." });
+  await setzeZusammenfassung(store, { tenantId, callId: call.id, summary: "Termin vereinbart." });
   await store.persistCall(call.id);
   await store.ensureTenant(tenantId);
   return gespeichert;

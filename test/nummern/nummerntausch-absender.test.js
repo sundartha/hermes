@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const HTTP_OK = 200;
 const MONATSMIETE_CENTS = 120;
@@ -14,7 +15,7 @@ const MONATSBELEG = "number_month";
 process.env.OUTAGE_ALERT_WINDOW_MS = "0";
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 

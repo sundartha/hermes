@@ -1,3 +1,4 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText, MS_PER_HOUR } from "../utils/eingang.ts";
 import type { Nachbuchung } from "./metering.ts";
 
@@ -5,6 +6,10 @@ const FENSTER_STUNDEN = 72;
 const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const NACHBUCHEN_LOG = "[billing] nachbuchen:";
+
+interface AbgehobenerAnruf {
+  answeredAt: NonNullable<GespeicherterAnruf["answeredAt"]>;
+}
 
 interface Nachbuchlauf {
   nachbuchen: () => Promise<void>;
@@ -21,7 +26,7 @@ interface Abhaengigkeiten<Anruf> {
   now: () => number;
 }
 
-export function makeNachbuchlauf<Anruf extends { answeredAt: string }>({ store, abrechnen, now }: Abhaengigkeiten<Anruf>): Nachbuchlauf {
+export function makeNachbuchlauf<Anruf extends AbgehobenerAnruf>({ store, abrechnen, now }: Abhaengigkeiten<Anruf>): Nachbuchlauf {
   return {
     async nachbuchen() {
       const seitIso = new Date(now() - FENSTER_MS).toISOString();

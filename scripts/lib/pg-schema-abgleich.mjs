@@ -1,3 +1,4 @@
+import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { migrate } from "../../src/db/migrate.js";
 import { createPgPoolRunner } from "../../src/store/pg-runner.js";
@@ -79,5 +80,6 @@ function schemaCheck(expected) {
 export async function openPgStoreWithoutMigration(runner, expected) {
   const store = makePgStore(runner, { prepareSchema: schemaCheck(expected) });
   await store.init();
-  return store;
+  const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = store;
+  return { ...store, ...macheKundendaten({ lesend: runner, schreibend: runner, nachLaufendenSchreibern, anrufeDesKundenLoeschen }) };
 }

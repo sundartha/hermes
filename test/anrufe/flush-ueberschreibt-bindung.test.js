@@ -8,7 +8,7 @@ import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers
 const ABSENDER = "+4930555000630";
 const ZIEL = "+4915112349630";
 const KONVERSATION = "conv_6303_erste";
-const ZUSAMMENFASSUNG = "Termin steht.";
+const BETRAG = "49.90";
 const JETZT_ISO = new Date("2026-01-01T00:00:00.000Z").toISOString();
 
 async function zeileLesen(runner, callId) {
@@ -74,10 +74,10 @@ test("Ein anderes Schreiben am selben Anruf, das vor der Bestaetigung der Konver
   gebremst.haltenAb();
   const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand });
   await gebremst.angehalten;
-  const ergebnis = store.recordProviderCallResult(callId, { summary: ZUSAMMENFASSUNG });
+  const ergebnis = store.recordProviderCollectedFields(callId, { amount: BETRAG });
   gebremst.freigeben();
   assert.equal(await bindung.dauerhaft, true);
-  assert.equal((await ergebnis)?.summary, ZUSAMMENFASSUNG);
+  assert.equal((await ergebnis)?.amount, BETRAG);
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
 

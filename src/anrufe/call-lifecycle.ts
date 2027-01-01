@@ -7,6 +7,7 @@ import {
   ELEVENLABS_HOECHSTDAUER_S,
   MINUTEN_LESEN_FRIST_MS,
   type AnrufZustand,
+  type GespeicherterAnruf,
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
   elevenLabsWaehlt,
@@ -50,20 +51,23 @@ const LESE_FEHLER = "[max-duration] Anruf nicht lesbar:";
 
 const FRIST_FEHLER = "[fristen] Hoechstdauer-Frist schreiben fehlgeschlagen:";
 
-interface Call {
-  id: string;
-  status: AnrufZustand;
-  elevenlabsConversationId?: string | null;
-  bridgedAt?: string | null;
-  startedAt?: string | null;
-  answeredAt?: string | null;
-  tenantId: string;
-  twilioSid: string;
-  maxDurationS?: number;
-  direction?: string;
-  callControlId?: string | null;
-  elCallControlId?: string | null;
-}
+type Call = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "status"
+  | "provider"
+  | "costProfile"
+  | "startedAt"
+  | "answeredAt"
+  | "bridgedAt"
+  | "maxDurationS"
+  | "twilioSid"
+  | "callControlId"
+  | "elCallControlId"
+  | "elevenlabsConversationId"
+  | "elFallbackAt"
+>;
 
 interface FristEintrag {
   callId: string;
@@ -74,10 +78,9 @@ interface FristEintrag {
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
 interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
-  getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
   bewachteAnrufe: () => Call[];
-  leseCall?: (callId: string) => Promise<Call | null | undefined>;
+  leseCall: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
 }
@@ -86,7 +89,7 @@ type HangUp = (() => Promise<unknown>) | null | undefined;
 
 interface TerminateRequest {
   callId: string;
-  providerCallSid: string;
+  providerCallSid: Call["twilioSid"];
   status: AnrufZustand;
   failureReason: string;
 }
@@ -109,7 +112,7 @@ interface CallLifecycleDeps {
     bill: AbrechnungsSchritt;
     callId: string;
   }) => Promise<void>;
-  hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: string) => HangUp;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: Call["twilioSid"]) => HangUp;
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   holeGespraech: (call: Call) => Promise<AnbieterGespraech | null>;
@@ -119,7 +122,7 @@ interface CallLifecycleDeps {
 }
 
 interface CallLifecycle {
-  armMaxDurationTimer: (call: Call, providerCallSid: string) => void;
+  armMaxDurationTimer: (call: Call, providerCallSid: Call["twilioSid"]) => void;
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   beendeNichtAbgehoben: (call: Call) => Promise<void>;
@@ -167,22 +170,14 @@ async function loescheOhneAuflegeweg(
   await geschrieben;
 }
 
-function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefined): boolean {
-  return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
-}
-
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
   const nowMs = jetztMs();
   return store.bewachteAnrufe().filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
 }
 
-function readCall(store: Store, callId: string): Promise<Call | null | undefined> | Call | null | undefined {
-  return store.leseCall ? store.leseCall(callId) : store.getCall(callId);
-}
-
 async function readCallOrNull(store: Store, callId: string): Promise<{ call: Call | null | undefined } | null> {
   try {
-    return { call: await readCall(store, callId) };
+    return { call: await store.leseCall(callId) };
   } catch (err) {
     console.error(LESE_FEHLER, callId, Reflect.get(Object(err), "message"));
     return null;
@@ -199,7 +194,7 @@ function makeMinutenPruefung({
   }
 
   async function terminateOverBudgetCall(
-    { callId, providerCallSid, origin }: { callId: string; providerCallSid: string; origin: string },
+    { callId, providerCallSid, origin }: { callId: string; providerCallSid: Call["twilioSid"]; origin: string },
   ): Promise<void> {
     console.warn(`[minuten] ${origin}: Restminuten aufgebraucht (call=${callId}) -> terminalisiert`);
     await terminateActiveCall({
@@ -249,7 +244,7 @@ export function makeCallLifecycle({
       const frueheresEnde = await endeLautElevenLabs(call, grenzeUm);
       const hierBewacht = store.anrufHierBewacht?.(callId);
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (nochBewacht(store, callId, hierBewacht)) {
+        if (hierBewacht) {
           const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: jetztDatum().toISOString() };
           await beendeAnruf({ id: callId }, { ende }, { store });
         }
@@ -271,7 +266,7 @@ export function makeCallLifecycle({
     }
   }
 
-  async function terminateCappedCall(callId: string, providerCallSid: string, status: AnrufZustand): Promise<void> {
+  async function terminateCappedCall(callId: string, providerCallSid: Call["twilioSid"], status: AnrufZustand): Promise<void> {
     await terminateActiveCall({ callId, providerCallSid, status, failureReason: CAP_FAILURE_REASON });
   }
 
@@ -309,7 +304,7 @@ export function makeCallLifecycle({
 
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const gefuehrt = await endeLautElevenLabs(angebunden, endeAnDerGrenze(angebunden));
-    const call = await readCall(store, angebunden.id);
+    const call = await store.leseCall(angebunden.id);
     if (!call || call.answeredAt) return;
     if (gefuehrt) return beendeOhneAbhebemeldung(call, gefuehrt);
     await beendeGescheitertenStart(call, call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON);
@@ -317,13 +312,13 @@ export function makeCallLifecycle({
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 
-  function scheduleMaxDurationEnd(call: Call, providerCallSid: string, ms: number): void {
+  function scheduleMaxDurationEnd(call: Call, providerCallSid: Call["twilioSid"], ms: number): void {
     const abgehobenMs = Date.parse(call.answeredAt ?? "");
     const bisFrist = Number.isFinite(abgehobenMs) ? Math.max(0, abgehobenMs + ms - jetztMs()) : ms;
     schreibeFrist({ schreibe: (frist) => store.setzeHoechstdauerFrist?.(frist), fehlerText: FRIST_FEHLER }, call, bisFrist);
   }
 
-  function armMaxDurationTimer(call: Call, providerCallSid: string): void {
+  function armMaxDurationTimer(call: Call, providerCallSid: Call["twilioSid"]): void {
     if (!call.maxDurationS) return;
     scheduleMaxDurationEnd(call, providerCallSid, callMaxDurationMs(call));
   }
@@ -333,7 +328,7 @@ export function makeCallLifecycle({
       attachActiveCall: store.attachActiveCall, maxCallDurationS: ELEVENLABS_HOECHSTDAUER_S,
       terminateCappedCall, scheduleMaxDurationEnd,
       budgetAxisFor: minuten.minutenErschoepft,
-      terminateOverBudgetCall: (id: string, providerCallSid: string) =>
+      terminateOverBudgetCall: (id: string, providerCallSid: Call["twilioSid"]) =>
         minuten.terminateOverBudgetCall({ callId: id, providerCallSid, origin: BUDGET_TERMINATION_ORIGIN.REATTACH }),
     });
     return result;

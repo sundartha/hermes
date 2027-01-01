@@ -5,14 +5,13 @@ import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
 import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store/eingang.js";
+import type { GespeicherteNummer } from "../begriffe/eingang.ts";
 import type { Ergebnis } from "../utils/eingang.ts";
 
-type Nummer = Awaited<ReturnType<typeof provisionNumber>>["number"];
-type Alt = Nummer;
-type Anspruch = Ergebnis<{ number: Nummer; purchase: boolean }>;
+type Anspruch = Ergebnis<{ number: GespeicherteNummer; purchase: boolean }>;
 
 interface NummernBereich {
-  nummerntauschKandidaten: () => Promise<Alt[]>;
+  nummerntauschKandidaten: () => Promise<GespeicherteNummer[]>;
   ersatzAnfordern: (eingabe: {
     tenantId: string;
     oldNumberId: string;
@@ -22,13 +21,13 @@ interface NummernBereich {
     tenantId: string;
     numberId: string;
     phoneNumberId: string;
-  }) => Promise<Nummer>;
+  }) => Promise<GespeicherteNummer>;
 }
 
 interface Bereiche {
   nummern: NummernBereich;
   nummernkauf: Nummernkauf & {
-    nummernbild: (tenantId: string) => Promise<{ numbers: Nummer[] }>;
+    nummernbild: (tenantId: string) => Promise<{ numbers: GespeicherteNummer[] }>;
   };
 }
 
@@ -64,8 +63,8 @@ interface Kontext {
 
 interface Eintrag {
   tenantId: string;
-  alt: Alt;
-  neu: Nummer | null;
+  alt: GespeicherteNummer;
+  neu: GespeicherteNummer | null;
   ergebnis: string;
 }
 
@@ -85,7 +84,7 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
   );
 }
 
-async function fordereErsatzAn({ bereiche }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
+async function fordereErsatzAn({ bereiche }: Kontext, alt: GespeicherteNummer, lauf: string): Promise<Anspruch> {
   return bereiche.nummern.ersatzAnfordern({
     tenantId: alt.tenantId,
     oldNumberId: alt.id,
@@ -95,9 +94,9 @@ async function fordereErsatzAn({ bereiche }: Kontext, alt: Alt, lauf: string): P
 
 async function kaufeErsatz(
   { bereiche, deps }: Kontext,
-  number: Nummer,
+  number: GespeicherteNummer,
   lauf: string,
-): Promise<{ ergebnis: Ausgang; number: Nummer }> {
+): Promise<{ ergebnis: Ausgang; number: GespeicherteNummer }> {
   const gescheitert = { ergebnis: TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN, number };
   try {
     const eingabe = { tenantId: number.tenantId, numberId: number.id, lauf };
@@ -117,7 +116,7 @@ async function kaufeErsatz(
 async function sichereRegistrierung(
   { bereiche, deps }: Kontext,
   sipRegistrar: SipRegistrar,
-  number: Nummer,
+  number: GespeicherteNummer,
 ): Promise<Ausgang> {
   try {
     const { phoneNumberId } = await sipRegistrar.ensureRegistration({
@@ -140,7 +139,7 @@ async function sichereRegistrierung(
 
 async function pruefeRegistrierung(
   kontext: Kontext,
-  number: Nummer,
+  number: GespeicherteNummer,
   ergebnis: Ausgang,
 ): Promise<Ausgang> {
   if (ergebnis !== TAUSCH_ERGEBNIS.ERSATZ_AKTIV) return ergebnis;
@@ -150,7 +149,7 @@ async function pruefeRegistrierung(
   return sichereRegistrierung(kontext, sipRegistrar, number);
 }
 
-async function ersatzBereit({ bereiche, deps }: Kontext, neu: Nummer): Promise<boolean> {
+async function ersatzBereit({ bereiche, deps }: Kontext, neu: GespeicherteNummer): Promise<boolean> {
   try {
     const { numbers } = await bereiche.nummernkauf.nummernbild(neu.tenantId);
     const frisch = numbers.find((number) => number.id === neu.id);
@@ -163,7 +162,7 @@ async function ersatzBereit({ bereiche, deps }: Kontext, neu: Nummer): Promise<b
   }
 }
 
-async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promise<Ausgang> {
+async function gibAlteNummerFrei(kontext: Kontext, alt: GespeicherteNummer, neu: GespeicherteNummer): Promise<Ausgang> {
   const { store, deps } = kontext;
   if (!deps.audit) {
     deps.logger.warn(
@@ -186,8 +185,8 @@ async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promi
 
 async function tausche(
   kontext: Kontext,
-  alt: Alt,
-): Promise<Pick<Eintrag, "ergebnis"> & { neu?: Nummer }> {
+  alt: GespeicherteNummer,
+): Promise<Pick<Eintrag, "ergebnis"> & { neu?: GespeicherteNummer }> {
   const lauf = randomUUID();
   const anspruch = await fordereErsatzAn(kontext, alt, lauf);
   if (!anspruch.ok) return { ergebnis: anspruch.fehler };
@@ -203,7 +202,7 @@ async function tausche(
   return { ergebnis, neu: number };
 }
 
-async function tauscheEinen(kontext: Kontext, alt: Alt): Promise<Eintrag> {
+async function tauscheEinen(kontext: Kontext, alt: GespeicherteNummer): Promise<Eintrag> {
   const { config, deps } = kontext;
   const eintrag: Eintrag = {
     tenantId: alt.tenantId,

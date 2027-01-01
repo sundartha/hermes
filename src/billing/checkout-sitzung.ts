@@ -1,3 +1,4 @@
+import type { KundenStripe } from "../begriffe/eingang.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { startCheckoutWithStaleCustomerHeal } from "./card-setup.ts";
 
@@ -23,9 +24,9 @@ export async function machUngueltig(billing: Pick<Billing, "expireCheckoutSessio
 }
 
 interface Store extends SperreStore {
-  aboGelesen: (tenant: string) => Promise<{ stripe: { customerId?: string | null } }>;
+  aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
   stripeKundeSetzenFallsLeer: (tenant: string, customerId: string) => Promise<string>;
-  setTenantStripe: (tenant: string, patch: { customerId?: string | null; paymentMethodId?: string | null; paymentMethodType?: string | null }) => unknown;
+  setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 
 export async function neueCheckoutSitzung<Session>(

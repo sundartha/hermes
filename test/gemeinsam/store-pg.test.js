@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
 import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store/eingang.js";
@@ -10,7 +9,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import { bisDatenbankRuhig, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, makePgTestStore, setzeZusammenfassung } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 async function profilMandanten(db) {
@@ -268,7 +267,7 @@ test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben den Neu
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
-  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst" });
+  await setzeZusammenfassung(db, { tenantId: BOOTSTRAP_TENANT_ID, callId: call.id, summary: "Gespraech zusammengefasst" });
   await store.recordFailureReason(call.id, "no-answer");
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
@@ -375,7 +374,7 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   await store.addTranscript(c1.id, "caller", "Geheim");
   await store.addTranscript(c2.id, "caller", "Bleibt");
   await store.persistCall(c1.id);
-  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1" });
+  await setzeZusammenfassung(db, { tenantId: BOOTSTRAP_TENANT_ID, callId: c1.id, summary: "Zusammenfassung 1" });
 
   const r1 = await reopen(db);
   assert.equal((await r1.leseCall(c1.id)).transcript.length, 2);

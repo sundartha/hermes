@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 
 const HTTP_OK = 200;
@@ -33,7 +34,7 @@ const rufeAn = (hermes, to) =>
     body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}`, opening_sentence: `Es geht um Folgendes: Auftrag ${zaehler}.` }),
   });
 
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 const entferneNummer = async (hermes, sessionCookie) => {
   const res = await hermes.anfrage("/api/self-service/private-number/remove", { method: "POST", headers: { cookie: sessionCookie } });

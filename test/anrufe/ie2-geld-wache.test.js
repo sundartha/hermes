@@ -33,7 +33,8 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
   });
   const store = {
     bewachteAnrufe: () => [call],
-    getCall: (id) => (id === call.id ? call : null),
+    leseCall: async (id) => (id === call.id ? call : null),
+    leseCallUngebunden: async (id) => (id === call.id ? call : null),
     attachActiveCall: async (id) => (id === call.id ? call : null),
     setCallEndedAt: (id, status, endedAtIso) => {
       call.status = status;
@@ -87,7 +88,6 @@ function fristHarness(setzeHoechstdauerFrist) {
   const call = { id: "call_frist", tenantId: "tenant_frist", status: "active", twilioSid: "CA_frist", maxDurationS: 90 };
   const store = {
     bewachteAnrufe: () => [call],
-    getCall: () => call,
     setzeHoechstdauerFrist,
   };
   const lifecycle = makeCallLifecycle({
@@ -152,7 +152,8 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
   const melde = () => betrieb.aenderungen.emit("aenderung");
   const store = {
     bewachteAnrufe: () => spiegel,
-    getCall: (id) => spiegel.find((call) => call.id === id) ?? null,
+    leseCall: async (id) => spiegel.find((call) => call.id === id) ?? null,
+    leseCallUngebunden: async (id) => spiegel.find((call) => call.id === id) ?? null,
     attachActiveCall: async (id) => {
       if (betrieb.row.status !== "active" || id !== betrieb.row.id) return null;
       if (!spiegel.some((call) => call.id === id)) spiegel.push({ ...betrieb.row });
@@ -291,8 +292,8 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
   });
   const store = {
     bewachteAnrufe: () => [],
-    getCall: () => call,
     leseCall: lese(call),
+    leseCallUngebunden: async () => call,
     attachActiveCall: async () => call,
     setCallEndedAt: (_id, status) => {
       order.push("setCallEndedAt");
@@ -380,7 +381,7 @@ function hoechstdauerLauf(harness) {
   return makeFristenLauf({
     store: {
       faelligeFristen: async () => [{ callId: call.id, tenantId: call.tenantId, versuche: 1 }],
-      getCall: harness.store.getCall,
+      leseCallUngebunden: harness.store.leseCallUngebunden,
       attachActiveCall: harness.store.attachActiveCall,
     },
     beende: harness.lifecycle.terminateExpiredCall,
@@ -441,7 +442,7 @@ test("6579: hat ein anderer Prozess den Anruf schon beendet, wird nicht aufgeleg
   const gelesen = neuerAnruf("call_lf", "tenant_lf", LANGE_HER_MS);
   const harness = lesefehlerHarness({
     lese: () => async () => gelesen,
-    storeErgaenzung: { getCall: () => null, attachActiveCall: async () => null },
+    storeErgaenzung: { anrufHierBewacht: () => false, attachActiveCall: async () => null },
   });
   await harness.lifecycle.terminateExpiredCall(gelesen);
   assert.deepEqual(harness.order, []);

@@ -15,7 +15,7 @@ function starteTakt(t, { lesen = async () => {} } = {}) {
       await lesen();
       return [{ callId: ANRUF, tenantId: "tenant_fristentakt", faelligAt: "x", versuche: 1 }];
     },
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
     attachActiveCall: async (id) => ({ id, status: "active" }),
   };
   starteFristenTakt({ store, beende: async ({ id }) => beendet.push(id), limitJeMandant: 7, leaseMs: 9000, taktMs: TAKT_MS, uhr: { setzeTakt: stelleTakt, loescheTakt } });

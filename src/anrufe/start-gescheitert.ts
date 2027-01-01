@@ -1,16 +1,7 @@
 import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
-import type { AnrufZustand } from "../begriffe/eingang.ts";
+import type { AktiverAnruf } from "../begriffe/eingang.ts";
 
-interface Anruf {
-  id: string;
-  status: AnrufZustand;
-  tenantId: string;
-  twilioSid: string;
-  direction?: string;
-  callControlId?: string | null;
-  answeredAt?: string | null;
-  costProfile?: unknown;
-}
+type Anruf = Pick<AktiverAnruf, "id" | "direction" | "callControlId" | "answeredAt" | "costProfile">;
 
 interface Wege {
   store: {

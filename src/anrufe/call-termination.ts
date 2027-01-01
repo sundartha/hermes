@@ -1,18 +1,10 @@
-import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { type BeendeterAnruf, type GespeicherterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
-interface CallRef {
-  id: string;
-  elevenlabsConversationId?: string | null;
-}
+type CallRef = Pick<GespeicherterAnruf, "id" | "costProfile" | "answeredAt" | "elevenlabsConversationId" | "elFallbackAt">;
 
-interface Call extends CallRef {
-  tenantId: string;
-  provider?: string;
-  callControlId: string;
-  elCallControlId: string;
-}
+type Call = Pick<GespeicherterAnruf, "id" | "tenantId" | "provider" | "callControlId" | "elCallControlId">;
 
 export type HangUp = ((beendet?: BeendetesErgebnis) => Promise<unknown>) | null | undefined;
 
@@ -109,14 +101,13 @@ function mitAbhebezeit(zeile: unknown, beendet: unknown): unknown {
 
 export function billThunk(
   finishCall: (call: unknown) => void | Promise<void>,
-  store: { getCall: (callId: string) => unknown; leseCallUngebunden?: (callId: string) => unknown },
+  store: { leseCallUngebunden: (callId: string) => Promise<unknown> },
   callId: string,
 ): AbrechnungsSchritt {
   return (beendet) => {
     const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
-    const lese = () => (store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId));
-    const zeile = lese();
-    return zeile instanceof Promise ? zeile.catch(lese).then(fertigMit) : fertigMit(zeile);
+    const lese = () => store.leseCallUngebunden(callId);
+    return lese().catch(lese).then(fertigMit);
   };
 }
 
@@ -154,7 +145,7 @@ export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCall
   return null;
 }
 
-type Beine = Pick<BeendeterAnruf, "callControlId" | "elCallControlId">;
+type Beine = Partial<Pick<GespeicherterAnruf, "callControlId" | "elCallControlId">>;
 
 export function auflegenNachEnde<Gelesen extends Beine>(call: Gelesen, wegFuer: (mitBeinen: Gelesen) => HangUp): NonNullable<HangUp> {
   return async (beendet) => {

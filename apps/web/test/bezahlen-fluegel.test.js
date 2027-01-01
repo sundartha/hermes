@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
-import { DESKTOP, EMAIL, NAME, SKIP, buy, confirmedPurchases, fill, paymentPage, shownOrder } from "./bezahlseite.js";
-import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt } from "./fluegel-beim-bezahlen.js";
+import { BUY_WITH_APPLE_PAY, applePayIsShown, nextTabStop } from "./apple-pay-im-browser.js";
+import { DESKTOP, EMAIL, ENDED_SUBSCRIPTION, NAME, SKIP, VOUCHER, buy, checkoutReady, clickOnControl, confirmedPurchases, field, fill, paymentPage, shownOrder, visibleControl } from "./bezahlseite.js";
+import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertCentredBeside, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo } from "./fluegel-beim-bezahlen.js";
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
+import { applePayAtStripe } from "./stripe-attrappe.js";
 import { FIELDS, LANGUAGES, REFUSED_FIELDS, clickInto, enterIsRefused, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
 
 const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
@@ -12,6 +14,16 @@ const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const FEWEST_PLACES_IN_FLIGHT = 3;
 const NOT_YET_BACK_MS = 1000;
 const REST_OF_THE_WAY_BACK_MS = 4000;
+
+const inItsOwnBox = (control) => ({ control, box: control });
+const BOXES = Object.freeze({
+  name: inItsOwnBox(FIELDS.name),
+  email: inItsOwnBox(FIELDS.email),
+  payment: { control: FIELDS.payment, box: `${FIELDS.payment}.parentElement` },
+  voucher: inItsOwnBox(field("voucher")),
+  consent: inItsOwnBox(FIELDS.consent),
+  buy: inItsOwnBox(FIELDS.buy),
+});
 
 const visit = paymentPage();
 const ordering = orderingWithWing(visit);
@@ -102,10 +114,61 @@ describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { ski
     });
   }
 
+  test("Geht der Kunde mit der Tabulatortaste vom Kaufknopf weiter zu Apple Pay, fliegt er nicht dorthin, sondern ins Logo zurück", { timeout: ZEITGRENZE_MS }, async () => {
+    await ordering({ testuhr: true }, async ({ tab }) => {
+      await applePayAtStripe(tab, { available: true });
+      await applePayIsShown(tab);
+      await focusOn(tab, "buy");
+      await untilAt(tab, "buy", FIELDS.buy);
+      assert.equal(await nextTabStop(tab), BUY_WITH_APPLE_PAY.de, "Halt nach dem Kaufknopf");
+      await uhrVorstellen(tab, LONGER_THAN_THE_WAY_BACK_MS);
+      await untilInLogo(tab);
+    });
+  });
+
   test("Im Logo bleibt der Flügel Teil des Verweises zur Startseite", async () => {
     await ordering({}, async ({ tab }) => {
       const leadsHome = `(({ left, top }) => logo().contains(document.elementFromPoint(left, top)))(middleOf(wings()[0].getBoundingClientRect()))`;
       assert.equal(await tab.evaluate(ofWing(leadsHome)), true, "Ein Klick auf den Flügel im Logo führt nicht zur Startseite");
+    });
+  });
+});
+
+describe("/app/bezahlen: Der Flügel sitzt sauber neben dem Kasten, den der Kunde gerade benutzt", { skip: SKIP }, () => {
+  for (const size of [SMALL_DESKTOP, DESKTOP, LARGE_DESKTOP]) {
+    test(`${nameOfSize(size)}: An jedem Feld, auch am Gutscheincode, sitzt er mit Abstand daneben und auf halber Höhe des Kastens`, async () => {
+      await ordering({ size }, async ({ tab }) => {
+        await clickOnControl(tab, VOUCHER.de.open);
+        for (const [what, { control, box }] of Object.entries(BOXES)) {
+          await tab.evaluate(`${control}.focus()`);
+          await untilAt(tab, what, control);
+          await assertCentredBeside(tab, what, box);
+          await assertHidesNothing(tab, what);
+        }
+      });
+    });
+  }
+
+  for (const size of [COMMON_PHONE, DESKTOP]) {
+    test(`${nameOfSize(size)}: Das Kästchen der Zustimmung steht auf der Höhe der ersten Textzeile`, async () => {
+      await visit({ size }, async ({ tab }) => {
+        await shownOrder(tab);
+        const offLine = await tab.evaluate(`(() => {
+          const middle = ({ top, bottom }) => (top + bottom) / 2;
+          const box = ${FIELDS.consent};
+          return Math.abs(middle(box.getBoundingClientRect()) - middle(box.labels[0].querySelector("span span").getClientRects()[0]));
+        })()`);
+        assert.ok(offLine <= 1, `Das Kästchen ist ${offLine} px von der Mitte der ersten Zeile entfernt, erwartet höchstens 1 px`);
+      });
+    });
+  }
+
+  test("Ist der Kunde schon angemeldet, verdeckt er an „Anderes Konto“ die E-Mail-Adresse daneben nicht", async () => {
+    await ordering({ subscription: ENDED_SUBSCRIPTION, checkout: checkoutReady(EMAIL) }, async ({ tab }) => {
+      const otherAccount = visibleControl(/^Anderes Konto$/);
+      await tab.evaluate(`${otherAccount}.focus()`);
+      await untilAt(tab, "Anderes Konto", otherAccount);
+      await assertHidesNothing(tab, "Anderes Konto");
     });
   });
 });

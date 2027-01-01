@@ -1,4 +1,5 @@
 import { newId } from "./zustand/grundlagen.js";
+import type { BeendeterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
@@ -23,16 +24,10 @@ const ANRUFE_IM_FENSTER_SQL = `SELECT tenant_id AS "tenantId", direction, ended_
   FROM call WHERE ended_at >= $1 COLLATE "C" AND ended_at <= $2 COLLATE "C"
   ORDER BY tenant_id, ended_at`;
 
-interface AnrufImFenster {
-  tenantId: string;
-  direction: string;
-  endedAt: string;
-  answeredAt: string | null;
-  failureReason: string | null;
-  costProfile: string | null;
-  elFallbackAt: string | Date | null;
-  elevenlabsConversationId: string | null;
-}
+type AnrufImFenster = Pick<
+  BeendeterAnruf,
+  "tenantId" | "direction" | "endedAt" | "answeredAt" | "failureReason" | "costProfile" | "elevenlabsConversationId"
+> & { elFallbackAt: BeendeterAnruf["elFallbackAt"] | Date };
 
 interface Fenster {
   nowMs: number;

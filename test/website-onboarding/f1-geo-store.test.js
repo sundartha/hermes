@@ -21,10 +21,7 @@ let makePgStore;
 let makePgTestStore;
 let legeNummernAn;
 before(async () => {
-  [{ makePgStore }, { makePgTestStore, legeNummernAn }] = await Promise.all([
-    import("../../src/store/pg.js"),
-    import("../pg-helpers.js"),
-  ]);
+  ({ makePgStore, makePgTestStore, legeNummernAn } = await import("../pg-helpers.js"));
 });
 
 test("requestNumber: ohne Land gilt Deutschland, eine Sprache trägt die Nummer nicht", () => {

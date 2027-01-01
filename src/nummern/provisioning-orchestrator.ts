@@ -5,11 +5,10 @@ import {
   jetztMs,
   stelleTakt,
 } from "../utils/eingang.ts";
-import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB, STRIPE_KUNDE_JOB } from "../begriffe/eingang.ts";
+import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB, STRIPE_KUNDE_JOB, type Nummernauftrag } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store/eingang.js";
 import {
   makeProvisioningAbgleich,
-  type Bereitstellung,
   type Besitzlage,
   type Einteilbar,
 } from "./provisioning-abgleich.ts";
@@ -38,10 +37,7 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
   };
 };
 
-interface Speicher {
-  besitzLage?: () => Promise<Besitzlage>;
-}
-
+type Speicher = AusloeserDeps["store"] & { besitzLage?: () => Promise<Besitzlage> };
 
 type StripeKundeHandler = (kunde: string) => unknown;
 
@@ -69,7 +65,7 @@ interface Abhaengigkeiten {
   classifyQueuedProvisioningJobs: (
     zustand: Einteilbar,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
-  ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
+  ) => { close: Nummernauftrag[]; hold: { job: Nummernauftrag; reason: string }[]; redrive: Nummernauftrag[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
   stripeKundeHandler?: StripeKundeHandler | null;
 }
@@ -80,7 +76,7 @@ interface Warteschlange extends TaktWarteschlange {
   ueberfaellige: () => Promise<string[]>;
 }
 
-function enqueueProvisioningJob(stelleEin: (auftrag: Auftrag) => unknown, job: Bereitstellung) {
+function enqueueProvisioningJob(stelleEin: (auftrag: Auftrag) => unknown, job: Nummernauftrag) {
   return stelleEin({
     kind: PROVISION_NUMBER_JOB,
     payload: { numberId: job.numberId, tenantId: job.tenantId },
@@ -130,7 +126,7 @@ export function makeProvisioningOrchestrator({
 
   const runProvisioningDrainExclusive = makeSingleFlight(runProvisioningDrain);
 
-  function redriveProvisioningJobs(jobs: Bereitstellung[]) {
+  function redriveProvisioningJobs(jobs: Nummernauftrag[]) {
     if (!jobs.length) return;
     Promise.all(jobs.map((job) => enqueueProvisioningJob(stelleEin, job)))
       .then(() => runProvisioningDrainExclusive())
@@ -141,6 +137,7 @@ export function makeProvisioningOrchestrator({
 
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
     config,
+    store,
     bereiche,
     resolveProvisionRetry,
     audit,

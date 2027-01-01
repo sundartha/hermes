@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { runnerWieNodePostgres } from "../gemeinsam/bigint-als-text.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const PERIODE_ENDE = 1_900_000_000;
 const PERIODE_START = 1_897_000_000;
-const INT8 = 20;
 const ERWARTET = {
   currentPeriodEnd: PERIODE_ENDE,
   currentPeriodStart: PERIODE_START,
@@ -16,25 +16,6 @@ const zeitpunkte = ({ currentPeriodEnd, currentPeriodStart, endetAm }) => ({
   currentPeriodStart,
   endetAm,
 });
-
-function bigintAlsTextWieNodePostgres(ergebnis) {
-  for (const feld of ergebnis.fields ?? []) {
-    if (feld.dataTypeID !== INT8) continue;
-    for (const zeile of ergebnis.rows) {
-      if (zeile[feld.name] !== null && zeile[feld.name] !== undefined)
-        zeile[feld.name] = String(zeile[feld.name]);
-    }
-  }
-  return ergebnis;
-}
-
-function runnerWieNodePostgres(db) {
-  const client = {
-    query: async (text, params) => bigintAlsTextWieNodePostgres(await db.query(text, params)),
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
 
 async function instanz(runner) {
   const speicher = makePgStore(runner);

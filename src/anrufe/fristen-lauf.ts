@@ -1,5 +1,5 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
-import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imHintergrund, jetztMs, messeFristenRunde } from "../utils/eingang.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
@@ -13,13 +13,7 @@ const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
 const ABFRAGE_MINDEST_LEASE_MS = 15_000;
 
-interface Anruf {
-  id: string;
-  twilioSid: string;
-  status?: string;
-  direction?: string;
-  answeredAt?: string | null;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "status" | "direction" | "answeredAt">;
 
 interface Treffer {
   callId: string;
@@ -49,20 +43,15 @@ interface VorspannAbhaengigkeiten {
   bei: (treffer: Treffer) => Promise<unknown>;
 }
 
-function leseAnruf(store: FristenLaufAbhaengigkeiten["store"], callId: string) {
-  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
-}
-
 async function nochBewacht(store: FristenLaufAbhaengigkeiten["store"], callId: string): Promise<boolean> {
-  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await leseAnruf(store, callId))?.status === ANRUF_AKTIV;
+  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await store.leseCallUngebunden(callId))?.status === ANRUF_AKTIV;
 }
 
 interface FristenLaufAbhaengigkeiten {
   store: {
     faelligeFristen: (anfrage: { art: string; limitJeMandant: number; leaseMs: number }) => Promise<Treffer[]>;
-    getCall?: (callId: string) => (Anruf & { tenantId: string }) | null | undefined;
     anrufHierBewacht?: (callId: string) => boolean;
-    leseCallUngebunden?: (callId: string) => Promise<(Anruf & { tenantId: string }) | null | undefined>;
+    leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
     setzeUebergabeFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
@@ -170,7 +159,7 @@ export function makeFristenLauf({
   }
 
   const nichtAbgehobenAusgehend = async ({ callId }: Treffer): Promise<boolean> => {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCallUngebunden(callId);
     return call?.direction === "outbound" && !call.answeredAt;
   };
 

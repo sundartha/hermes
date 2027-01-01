@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore } from "../../src/store/pg.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const LEGACY = "user_legacy";
 const END_SEC = Math.floor(Date.UTC(2026, 6, 15) / 1000);

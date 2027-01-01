@@ -63,7 +63,7 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
 
   const store = {
     expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
-    getCall: (callId) => structuredClone(ops.getCall(state, callId)),
+    leseCall: async (callId) => structuredClone(ops.getCall(state, callId)),
     anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
     emitConsult: (callId, questions) => structuredClone(ops.emitConsult(state, callId, questions).call),
     timeOutStagedConsult: (callId, input) => ops.timeOutStagedConsult(state, callId, input),
@@ -106,7 +106,7 @@ test("P2-1: ohne pollenden Client endet der Halt genau an der Zustellfrist, und 
   const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs);
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  const [gespeichert] = doppel.store.getCall(CALL_ID).consults;
+  const { consults: [gespeichert] } = await doppel.store.leseCall(CALL_ID);
   assert.equal(gespeichert.status, CONSULT_STATUS.TIMED_OUT);
   assert.equal(gespeichert.timeoutReason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
 });
@@ -131,7 +131,7 @@ test("P2-4: quittiert und beantwortet - unveraendert ausgeliefert", async (t) =>
   const result = await endetHoechstensZweiTakteNach(rueckfrage, ANTWORT_NACH_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
   assert.deepEqual(result.facts, ["Donnerstag ab 15 Uhr passt."]);
-  const [gespeichert] = doppel.store.getCall(CALL_ID).consults;
+  const { consults: [gespeichert] } = await doppel.store.leseCall(CALL_ID);
   assert.equal(gespeichert.status, CONSULT_STATUS.ANSWERED);
 });
 

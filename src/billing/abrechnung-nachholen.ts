@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 export const NACHHOLEN_LOG = "[billing] nachholen:";
@@ -15,13 +15,7 @@ interface Vermerk {
   ende?: Ende;
 }
 
-interface Gelesen {
-  id: string;
-  status?: string;
-  answeredAt?: string | null;
-  endedAt?: string | null;
-  billedAt?: string | null;
-}
+type Gelesen = Pick<GespeicherterAnruf, "id" | "status" | "answeredAt" | "endedAt" | "billedAt">;
 
 interface Abhaengigkeiten<Anruf extends Gelesen> {
   store: {

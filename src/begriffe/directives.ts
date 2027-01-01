@@ -45,7 +45,7 @@ export interface DialSipDirective {
   uri: string;
   username: string | undefined;
   password: string | undefined;
-  callerId: string | undefined;
+  callerId: string | null | undefined;
   timeoutS: number | undefined;
   timeLimitS: number | undefined;
   statusCallbackUrl: string | undefined;
@@ -99,7 +99,7 @@ export const dialSip = ({
   uri: string;
   username?: string;
   password?: string;
-  callerId?: string;
+  callerId?: string | null;
   timeoutS?: number;
   timeLimitS?: number;
   statusCallbackUrl?: string;

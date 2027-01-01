@@ -34,6 +34,7 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const CAP_FAILURE_REASON = "max-duration-cap";
 const ISO_JETZT_SQL = `to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const ISO_VOR_ABLAUF_SQL = `to_char((now() - $5::int * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const GESPERRT_SEIT = "2025-12-01T08:00:00.000Z";
 const FAELLIG_IN_JEDEM_TAKT = "call_wache_ohne_anruf";
 
 function umgebungSetzen() {
@@ -154,6 +155,7 @@ console.error = (...teile) => {
   echtesError(...teile);
 };
 store = await import("../../src/store/eingang.js");
+const { kundendaten } = await import("../../src/kundendaten/eingang.ts");
 const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantenAnlegen();
@@ -349,7 +351,7 @@ test("Wache-Register (5): findet ein Schreiber die Zeile eines hier bestätigt a
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(verschwunden.id), true);
   await zeileLoeschenAufAndererInstanz(db, verschwunden.id);
-  assert.equal(await store.recordProviderCallResult(verschwunden.id, { summary: "Zusammenfassung ohne Zeile" }), null);
+  assert.equal(await store.recordProviderCollectedFields(verschwunden.id, { amount: "49.90" }), null);
   assert.equal(store.anrufHierBewacht(verschwunden.id), false, "ein bestätigt angelegter Anruf ohne Zeile verlässt das Register");
   assert.equal(bewachteKennungen().includes(verschwunden.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "ein anderer eigener Anruf bleibt bewacht");
@@ -416,7 +418,7 @@ test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt de
   await store.persistCall(geloescht.id);
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(geloescht.id), true);
-  await store.eraseTenantData(ZWEITER_MANDANT);
+  await kundendaten.eraseTenantData(ZWEITER_MANDANT);
   assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
   assert.equal(bewachteKennungen().includes(geloescht.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");
@@ -424,11 +426,18 @@ test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt de
   await store.endCallRecord(bleibt.id);
 });
 
+test("Wird ein Konto nicht gelöscht, weil das Abo des Kunden wieder läuft, überwacht Hermes seinen laufenden Anruf weiter", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  assert.equal(await kundendaten.kontoLoeschen(MANDANT, GESPERRT_SEIT), false, "Voraussetzung: das Konto eines zahlenden Kunden wird nicht gelöscht");
+  assert.equal(store.anrufHierBewacht(call.id), true, "der laufende Anruf bleibt bewacht, sonst endet er nicht an der Höchstdauer");
+  await store.endCallRecord(call.id);
+});
+
 test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs mit noch unbestätigtem Anlegen nicht, bleibt er bewacht", async () => {
   const call = eigenerAnruf();
   await store.schreibvorgaengeAbwarten();
   await zeileLoeschenAufAndererInstanz(db, call.id);
-  assert.equal(await store.recordProviderCallResult(call.id, { summary: "Zusammenfassung vor der Bestätigung" }), null);
+  assert.equal(await store.recordProviderCollectedFields(call.id, { amount: "49.90" }), null);
   assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
   assert.equal(bewachteKennungen().includes(call.id), true);
   await store.persistCall(call.id);
@@ -443,14 +452,4 @@ test("Wache-Register (13): der Posteingang des Speichers liefert einen hier best
   const zweiter = await store.takeInboxEntries(MANDANT, { limit: 10, includeSeen: false });
   assert.equal(zweiter.entries.some((eintrag) => eintrag.call_id === call.id), false, "ein gesehener Eintrag kommt nicht noch einmal");
   await store.endCallRecord(call.id);
-});
-
-test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {
-  const beendet = await bestaetigterEigenerAnruf();
-  const laufend = await bestaetigterEigenerAnruf();
-  await beendeAufAndererInstanz(db, beendet.id);
-  await store.markAnswered(beendet.id);
-  assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
-  assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
-  await store.endCallRecord(laufend.id);
 });

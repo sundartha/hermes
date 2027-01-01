@@ -1,7 +1,7 @@
 import * as ops from "./state-ops.js";
 import { inMandantTransaktion as mandantTransaktion } from "./nutzung-pg.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { type AnrufMitErgebnis, aufgabenWieSchritte, AUSWERTUNG } from "../begriffe/eingang.ts";
+import { aufgabenWieSchritte, AUSWERTUNG, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 
 interface Zeile {
   id: string;
@@ -16,17 +16,12 @@ interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: PosteingangZeile[] }>;
 }
 
-interface Anruf extends AnrufMitErgebnis {
-  id: string;
-  language?: unknown;
-}
-
-type AnrufeUebersetzen = (anrufe: Anruf[]) => Promise<Anruf[]>;
+type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber: Abhaengigkeiten["runner"];
-  zeilenZuAnrufen: (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => Anruf[];
+  zeilenZuAnrufen: (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => UebersetzbarerAnruf[];
 }
 
 interface AbrufOptionen {
@@ -58,11 +53,11 @@ const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORD
 const MARKIEREN_SQL = `UPDATE call SET inbox_seen_at = $1 WHERE tenant_id = $2 AND id = ANY($3) AND inbox_seen_at IS NULL RETURNING id`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
-const inAuswertung = (anruf: Anruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
+const inAuswertung = (anruf: UebersetzbarerAnruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
 
 const unveraendert: AnrufeUebersetzen = (anrufe) => Promise.resolve(anrufe);
 
-const eintragAnsicht = (gespeichert: Anruf, uebersetzt: Anruf, offeneTexte: string[]): unknown =>
+const eintragAnsicht = (gespeichert: UebersetzbarerAnruf, uebersetzt: UebersetzbarerAnruf, offeneTexte: string[]): unknown =>
   ops.inboxEntryView(uebersetzt, aufgabenWieSchritte(offeneTexte, gespeichert, uebersetzt));
 
 export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {

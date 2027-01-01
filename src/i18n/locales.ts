@@ -172,8 +172,8 @@ export const LOCALES = Object.freeze({
       failedTitle: "Anruf nicht zustande gekommen",
       statusBody: makeStatusBody("Status:", FAILURE_REASON_TEXTS.de),
       summaryTitle: "Neue Call Summary",
-      subjectOutbound: (to: string) => `Anruf bei ${to}`,
-      subjectInbound: (from: string) => `Anruf von ${from}`,
+      subjectOutbound: (to: string | null) => `Anruf bei ${String(to)}`,
+      subjectInbound: (from: string | null) => `Anruf von ${String(from)}`,
     }),
   }),
   fr: Object.freeze({
@@ -220,8 +220,8 @@ export const LOCALES = Object.freeze({
       failedTitle: "Appel non abouti",
       statusBody: makeStatusBody("statut :", FAILURE_REASON_TEXTS.fr),
       summaryTitle: "Nouveau résumé d'appel",
-      subjectOutbound: (to: string) => `Appel vers ${to}`,
-      subjectInbound: (from: string) => `Appel de ${from}`,
+      subjectOutbound: (to: string | null) => `Appel vers ${String(to)}`,
+      subjectInbound: (from: string | null) => `Appel de ${String(from)}`,
     }),
   }),
   en: Object.freeze({
@@ -268,8 +268,8 @@ export const LOCALES = Object.freeze({
       failedTitle: "Call did not connect",
       statusBody: makeStatusBody("status:", FAILURE_REASON_TEXTS.en),
       summaryTitle: "New call summary",
-      subjectOutbound: (to: string) => `Call to ${to}`,
-      subjectInbound: (from: string) => `Call from ${from}`,
+      subjectOutbound: (to: string | null) => `Call to ${String(to)}`,
+      subjectInbound: (from: string | null) => `Call from ${String(from)}`,
     }),
   }),
 });

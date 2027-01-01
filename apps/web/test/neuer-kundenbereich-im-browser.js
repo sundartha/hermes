@@ -434,7 +434,7 @@ export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false, testuhr = false, touch = false, answer = () => null }, check) {
+export async function openAccountTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false, testuhr = false, touch = false, reducedMotion, answer = () => null }) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
@@ -444,9 +444,14 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerMinutePackOrdersWith(notFound());
   orders = [];
   const answerElsewhere = onWebsite ? answerAsWebsiteOrGateway : answerAsLoginOrStripe;
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, touch, answer: (request) => answer(request) ?? answerElsewhere(request) });
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, touch, reducedMotion, answer: (request) => answer(request) ?? answerElsewhere(request) });
+  if (testuhr) await uhrAnhalten(tab);
+  return tab;
+}
+
+export async function withTab(options, check) {
+  const tab = await openAccountTab(options);
   try {
-    if (testuhr) await uhrAnhalten(tab);
     await check(tab);
   } finally {
     await tab.close();

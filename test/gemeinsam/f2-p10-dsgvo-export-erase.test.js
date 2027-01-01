@@ -5,8 +5,9 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { stoereDatenbank } from "./datenbank-stoerung.js";
 
 const NUM = "+491701234567";
 
@@ -24,7 +25,7 @@ async function frischerSpeicher() {
   return { db, store: await reopen(db) };
 }
 
-async function exportierteNummer(store, tenantId) {
+async function exportAbrufen(store, tenantId) {
   const { base, close } = await startRouterApp(
     makeReadRoutes({
       store,
@@ -35,11 +36,16 @@ async function exportierteNummer(store, tenantId) {
   );
   try {
     const antwort = await abrufMitFrist(`${base}/api/tenant-data/export`);
-    assert.equal(antwort.status, 200);
-    return (await antwort.json()).privateNumber;
+    return { status: antwort.status, text: await antwort.text() };
   } finally {
     await close();
   }
+}
+
+async function exportierteNummer(store, tenantId) {
+  const { status, text } = await exportAbrufen(store, tenantId);
+  assert.equal(status, 200);
+  return JSON.parse(text).privateNumber;
 }
 
 test("Export enthaelt privateNumber; Erase entfernt sie (Art. 15 <-> Art. 17)", async () => {
@@ -72,4 +78,18 @@ test("Erase ist tenant-scoped: fremde privateNumber bleibt unberuehrt", async ()
 
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), null, "Owner-Nummer weg");
   assert.equal(await exportierteNummer(store, "other"), "+491729998877", "fremde Nummer bleibt");
+});
+
+test("Sind die Daten des Kunden gerade nicht lesbar, bekommt er einen Fehler statt eines Datenauszugs ohne seine Nummer", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = await reopen(db);
+  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
+
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "settings", bei: "lesen" });
+  const { status, text } = await exportAbrufen(store, BOOTSTRAP_TENANT_ID);
+  await stoerung.beheben();
+
+  assert.equal(status, 500, `erwartet 500 ohne Datenauszug, erhalten ${status}: ${text}`);
+  assert.doesNotMatch(text, /privateNumber/);
 });

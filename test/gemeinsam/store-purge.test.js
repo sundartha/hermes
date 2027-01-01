@@ -29,7 +29,7 @@ function freshState() {
   });
 }
 
-test("json-Persistenz: getCall nach Purge liefert leeres transcript + erhaltene Summary", async () => {
+test("Nach dem Loeschen des Gespraechsverlaufs liest man den Anruf ohne Transkript, seine Zusammenfassung bleibt", async () => {
   const { store, db } = await makePgTestStore();
   await saeeBestand(db, freshState());
   await store.init();

@@ -439,7 +439,7 @@ export async function withFetch(fetchImpl, run) {
 const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 export function kundeAusZustand(state, tenantId) {
-  const tenant = stateOps.findTenant(state, tenantId) ?? {};
+  const tenant = state.tenants?.find(({ id }) => id === tenantId) ?? {};
   const felder = Object.fromEntries(KUNDENFELDER.map((feld) => [feld, tenant[feld] ?? null]));
   return {
     ...felder,
@@ -475,8 +475,8 @@ export function storeOpsFacade(state) {
   return {
     ...facadeAufgaben(),
     load: () => state,
-    getCall: (id) => stateOps.getCall(state, id),
     leseCall: async (id) => stateOps.getCall(state, id),
+    leseCallUngebunden: async (id) => stateOps.getCall(state, id),
     anrufHierBewacht: (id) => stateOps.getCall(state, id)?.status === "active",
     fortschreibeFehlerserie: async ({ callId, permanent }) => {
       const call = stateOps.getCall(state, callId);
@@ -484,9 +484,8 @@ export function storeOpsFacade(state) {
       return call.permanentFehlerSerie;
     },
     addTranscript: (id, rolle, text) => stateOps.addTranscript(state, id, rolle, text),
-    recordProviderCallResult: (id, ergebnis) => stateOps.recordProviderCallResult(state, id, ergebnis),
     recordProviderCollectedFields: (id, felder) => stateOps.recordProviderCollectedFields(state, id, felder),
-    recordCalleeConfirmedTimezone: (id, zone) => stateOps.recordCalleeConfirmedTimezone(state, id, zone),
+    merkeBestaetigteZeitzone: (id, zone) => stateOps.merkeBestaetigteZeitzone(state, id, zone),
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
     recordFromRegistrationSource: (id, quelle) =>

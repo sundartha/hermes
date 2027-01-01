@@ -1,7 +1,7 @@
 import { HTTP_OK, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { bisZeitpunkt } from "../store/eingang.js";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
@@ -70,15 +70,11 @@ interface Ablage {
   beantworten: (kennung: string, bindung: Bindung, antwort: Antwort) => Promise<unknown>;
 }
 
-interface Anruf {
-  webhookAnchors?: string[];
-  costProfile?: unknown;
-}
+type Anruf = Pick<GespeicherterAnruf, "tenantId" | "provider" | "language" | "costProfile" | "elFallbackAt">;
 
 interface WebhookStore {
   webhookZustellung?: Ablage | null;
-  getCall: (id: unknown) => Anruf | null | undefined;
-  leseCallUngebunden?: (id: string) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (id: string) => Promise<Anruf | null | undefined>;
   recordWebhookAnchors: (callId: unknown, anchors: Anker) => unknown;
 }
 
@@ -481,14 +477,12 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
     };
   }
 
-  const leseAnruf = (id: string) => (store.leseCallUngebunden ? store.leseCallUngebunden(id) : store.getCall(id));
-
   const forIncoming = makeGuard({
     weg: "incoming",
     ablage: store.webhookZustellung ?? null,
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
-    frueherAngelegt: { lesen: (req) => leseAnruf(signierterCallSid(req)), lesefehlerAntwort: stoerungsantwort },
+    frueherAngelegt: { lesen: (req) => store.leseCallUngebunden(signierterCallSid(req)), lesefehlerAntwort: stoerungsantwort },
     bis: bisZeitpunkt,
   });
 

@@ -1,4 +1,4 @@
-import { KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { KUNDENZUSTAND, type Freigabevermerk, type KundenAbo } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 type Logger = Console;
@@ -13,8 +13,8 @@ interface AuditStore {
 }
 
 type Store = object & {
-  tenantSubscription: (tenantId: string) => Promise<{ zustand?: string | null | undefined }>;
-  setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => Promise<unknown>;
+  tenantSubscription: (tenantId: string) => Promise<Pick<KundenAbo, "zustand">>;
+  setContractEndCleanupPending: (tenantId: string, pending: Freigabevermerk) => Promise<unknown>;
   tenantsPendingContractEndCleanup: () => Promise<{ id: string }[]>;
 }
 
@@ -67,7 +67,7 @@ export async function attemptContractEndCleanup({
   auditStore?: AuditStore;
   logger?: Logger;
   tenantId: string;
-}): Promise<{ numberReleasePending: boolean }> {
+}): Promise<Freigabevermerk> {
   const zustand = (await store.tenantSubscription(tenantId)).zustand;
   if (zustand !== KUNDENZUSTAND.BEENDET) {
     logger.warn(`[contract-end] uebersprungen tenant=${tenantId} zustand=${String(zustand)}`);

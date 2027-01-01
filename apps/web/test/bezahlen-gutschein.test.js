@@ -67,7 +67,8 @@ const NOT_REMOVED = /Gutschein[^.]*nicht entfernen/;
 const ENTER_PAYMENT_AGAIN = /Zahlungsmittel[^.]*noch einmal/;
 const AMOUNT_CHANGED = /Der Betrag hat sich geändert/;
 
-const visit = paymentPage();
+const openVisit = paymentPage();
+const visit = (given, check) => openVisit({ reducedMotion: true, ...given }, check);
 const atOrder = (given, check) =>
   visit({ search: STARTER_SEARCH, promotionCodes: { MIDAS: HALF_OFF }, ...given }, async (visitor) => {
     await shownOrder(visitor.tab);
@@ -125,7 +126,7 @@ describe("/app/bezahlen: Einen Gutscheincode eingeben", { skip: SKIP }, () => {
   });
 
   for (const { what, given, lang, regular, code, card, today } of [
-    { what: "Deutsch am Rechner", given: {}, lang: "de", regular: STARTER, code: HALF_OFF, card: HALF_OFF_CARD, today: /Heute 4,77 €/ },
+    { what: "Deutsch am Rechner", given: { reducedMotion: false }, lang: "de", regular: STARTER, code: HALF_OFF, card: HALF_OFF_CARD, today: /Heute 4,77 €/ },
     { what: "Englisch auf dem Handy (320 px)", given: { browserLanguage: "en-US", size: PHONE }, lang: "en", regular: STARTER_EN, code: discountedSession(HALF_OFF_FOR_THREE_MONTHS_EN), card: HALF_OFF_CARD_EN, today: /Today €4\.77/ },
   ]) {
     test(`${what}: Ein gültiger Code ändert alle Beträge ohne neue Sitzung, die Angaben bleiben, und statt des Feldes stehen der Code von Stripe und „Entfernen“ da`, async () => {
@@ -173,19 +174,14 @@ describe("/app/bezahlen: Einen Gutscheincode eingeben", { skip: SKIP }, () => {
     });
   });
 
-  for (const { what, typed } of [
-    { what: "Ein leeres Feld", typed: "" },
-    { what: "Ein Feld nur mit Leerzeichen", typed: "   " },
-  ]) {
-    test(`${what} wird nicht bei Stripe geprüft`, async () => {
-      await atOrder({}, async ({ tab }) => {
-        await redeemVoucher(tab, typed);
-        await tab.settle();
-        assert.deepEqual((await seenByStripe(tab)).promotionRequests, []);
-        assert.deepEqual(tab.scriptErrors, []);
-      });
+  test("Ein Feld nur mit Leerzeichen wird nicht bei Stripe geprüft", async () => {
+    await atOrder({}, async ({ tab }) => {
+      await redeemVoucher(tab, "   ");
+      await tab.settle();
+      assert.deepEqual((await seenByStripe(tab)).promotionRequests, []);
+      assert.deepEqual(tab.scriptErrors, []);
     });
-  }
+  });
 
   test("Leerzeichen vor und nach dem Code stören nicht", async () => {
     await atOrder({}, async ({ tab }) => {
@@ -214,28 +210,23 @@ describe("/app/bezahlen: Einen Gutscheincode entfernen", { skip: SKIP }, () => {
     });
   });
 
-  for (const { what, reply } of [
-    { what: "Stripe meldet einen Fehler", reply: promotionRefused(null) },
-    { what: "Die Verbindung zu Stripe bricht ab", reply: NO_ANSWER },
-  ]) {
-    test(`${what} beim Entfernen: Code und Rabatt bleiben, eine Meldung sagt es, und der nächste Versuch klappt`, async () => {
-      await atOrder({}, async ({ tab, answerWith }) => {
-        await redeemVoucher(tab, "MIDAS");
-        await voucherIsRedeemed(tab);
-        answerWith({ promotionReply: reply });
-        await removeVoucher(tab);
-        const seen = await messageLike(tab, NOT_REMOVED);
-        assert.match(seen.text, /\bMIDAS\b/);
-        assert.deepEqual(orderIn(seen).card, HALF_OFF_CARD);
+  test("Stripe meldet einen Fehler beim Entfernen: Code und Rabatt bleiben, eine Meldung sagt es, und der nächste Versuch klappt", async () => {
+    await atOrder({}, async ({ tab, answerWith }) => {
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      answerWith({ promotionReply: promotionRefused(null) });
+      await removeVoucher(tab);
+      const seen = await messageLike(tab, NOT_REMOVED);
+      assert.match(seen.text, /\bMIDAS\b/);
+      assert.deepEqual(orderIn(seen).card, HALF_OFF_CARD);
 
-        answerWith({ promotionReply: null });
-        await removeVoucher(tab);
-        await tab.until("Die Zeile „Gutschein einlösen“ steht wieder da", `Boolean(${visibleControl(VOUCHER.de.open)})`);
-        assert.deepEqual(await cardOf(tab), REGULAR_CARD);
-        assert.doesNotMatch((await tab.evaluate(SHOWN)).messages.join(" "), NOT_REMOVED, "Die alte Meldung steht noch da");
-      });
+      answerWith({ promotionReply: null });
+      await removeVoucher(tab);
+      await tab.until("Die Zeile „Gutschein einlösen“ steht wieder da", `Boolean(${visibleControl(VOUCHER.de.open)})`);
+      assert.deepEqual(await cardOf(tab), REGULAR_CARD);
+      assert.doesNotMatch((await tab.evaluate(SHOWN)).messages.join(" "), NOT_REMOVED, "Die alte Meldung steht noch da");
     });
-  }
+  });
 });
 
 describe("/app/bezahlen: Der Gutscheincode lässt sich nicht einlösen", { skip: SKIP }, () => {

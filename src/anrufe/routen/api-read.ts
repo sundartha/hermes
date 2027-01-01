@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf, type GespeicherterKunde, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL, type AboLesung } from "../../begriffe/eingang.ts";
 import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
@@ -16,37 +16,21 @@ import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
-import { type ErgebnisseIn, leseUebersetzungen, type UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
-
-type AnrufSicht = Parameters<typeof publicCall>[0];
-
-interface AboLesung {
-  abo: {
-    subscriptionId?: string | null;
-    planSlug?: string | null;
-    zustand?: string | null;
-    cancelAtPeriodEnd?: boolean | null;
-    endetAm?: number | null;
-    currentPeriodStart?: number | null;
-    currentPeriodEnd?: number | null;
-  };
-  felder?: { status?: string };
-}
+import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.ts";
 
 interface Speicher {
   imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
-  kundeMitAbo: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown; aboLesung: AboLesung }>;
+  kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "privateNumber">>;
+  exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
+  kundeMitAbo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "ownerName"> & { settings: unknown; aboLesung: Pick<AboLesung, "abo" | "felder"> }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
-  getCall: (id: string | undefined) => unknown;
-  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
+  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<GespeicherterAnruf | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
-type AnrufAnsicht = AnrufSicht;
-
 interface AnrufAuszug {
-  calls: (AnrufSicht & UebersetzbarerAnruf)[];
+  calls: GespeicherterAnruf[];
   actionItems: unknown[];
   notifications: unknown[];
 }
@@ -57,10 +41,6 @@ interface Bereiche {
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
-  konto: {
-    tenantPrivateNumber: (tenantId: string) => Promise<unknown>;
-    exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
-  };
 }
 
 interface Konfiguration {
@@ -103,10 +83,12 @@ function usageView({
   };
 }
 
-const anrufKennung = (anruf: AnrufAnsicht): string => String(anruf["id"]);
+type AnrufAnsicht = Pick<GespeicherterAnruf, "id" | "direction" | "status" | "answeredAt" | "callControlId">;
+
+const anrufKennung = (anruf: AnrufAnsicht): string => anruf.id;
 
 const wartetMoeglich = (anruf: AnrufAnsicht): boolean =>
-  anruf["direction"] === "outbound" && anruf["status"] === ANRUF_AKTIV && !anruf["answeredAt"] && !anruf["callControlId"];
+  anruf.direction === "outbound" && anruf.status === ANRUF_AKTIV && !anruf.answeredAt && !anruf.callControlId;
 
 async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe: T[]): Promise<T[]> {
   const kandidaten = anrufe.filter(wartetMoeglich).map(anrufKennung);
@@ -209,20 +191,20 @@ async function zeigeAnruf(anfrage: AnrufAnfrage, ergebnisseIn: ErgebnisseIn, res
 }
 
 async function zeigeExport({
-  bereiche,
+  store,
   audit,
   req,
   res,
   tenantId,
 }: {
-  bereiche: Bereiche;
+  store: Speicher;
   audit: Protokoll;
   req: Request;
   res: Response;
   tenantId: string;
 }): Promise<void> {
-  const data = await bereiche.konto.exportTenantDataGelesen(tenantId);
-  const privateNumber = await bereiche.konto.tenantPrivateNumber(tenantId);
+  const data = await store.exportTenantDataGelesen(tenantId);
+  const { privateNumber } = await store.kunde(tenantId);
   audit(
     "data_export",
     req,
@@ -278,7 +260,7 @@ export function makeReadRoutes({
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {
     const tenantId = requireTenant(req, res);
     if (!tenantId) return;
-    zeigeExport({ bereiche, audit, req, res, tenantId }).catch(next);
+    zeigeExport({ store, audit, req, res, tenantId }).catch(next);
   });
 
   return router;

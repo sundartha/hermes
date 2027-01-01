@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore } from "../../src/store/pg.js";
-import { legeMandantAn, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import {
   REVIEWER_SEED_CALLS,

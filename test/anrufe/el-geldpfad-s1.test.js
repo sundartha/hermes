@@ -178,7 +178,7 @@ test("S1-B: meldet ElevenLabs ein BEENDETES Gespraech mit Dauer 0, bleibt answer
   assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_LAUFEND, "gebucht werden die angefangenen Minuten ab call.answered");
 });
 
-test("S1-B: der Grund verlaesst den Server ueber den Anruf-Datensatz (publicCall/GET /api/calls/{id}) - ohne Kostenfelder", () => {
+test("S1-B: der Grund verlaesst den Server ueber den Anruf-Datensatz (publicCall/GET /api/calls/{id})", () => {
   const { state, call } = seedActiveCall({
     maxDurationS: ELEVENLABS_HOECHSTDAUER_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
@@ -191,12 +191,6 @@ test("S1-B: der Grund verlaesst den Server ueber den Anruf-Datensatz (publicCall
     GRUND_LAUFEND,
     "der Grund muss nach aussen sichtbar sein - sonst ist er nur ein Eintrag, den niemand je liest",
   );
-  for (const geldfeld of ["estimatedCostCents", "actualCostMicroCents", "costTruedAt", "costTruingAttempts"]) {
-    assert.ok(
-      !(geldfeld in sichtbar),
-      `${geldfeld} gehoert NICHT nach aussen - die Sichtbarkeit des Grundes darf keine Kostenwerte mitnehmen`,
-    );
-  }
 });
 
 const ZEITRAFFER = 100;

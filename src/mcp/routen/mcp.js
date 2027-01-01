@@ -21,7 +21,6 @@ import {
   HTTP_METHOD_NOT_ALLOWED,
   HTTP_SERVER_ERROR,
 } from "../../utils/eingang.ts";
-import { speicherBereiche } from "../../store/eingang.js";
 import { isChatGptEgressIp } from "../../ui/chatgpt-egress.ts";
 
 const WERKZEUGNAME = z.string().min(1);
@@ -56,7 +55,6 @@ function logAndResolveIdentity({ req, scopedTenant }) {
 
 export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }) {
   const router = Router();
-  const bereiche = speicherBereiche(store);
   const mcpAuth = makeMcpAuth({ ablehnungsDrossel: mcpDrosseln.ablehnung, ipSperre: mcpDrosseln.ipSperre });
 
   function mandantDrossel(req, res, next) {
@@ -91,7 +89,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
     auditNoTenant(scopedTenant, req);
     if (rejectIfNoTenant(scopedTenant, req, res)) return;
     const identity = logAndResolveIdentity({ req, scopedTenant });
-    const profile = await bereiche.einstellungen.resolveProfile(scopedTenant);
+    const profile = await store.resolveProfile(scopedTenant);
     try {
       const consultLoop = consultAllowedFor(profile);
       const serverOptions = mcpServerOptions({

@@ -98,3 +98,28 @@ test("Mandant anlegen: ein gelöschter Kunde gilt auf B als unbekannt, und weder
   await Promise.allSettled([a.schreibvorgaengeAbwarten(), b.schreibvorgaengeAbwarten()]);
   assert.equal(await zeilenAnzahl(db, id), 0);
 });
+
+test("Ein neuer Kunde ist nach der Anmeldung an A auch fuer B aktiv, hat aber weder Abo noch Stripe-Daten, Pruefstufe oder Sperre", async () => {
+  const { a, b } = await zweiInstanzen();
+  const id = mandantVon("sub_ohne_abo");
+
+  const antwort = await anmelden(a, { ...EVA, idpSubject: "sub_ohne_abo" });
+
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+  const { abo, stripe } = await b.aboGelesen(id);
+  assert.deepEqual(abo, {
+    subscriptionId: null,
+    planSlug: null,
+    preisKennung: null,
+    currentPeriodEnd: null,
+    currentPeriodStart: null,
+    cancelAtPeriodEnd: false,
+    zustand: null,
+    endetAm: null,
+  });
+  assert.deepEqual(stripe, { customerId: null, paymentMethodId: null, paymentMethodType: null });
+  assert.deepEqual(
+    { inaktiv: await b.tenantInactive(id), gesperrtSeit: await b.tenantSuspendedAt(id), geprueft: await b.kycReached(id, "otp") },
+    { inaktiv: false, gesperrtSeit: null, geprueft: false },
+  );
+});

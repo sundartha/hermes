@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export interface Sprachwahl {
   disclosure: (ownerName: string | null) => string;
   voicemailBody: (openingLine: string) => string;
@@ -14,6 +16,11 @@ export function offenlegungssatz(locale: Sprachwahl, ownerName: string | null): 
 export function eroeffnungsVariablen({ openingLine, eroeffnung }: { openingLine: string; eroeffnung: string }): { opening_line: string; eroeffnung: string } {
   return { opening_line: openingLine, eroeffnung };
 }
+
+export const EROEFFNUNG_ZEILE = z.object({
+  opening_line: z.string().nullable(),
+  opening_line_sha256: z.string().nullable(),
+});
 
 interface Sprachen {
   language: string;

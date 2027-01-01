@@ -1,10 +1,8 @@
 import { config } from "../config.ts";
-import { startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { startFrist, jetztDatum } from "../utils/eingang.ts";
 import { migrate } from "../db/migrate.js";
-import { geltendeFristMs, ohneZeitpunkt } from "../db/antwortfrist.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
-import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 
@@ -13,31 +11,23 @@ import * as ops from "./state-ops.js";
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_LEVEL,
-  KYC_ORDER,
   TENANT_STATUS,
-  resolveProfileFrom,
-
-  ANRUF_AKTIV,
-  anrufZustandVon,
-  DEFAULT_PROVIDER,
-  ergebnisAusBestand,
 
   NUMBER_STATUS,
 
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { ABO_SPALTEN, aboLesungAus, macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
-import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
-import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
-import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
-import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
-import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
-import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
-import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
+import { macheAnrufeSql } from "./anrufe.js";
+import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
+import { macheSchreibreihe } from "./schreibreihe.ts";
+import { macheAnrufAnlegen } from "./anruf-anlegen.ts";
+import { macheAnrufFelder, zeileFehlt } from "./anruf-felder-schreiben.ts";
+import { macheRueckfragen } from "./anruf-rueckfragen.ts";
+import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilenZuAnrufen } from "./anruf-lesen.ts";
+import { anlegenAbwarten, lesefristMs, mitLeseFristWarten } from "./lesefrist.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
@@ -49,13 +39,9 @@ import { macheNummernSql, zeileZuNummer } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
-import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 
 import {
-  anrufZaehlen,
-  aufVerbindung,
   gebuehrBuchen,
-  inMandantTransaktion,
   nutzungGelesen,
   turnBuchen,
 } from "./nutzung-pg.js";
@@ -70,8 +56,6 @@ import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 
 import { macheKalenderSql } from "./kalender-sql.js";
 
-import { macheRueckfrageSql } from "./rueckfrage-sql.js";
-
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 
@@ -79,15 +63,8 @@ import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
+export { macheSchreibvorgaenge };
 export { macheSpeicherSperre } from "./sperre.js";
-
-const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
-const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
-const CALL_DES_KUNDEN_SQL = `SELECT * FROM call WHERE tenant_id = $2 AND (id = $1 OR twilio_sid = $1) ORDER BY (id = $1) DESC, id LIMIT 1`;
-const LESEFRIST_ANTEIL = 0.8;
-
-const zugriffFristMs = () => geltendeFristMs(config.store.webhookZustellungZugriffFristMs);
-const lesefristMs = () => Math.ceil(zugriffFristMs() * LESEFRIST_ANTEIL);
 
 async function mitStartFrist(client, arbeit) {
   const { anheben, zuruecksetzen } = startFrist();
@@ -99,7 +76,6 @@ async function mitStartFrist(client, arbeit) {
   }
 }
 
-export { macheRueckfrageSql };
 export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
@@ -116,16 +92,9 @@ const TRUNK_BELEG_SQL = {
   RETURNING *`,
 };
 
-const STAMMDATEN_SPALTEN = Object.freeze({
-  ownerName: "owner_name",
-  firstName: "first_name",
-  country: "country",
-  timezone: "timezone",
-  privateNumber: "private_number",
-});
+const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
 
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister(), schreibvorgaenge = macheSchreibvorgaenge() } = {}) {
-  const anleger = macheMandantAnleger({ ...SPALTE_JE_SCHLUESSEL, ...STAMMDATEN_SPALTEN });
+export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister(), schreibvorgaenge = macheSchreibvorgaenge(), schreibreihe = macheSchreibreihe(schreibvorgaenge) } = {}) {
   const schreiber = schreibvorgaenge.laeufer(runner);
 
   async function init(startRunner = runner) {
@@ -135,17 +104,12 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
-  const mandant = macheMandantSql(optionen);
-  const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, aboSpalten: ABO_SPALTEN, aboLesungAus, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, standortSpalten: STANDORT_SPALTEN, kennung });
   const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
-  const anlegenGescheitert = new Set();
-  const anrufAnlegen = anlegenMitMerkmal({ runner, anlegenGescheitert, schreibvorgaenge });
-  const { schreibeJeAnruf } = anrufAnlegen;
+  const { schreibeJeAnruf } = schreibreihe;
   const schreibeMitVerbindung = (callId, arbeit) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
-  const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKennung, anrufAusZeile }));
-  const bindungSchreiben = (call) => schreibeMitVerbindung(call.id, (client) => konversationsIdSchreiben(client, call));
+  const anrufZeileAendern = gemerkteAenderung(schreibreihe, macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKennung, anrufAusZeile }));
 
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
   const ttsZaehler = macheTtsZaehlerSql({ schreiber });
@@ -156,42 +120,39 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       "anruf: Lesefrist beim Schreiben anderer Anrufe abgelaufen",
     );
 
-  const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
+  const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
-  Object.assign(kontext, { nummernSql, anlegenGescheitert });
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  Object.assign(kontext, { nummernSql });
 
   return {
     init,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
-    imArbeitsschritt: macheArbeitsschritt({ runner, anrufAnlegen }),
+    imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
-    ...mandantEinstellungenMethoden(kontext),
-    ...aboAbrechnungMethoden(kontext),
+    ...meldungStartnummerMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
 
     newId: ops.newId,
     schreibeJeAnruf,
-    ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(schreiber) }),
-    ...macheAnspruch({ runner: schreiber, wache, schreibvorgaenge, schreibeJeAnruf }),
-    ...anrufBelegMethoden({ ...kontext, anrufZeileAendern, bindungSchreiben }),
+    ...anrufStatusMethoden({ ...kontext, anlegen: macheAnrufAnlegen(kontext) }),
+    ...anrufFelderMethoden(macheAnrufFelder({ wache, schreibreihe, anrufZeileAendern, schreibeMitVerbindung })),
     ...verwaltungMethoden(kontext),
 
     nummernSql: () => nummernSql,
     nummernkaufSql: () => nummernkaufSql,
     ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
-    ...plattformBindungMethoden(kontext),
 
     ...kostenBudgetMethoden(kontext),
-    ...mandantBudgetMethoden(kontext),
+    ...nutzungsereignisMethoden(kontext),
     ...minutenpaketMethoden({ runner, schreiber }),
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
 
-    ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
+    ...rueckfrageRechercheMethoden(macheRueckfragen(anrufZeileAendern)),
 
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,
@@ -199,36 +160,13 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   };
 }
 
-async function anrufAusZeile(client, row) {
-  const callId = row.id;
-  const segRows = (
-    await client.query(`SELECT * FROM transcript_segment WHERE call_id = $1 ORDER BY id ASC`, [callId])
-  ).rows;
-  const itemRows = (
-    await client.query(`SELECT * FROM action_item WHERE call_id = $1 ORDER BY seq DESC`, [callId])
-  ).rows;
-  return rowToCall(row, groupTranscripts(segRows), groupActionItemIds(itemRows));
-}
-
-async function mitLeseFristWarten(vorgang, meldung) {
-  const frist = Promise.withResolvers();
-  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error(meldung), { frist: true })), zugriffFristMs());
-  try {
-    await Promise.race([vorgang, frist.promise]);
-  } finally {
-    loescheWecker(zeitgeber);
-  }
-}
-
-const anlegenAbwarten = (anrufAnlegen, callId) => mitLeseFristWarten(anrufAnlegen.abwarten(callId), "anruf: Lesefrist beim Anlegen abgelaufen");
-
-function macheArbeitsschritt({ runner, anrufAnlegen }) {
+function macheArbeitsschritt({ runner, schreibreihe }) {
   const zuKunde = (tenantId, arbeit) =>
     runner.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit()));
 
   async function zuAnruf({ tenantId, callId }, arbeit) {
     try {
-      await anlegenAbwarten(anrufAnlegen, callId);
+      await anlegenAbwarten(schreibreihe, callId);
       const imSchritt = (client) => imMandantenArbeit(client, { tenantId, fristMs: lesefristMs() }, () => arbeit());
       return await mitZeitgrenze(runner, { arbeit: imSchritt, nurFrist: true });
     } catch (err) {
@@ -240,137 +178,12 @@ function macheArbeitsschritt({ runner, anrufAnlegen }) {
   return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf({ tenantId, callId }, arbeit));
 }
 
-function wacheNachLesen(wache, { callId, nurUnter }, gelesen) {
-  if (gelesen) {
-    if (gelesen.status !== ANRUF_AKTIV) wache.beenden(callId);
-  } else if (!nurUnter || wache.mandantVon(callId) === nurUnter.mandant) wache.austragenWennBestaetigt(callId);
-}
-
-function macheAnspruch({ runner, wache, schreibvorgaenge, schreibeJeAnruf }) {
-  const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
-    runner,
-    zeilenZuAnrufen,
-    schreibeAnrufZeile,
-    baueAnruf: (felder) => ops.neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG }),
-    uebernehme: (call) => {
-      wache.eintragen(call, true);
-      return { gezaehlt: ohneZeitpunkt(() => anrufZaehlen(runner, call.tenantId)) };
-    },
-    zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
-    schreibeJeAnruf,
-    meldeVerlust: schreibvorgaenge.meldeVerlust,
-  });
-  return {
-    beanspruecheAnruf: (anfrage) => schreibvorgaenge.merke(beanspruecheAnruf(anfrage)),
-    beanspruecheEingehend,
-  };
-}
-
-function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
-  async function uebernehmen(client, row) {
-    const call = await anrufAusZeile(client, row);
-    wache.eintragen(call, true);
-    return call;
-  }
-
-  const aktivenAnrufUebernehmen = async (client, tenantId, callId) =>
-    imMandantenArbeit(client, { tenantId }, async () => {
-      const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
-      return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
-    });
-
-  async function attachActiveCallRow(callId) {
-    try {
-      return await runner.withClient(async (client) => {
-        const gefunden = await findeAnrufZuKennung(client, callId);
-        if (!gefunden) return null;
-        return await aktivenAnrufUebernehmen(client, gefunden.tenantId, callId);
-      });
-    } catch (err) {
-      console.error("[pg] attachActiveCall fehlgeschlagen:", err.message);
-      throw err;
-    }
-  }
-
-  async function attachActiveCallImMandanten(callId, mandant) {
-    try {
-      return await runner.withClient((client) =>
-        imMandantenArbeit(client, { tenantId: mandant }, async () => {
-          const [row] = (await client.query(CALL_ZEILE_SQL, [callId])).rows;
-          if (!row) return null;
-          if (row.status === ANRUF_AKTIV) return await uebernehmen(client, row);
-          wache.beenden(row.id);
-          return null;
-        }),
-      );
-    } catch (err) {
-      console.error("[pg] attachActiveCall im Mandanten fehlgeschlagen:", err.message);
-      throw err;
-    }
-  }
-
-  const anrufDesKundenLesen = (client, { id, mandant, fristMs }) =>
-    imMandantenArbeit(client, { tenantId: mandant, fristMs }, async () => {
-      const { rows } = await client.query(CALL_DES_KUNDEN_SQL, [id, mandant]);
-      return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
-    });
-
-  async function anrufLesen(client, id, fristMs) {
-    const gefunden = await findeAnrufZuKennung(client, id, { fristMs });
-    if (!gefunden) return null;
-    return imMandantenArbeit(client, { tenantId: gefunden.tenantId, fristMs }, async () => {
-      const rows = (await client.query(CALL_ZEILE_SQL, [gefunden.callId])).rows;
-      return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
-    });
-  }
-
-  async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
-    const lesen = (frisch, fristMs) =>
-      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, fristMs }) : anrufLesen(frisch, id, fristMs);
-    try {
-      if (!client && !inReihe) await anlegenAbwarten(anrufAnlegen, id);
-      const gelesen = client
-        ? await lesen(client)
-        : await mitZeitgrenze(runner, { arbeit: (frisch) => lesen(frisch, lesefristMs()), nurFrist: true });
-      wacheNachLesen(wache, { callId: id, nurUnter }, gelesen);
-      return gelesen;
-    } catch (err) {
-      console.error("[pg] leseCall fehlgeschlagen:", err.message);
-      throw err;
-    }
-  }
-
-  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, { client });
-  const leseAnrufInReihe = (id) => leseAusDatenbank(id, { inReihe: true });
-  const leseAnruf = (id, nurUnter) => leseAusDatenbank(id, { nurUnter });
-  const leseAnrufUngebunden = (id) => leseAusDatenbank(id);
-  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
-  const leseAnrufAusDatenbank = async (id) => {
-    try {
-      return await leseAnrufOhneMeldung(id);
-    } catch (err) {
-      console.error("[pg] leseCall fehlgeschlagen:", err.message);
-      throw err;
-    }
-  };
-  return { attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufMitClient, leseAnrufInReihe, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufOhneMeldung };
-}
-
 async function loesen(wache, callId, schreiben) {
   const abgehoben = wache.abgehobenVon(callId);
   const ergebnis = await schreiben({ abgehoben });
   wache.beenden(callId);
   if (abgehoben && ergebnis && typeof ergebnis === "object" && !ergebnis.answeredAt) ergebnis.answeredAt = abgehoben;
   return ergebnis;
-}
-
-async function kundeVorhanden(runner, tenantId) {
-  try {
-    return await runner.withClient(async (client) => (await client.query(`SELECT 1 FROM tenant WHERE id = $1`, [tenantId])).rows.length > 0);
-  } catch (err) {
-    console.error("[pg] ensureTenant fehlgeschlagen:", err.message);
-    return false;
-  }
 }
 
 function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
@@ -384,42 +197,13 @@ function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
   };
 }
 
-function plattformBindungMethoden({ plattformNutzung }) {
-  return {
-    plattformBindungenLesen: () => plattformNutzung.lesen(),
-    plattformBindungenAbgleichen: (gewuenscht) => plattformNutzung.abgleichen(gewuenscht),
-    eigenePlattformBindungenSchliessen: (nummer) => plattformNutzung.eigeneSchliessen(nummer),
-    plattformBindungenWiederOeffnen: (ids) => plattformNutzung.wiederOeffnen(ids),
-  };
-}
-
-function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe, schreibvorgaenge }) {
-  const neuAngelegte = new Map();
+function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufe, posteingang, posteingangAnrufe }) {
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => anrufe.markAnswered(callId, abgehobenUm));
   return {
-    createCall(input) {
-      const call = ops.neuerAnruf({ ...input, instanz: EIGENE_KENNUNG });
-      wache.eintragen(call, false);
-      neuAngelegte.set(call.id, call);
-      anrufAnlegen.beginne(call);
-      return call;
-    },
-    persistCall(callId) {
-      const tenantId = wache.mandantVon(callId);
-      wache.nachfuehren(neuAngelegte.get(callId));
-      neuAngelegte.delete(callId);
-      const bestaetigen = async () => {
-        try {
-          await anrufAnlegen.bestaetige(callId);
-          wache.bestaetigen(callId);
-        } catch (err) {
-          wache.austragen(callId);
-          if (tenantId) await anlegenZuruecknehmen({ id: callId, tenantId });
-          throw err;
-        }
-      };
-      return schreibvorgaenge.merke(bestaetigen(), callId);
-    },
+    createCall: anlegen.createCall,
+    persistCall: anlegen.persistCall,
+    beanspruecheAnruf: anlegen.beanspruecheAnruf,
+    beanspruecheEingehend: anlegen.beanspruecheEingehend,
     anrufHierBewacht: (id) => wache.hat(id),
     bewachteAnrufe: () => wache.bewachte(),
     leseCall: leseAnruf,
@@ -466,6 +250,8 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     markBilled: (callId) => anrufe.markBilled(callId),
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(callId, qualifies),
+    noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
+    countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
 
     async takeInboxEntries(tenantId, options) {
       const aufgaben = await posteingang.aufgabenLesen(tenantId);
@@ -480,28 +266,6 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
   };
 }
 
-const ERGEBNIS_SPALTEN = Object.freeze({
-  erfassteFelder: Object.freeze([["appointment_date", "appointmentDate"], ["appointment_time", "appointmentTime"], ["amount", "amount"], ["currency", "currency"]]),
-  zeitzone: Object.freeze([
-    ["callee_confirmed_timezone", "calleeConfirmedTimezone"],
-    ["callee_confirmed_timezone_origin", "calleeConfirmedTimezoneOrigin"],
-    ["callee_confirmed_timezone_at", "calleeConfirmedTimezoneAt"],
-  ]),
-  zusammenfassung: Object.freeze([["summary", "summary"]]),
-});
-
-function zeileFehlt({ wache, anlegenGescheitert }, callId) {
-  if (anlegenGescheitert.has(callId)) return;
-  wache.austragenWennBestaetigt(callId);
-}
-
-async function ergebnisAufZeile({ wache, anlegenGescheitert, anrufZeileAendern, spalten, op, werte, callId }) {
-  const anruf = await anrufZeileAendern({ callId, spalten, anwenden: (bestand, id) => op(bestand, id, ...werte) });
-  if (anruf) return anruf;
-  zeileFehlt({ wache, anlegenGescheitert }, callId);
-  return null;
-}
-
 function nachgefuehrt(wache, schreiber) {
   return async (callId, ...rest) => {
     const ergebnis = await schreiber(callId, ...rest);
@@ -510,113 +274,43 @@ function nachgefuehrt(wache, schreiber) {
   };
 }
 
-async function kennungAufZeile({ wache, anlegenGescheitert, anrufZeileAendern, feld, op, werte, callId }) {
-  const { verworfen } = op({ calls: [] }, callId, ...werte);
-  if (!werte[0] || verworfen) return null;
-  const geschrieben = await anrufZeileAendern({ callId, feld, anwenden: (bestand, id) => op(bestand, id, ...werte) });
-  if (geschrieben) wache.nachfuehren(geschrieben);
-  else zeileFehlt({ wache, anlegenGescheitert }, callId);
-  return geschrieben;
-}
-
-function anrufBelegMethoden({ wache, bindungSchreiben, anlegenGescheitert, anrufZeileAendern }) {
-  const kennung = { wache, anlegenGescheitert, anrufZeileAendern };
-  const ergebnis = { wache, anlegenGescheitert, anrufZeileAendern };
+function anrufFelderMethoden(felder) {
   return {
-    recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
-    recordElevenlabsConversationId: (callId, conversationId) => kennungAufZeile({ ...kennung, feld: "elevenlabsConversationId", op: ops.recordElevenlabsConversationId, werte: [conversationId], callId }),
-    recordSipCallId: (callId, sipCallId) => kennungAufZeile({ ...kennung, feld: "sipCallId", op: ops.recordSipCallId, werte: [sipCallId], callId }),
-    recordCostProfile: (callId, profil) => kennungAufZeile({ ...kennung, feld: "costProfile", op: ops.recordCostProfile, werte: [profil], callId }),
-    recordCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "callControlId", op: ops.recordCallControlId, werte: [callControlId], callId }),
-    recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
-    recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
-    ...brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert, anrufZeileAendern }),
-    recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: ops.recordProviderCallResult, werte: [result], callId }),
-    recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
-    recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
+    recordFailureReason: felder.recordFailureReason,
+    recordElevenlabsConversationId: felder.recordElevenlabsConversationId,
+    recordSipCallId: felder.recordSipCallId,
+    recordCostProfile: felder.recordCostProfile,
+    recordCallControlId: felder.recordCallControlId,
+    recordElCallControlId: felder.recordElCallControlId,
+    recordActualSender: felder.recordActualSender,
+    bindInboundElConversation: felder.bindInboundElConversation,
+    markInboundElFallback: felder.markInboundElFallback,
+    recordProviderCollectedFields: felder.recordProviderCollectedFields,
+    merkeBestaetigteZeitzone: felder.merkeBestaetigteZeitzone,
   };
 }
 
-const JSON_SPALTE = (wert) => (wert ? JSON.stringify(wert) : null);
-const RUECKFRAGE_SPALTEN = Object.freeze({
-  rueckfragen: Object.freeze([["consults", "consults", JSON_SPALTE]]),
-  antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
-  suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
-  uebergabeRueckfall: Object.freeze([["el_fallback_at", "elFallbackAt"]]),
-});
-
-function rueckfrageAufZeile({ anrufZeileAendern }, spalten, op) {
-  return async (callId, ...werte) => {
-    let ergebnis = null;
-    await anrufZeileAendern({
-      callId,
-      spalten,
-      anwenden: (bestand, id) => {
-        ergebnis = op(bestand, id, ...werte);
-        return ergebnis.changed === false ? false : ergebnis;
-      },
-    });
-    return ergebnis ?? op({ calls: [] }, callId, ...werte);
-  };
-}
-
-function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
-  const aufZeile = (spalten, op) => rueckfrageAufZeile({ anrufZeileAendern }, spalten, op);
-  const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
-  const emit = aufZeile(rueckfragen, ops.emitConsult);
-  const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
-  const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
-  const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
-  const klingelAntwortOderWarten = aufZeile(rueckfragen, ops.takeOpeningAnswerOrWait);
-  const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
-  const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
-  const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
-  const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
+function rueckfrageRechercheMethoden(rueckfragen) {
   return {
-    async emitConsult(callId, questions) {
-      return (await emit(callId, questions)).call;
-    },
-    answerConsult: antwort,
-    markConsultAskDelivered: askGeliefert,
-    takeLateOpeningAnswer: klingelAntwort,
-    takeOpeningAnswerOrWait: klingelAntwortOderWarten,
-    ackConsult: bestaetigt,
-    timeOutStagedConsult: abgelaufen,
-    async expireOpenConsults(callId) {
-      return (await verfallen(callId)).call;
-    },
-    async pendingConsult(callId, afterEventId) {
-      const anruf = await anrufZeileAendern({ callId, spalten: rueckfragen, anwenden: () => false });
-      return anruf ? ops.pendingConsult({ calls: [anruf] }, callId, afterEventId) : null;
-    },
-    noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
-
-    async recordCallLookup(callId, query) {
-      return (await suche(callId, query)).seq;
-    },
-    async finishCallLookup(callId, seq, outcome) {
-      return (await sucheAbschliessen(callId, { seq, ...outcome })).changed;
-    },
-    countNoSpeechTurn: (callId) => anrufe.countNoSpeechTurn(callId),
-    clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(callId),
-
-    countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
+    emitConsult: rueckfragen.emitConsult,
+    answerConsult: rueckfragen.answerConsult,
+    markConsultAskDelivered: rueckfragen.markConsultAskDelivered,
+    takeLateOpeningAnswer: rueckfragen.takeLateOpeningAnswer,
+    takeOpeningAnswerOrWait: rueckfragen.takeOpeningAnswerOrWait,
+    ackConsult: rueckfragen.ackConsult,
+    timeOutStagedConsult: rueckfragen.timeOutStagedConsult,
+    expireOpenConsults: rueckfragen.expireOpenConsults,
+    recordCallLookup: rueckfragen.recordCallLookup,
+    finishCallLookup: rueckfragen.finishCallLookup,
   };
 }
 
-function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
+function aktionKalenderMethoden({ posteingang, kalender }) {
   return {
     addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
 
     getCalendar: (tenantId) => kalender.liste(tenantId),
-
-    tenantContext: async (tenantId) => {
-      const gelesen = await kunde.lesenOderRueckfall(tenantId);
-      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null, profile: gelesen.profile };
-    },
-    mandantSperreGelesen: (tenantId) => mandant.sperreLesen(tenantId),
   };
 }
 
@@ -658,7 +352,7 @@ function minutenpaketMethoden({ runner, schreiber }) {
   };
 }
 
-function mandantBudgetMethoden({ mandant, nutzungsereignisse }) {
+function nutzungsereignisMethoden({ nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
     recordUsageEventBestaetigt: schreiben,
@@ -667,76 +361,6 @@ function mandantBudgetMethoden({ mandant, nutzungsereignisse }) {
     },
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
-
-    async setKycLevel(tenantId, level) {
-      if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
-      await mandant.direktSchreiben(tenantId, { kycLevel: level });
-    },
-    kycReached: async (tenantId, minLevel) => (await mandant.sperreLesen(tenantId)).kycReached(minLevel),
-
-    tenantActiveSubscriber: async (tenantId, minLevel) =>
-      (await mandant.sperreLesen(tenantId)).activeSubscriber(minLevel),
-    tenantInactive: async (tenantId) => (await mandant.sperreLesen(tenantId)).inactive(),
-
-    async setSuspendedAtIfAbsent(tenantId) {
-      await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
-    },
-    async clearSuspendedAt(tenantId) {
-      await mandant.suspendierungAufheben(tenantId);
-    },
-
-    tenantSuspendedAt: async (tenantId) => (await mandant.sperreLesen(tenantId)).suspendedAt(),
-  };
-}
-
-const ABO_SCHLUESSEL = Object.entries(ops.SUBSCRIPTION_PATCH_FIELDS);
-
-const STRIPE_SCHLUESSEL = [
-  ["customerId", "stripeCustomerId"],
-  ["paymentMethodId", "stripePaymentMethodId"],
-  ["paymentMethodType", "stripePaymentMethodType"],
-];
-
-const AUFRAEUMEN_SCHLUESSEL = [
-  ["numberReleasePending", "numberReleasePending"],
-];
-
-const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch) => {
-  const werte = {};
-  for (const [feld, key] of schluesselListe) {
-    if (patch[feld] !== undefined) werte[key] = patch[feld];
-  }
-  await mandant.direktSchreiben(tenantId, werte);
-};
-
-function aboAbrechnungMethoden({ mandant }) {
-  const schreibeStripe = direktSchreiben({ mandant }, STRIPE_SCHLUESSEL);
-  const schreibeAbo = direktSchreiben({ mandant }, ABO_SCHLUESSEL);
-  const schreibeAufraeumen = direktSchreiben({ mandant }, AUFRAEUMEN_SCHLUESSEL);
-  return {
-    setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
-
-    async setTenantSubscription(tenantId, patch) {
-      assertKnownPlanSlugIfSet(patch?.planSlug);
-      return schreibeAbo(tenantId, patch);
-    },
-    aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
-    mandantenSperren: (optionen) => mandant.mandantenSperren(optionen),
-    mandantZuAnmeldung: (sub, optionen) => mandant.mandantZuAnmeldung(sub, optionen),
-    async stripeKundeSetzenFallsLeer(tenantId, customerId) {
-      const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
-      return felder.stripeCustomerId;
-    },
-    tenantSubscription: async (tenantId) => (await mandant.aboLesen(tenantId)).abo,
-    findTenantByCustomer: async (customerId) =>
-      customerId ? mandant.mandantZuStripeKunde(customerId) : null,
-
-    setContractEndCleanupPending: (tenantId, patch = {}) => schreibeAufraeumen(tenantId, patch),
-    async contractEndCleanupPending(tenantId) {
-      const { felder } = await mandant.aboLesen(tenantId);
-      return { numberReleasePending: felder.numberReleasePending ?? false };
-    },
-    tenantsPendingContractEndCleanup: () => mandant.mandantenMitVermerk("numberReleasePending"),
   };
 }
 
@@ -745,24 +369,9 @@ function startnummerEintragen({ nummernSql }, { e164, tenantId, provider, mandan
   return nummernSql.startnummerAnlegen({ tenantId, number, mandant });
 }
 
-function mandantEinstellungenMethoden(kontext) {
-  const { posteingang, kunde } = kontext;
+function meldungStartnummerMethoden(kontext) {
+  const { posteingang } = kontext;
   return {
-    identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
-
-    kunde: (tenantId) => kunde.lesen(tenantId),
-    kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
-    kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
-
-    handyFensterOeffnen: (tenantId) => kunde.handyFensterOeffnen(tenantId),
-    handyAnruferMerken: (tenantId, anrufer) => kunde.handyAnruferMerken(tenantId, anrufer),
-    handyBestaetigen: (tenantId, nummer) => kunde.handyBestaetigen(tenantId, nummer),
-    privateNummerLoeschen: (tenantId) => kunde.privateNummerLoeschen(tenantId),
-    tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
-
-    setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
-    tenantTimezone: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).timezone ?? null,
-
     addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
       if (!callId) return Promise.reject(new Error("Meldung braucht eine Anrufkennung"));
@@ -780,17 +389,9 @@ function mandantEinstellungenMethoden(kontext) {
   };
 }
 
-function nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, loeschen) {
-  const vorher = schreibvorgaenge.momentaufnahme((callId) => {
-    const mandant = callId === undefined ? undefined : wache.mandantVon(callId);
-    return mandant === undefined || mandant === tenantId;
-  });
-  return schreibvorgaenge.merke(vorher.then(loeschen));
-}
-
-function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang, kunde }) {
+function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang }) {
   return {
-    offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
+    offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => zeilenZuAnrufen([zeile], [], [])[0] }),
 
     transkripteAufraeumen: () => anrufe.transkripteAufraeumen(),
     async pruneOldData(
@@ -807,15 +408,8 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
       return geloescht;
     },
 
-    eraseTenantData(tenantId) {
-      return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const nummern = await kunde.privateNummerLoeschen(tenantId);
-        const geloescht = await anrufe.mandantLoeschen(tenantId);
-        const removed = { ...geloescht, privateNumber: nummern };
-        for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
-        return removed;
-      });
-    },
+    nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
+    anrufeDesKundenLoeschen: (tenantId) => anrufe.mandantLoeschen(tenantId),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
 
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
@@ -835,25 +429,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };
-    },
-
-    updateSettings: (tenantId, patch) => kunde.einstellungenAendern(tenantId, patch),
-
-    resolveProfile: async (tenantId) => resolveProfileFrom(tenantId, (await kunde.lesenOderRueckfall(tenantId)).profile),
-
-    ensureTenant: (tenantId) => kundeVorhanden(runner, tenantId),
-    setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
-    deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
-
-    kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
-    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, { tenantId })),
-    kontoLoeschen(tenantId, suspendedAt) {
-      return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, { tenantId }, suspendedAt));
-        if (!geloescht) return false;
-        for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
-        return true;
-      });
     },
   };
 }
@@ -877,405 +452,10 @@ async function aufbauen(client, prepareSchema) {
   ]);
 }
 
-function zeilenZuAnrufen(callRows, segRows, itemRows) {
-  const segmentsByCall = groupTranscripts(segRows);
-  const itemIdsByCall = groupActionItemIds(itemRows);
-  return callRows.map((zeile) => rowToCall(zeile, segmentsByCall, itemIdsByCall));
-}
-
-function groupTranscripts(segRows) {
-  const byCall = new Map();
-  for (const r of segRows) {
-    if (!byCall.has(r.call_id)) byCall.set(r.call_id, []);
-    byCall.get(r.call_id).push({ role: r.role, text: r.text, at: r.at });
-  }
-  return byCall;
-}
-
-function groupActionItemIds(itemRows) {
-  const byCall = new Map();
-  for (let i = itemRows.length - 1; i >= 0; i--) {
-    const r = itemRows[i];
-    if (r.call_id == null) continue;
-    if (!byCall.has(r.call_id)) byCall.set(r.call_id, []);
-    byCall.get(r.call_id).push(r.id);
-  }
-  return byCall;
-}
-
-function mikroCentAusZeile(raw) {
-  return raw === null || raw === undefined ? null : Number(raw);
-}
-
-function absenderWahrheitFelder(r) {
-  return {
-    fromActualE164: r.from_actual_e164 ?? null,
-    fromSource: r.from_source ?? null,
-  };
-}
-function absenderWahrheitWerte(call) {
-  return [call.fromActualE164 ?? null, call.fromSource ?? null];
-}
-
-function elDetektorFelder(zeile) {
-  return { elDetectorCounts: zeile.el_detector_counts ?? null };
-}
-function elDetektorWerte(call) {
-  return [call.elDetectorCounts ? JSON.stringify(call.elDetectorCounts) : null];
-}
-
-function isoZeitpunktOderNull(wert) {
-  return wert instanceof Date ? wert.toISOString() : (wert ?? null);
-}
-function brueckenZustandFelder(zeile) {
-  return {
-    elBoundAt: isoZeitpunktOderNull(zeile.el_bound_at),
-    elFallbackAt: isoZeitpunktOderNull(zeile.el_fallback_at),
-  };
-}
-function brueckenZustandWerte(call) {
-  return [call.elBoundAt ?? null, call.elFallbackAt ?? null];
-}
-function brueckenKennungFelder(zeile) {
-  return {
-    bridgedAt: isoZeitpunktOderNull(zeile.bridged_at),
-    elCallControlId: zeile.el_call_control_id ?? null,
-  };
-}
-function brueckenKennungWerte(call) {
-  return [call.bridgedAt ?? null, call.elCallControlId ?? null];
-}
-const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
-  neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
-  SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id, vorher.bound_at FROM vorher`;
-const NICHT_GESCHRIEBEN = "nicht-geschrieben";
-async function konversationsIdSchreiben(client, call) {
-  return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
-    const { rows } = await client.query(KONVERSATION_SPEICHERN_SQL, [call.tenantId, call.id, call.elevenlabsConversationId, call.elBoundAt]);
-    const gehalten = rows[0];
-    if (gehalten?.geschrieben === 1) return true;
-    if (!gehalten) return null;
-    if (!gehalten.id || gehalten.id === call.elevenlabsConversationId) return NICHT_GESCHRIEBEN;
-    return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
-  });
-}
-function bindungErstNachBestaetigung({ call, alt, bindungSchreiben, anlegenGescheitert }) {
-  const neu = { elevenlabsConversationId: call.elevenlabsConversationId, elBoundAt: call.elBoundAt };
-  Object.assign(call, alt);
-  const uebernehmen = () => Object.assign(call, neu);
-  return bindungSchreiben({ ...neu, tenantId: call.tenantId, id: call.id }).then((gehalten) => {
-    if (gehalten === true) {
-      uebernehmen();
-      return true;
-    }
-    if (gehalten === null || gehalten === NICHT_GESCHRIEBEN) {
-      if (gehalten === null && !anlegenGescheitert.has(call.id)) uebernehmen();
-      return true;
-    }
-    ops.uebernehmeGehalteneBindung(call, gehalten);
-    return false;
-  });
-}
-function brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert, anrufZeileAendern }) {
-  const markiere = (spalten, op) => async (callId, nowIso) => {
-    let ergebnis = null;
-    await anrufZeileAendern({
-      callId,
-      spalten,
-      anwenden: (bestand, id) => {
-        ergebnis = op(bestand, id, nowIso);
-        return ergebnis;
-      },
-    });
-    return ergebnis ?? op({ calls: [] }, callId, nowIso);
-  };
-  const rueckfall = nachgefuehrt(wache, markiere(RUECKFRAGE_SPALTEN.uebergabeRueckfall, ops.markInboundElFallback));
-  return {
-    bindInboundElConversation(callId, bindung) {
-      if (bindung.stand?.id !== callId) return { call: null, changed: false, bound: false };
-      const basis = structuredClone(bindung.stand);
-      const alt = { elevenlabsConversationId: basis.elevenlabsConversationId, elBoundAt: basis.elBoundAt };
-      const ergebnis = ops.bindInboundElConversation({ calls: [basis] }, callId, bindung);
-      if (!ergebnis.changed) return ergebnis;
-      const dauerhaft = bindungErstNachBestaetigung({ call: ergebnis.call, alt, bindungSchreiben, anlegenGescheitert });
-      return { ...ergebnis, dauerhaft: dauerhaft.then((wert) => (wache.nachfuehren(ergebnis.call), wert)) };
-    },
-    markInboundElFallback: rueckfall,
-  };
-}
-function anrufStammFelder(zeile) {
-  return {
-    id: zeile.id,
-    tenantId: zeile.tenant_id,
-    streamToken: zeile.stream_token,
-    twilioSid: zeile.twilio_sid,
-    direction: zeile.direction,
-    from: zeile.from_e164,
-    to: zeile.to_e164,
-    goal: zeile.goal,
-    openingLine: zeile.opening_line ?? null,
-    openingLineSha256: zeile.opening_line_sha256 ?? null,
-    briefing: zeile.briefing,
-    constraints: zeile.constraints,
-    context: zeile.context ?? null,
-    mandate: zeile.mandate ?? null,
-    callerName: zeile.caller_name,
-    language: zeile.language,
-    languageExplicit: zeile.language_explicit === true,
-    recipientName: zeile.recipient_name ?? null,
-    maxDurationS: zeile.max_duration_s,
-    minutenfaktor: Number(zeile.minutenfaktor),
-    requestedBy: zeile.requested_by,
-    provider: zeile.provider,
-    status: zeile.status,
-  };
-}
-
-function anrufVerlaufFelder(zeile) {
-  return {
-    startedAt: zeile.started_at,
-    answeredAt: zeile.answered_at,
-    answeredUnclearReason: zeile.answered_unclear_reason ?? null,
-    appointmentDate: zeile.appointment_date ?? null,
-    appointmentTime: zeile.appointment_time ?? null,
-    amount: zeile.amount ?? null,
-    currency: zeile.currency ?? null,
-    calleeConfirmedTimezone: zeile.callee_confirmed_timezone ?? null,
-    calleeConfirmedTimezoneOrigin: zeile.callee_confirmed_timezone_origin ?? null,
-    calleeConfirmedTimezoneAt: zeile.callee_confirmed_timezone_at ?? null,
-  };
-}
-
-function anrufAbschlussFelder(zeile) {
-  return {
-    summary: zeile.summary,
-    failureReason: zeile.failure_reason ?? null,
-    billedAt: zeile.billed_at ?? null,
-    callControlId: zeile.call_control_id ?? null,
-    assistantId: zeile.assistant_id ?? null,
-    calleeIsOwner: zeile.callee_is_owner === true,
-    callerIsOwner: zeile.caller_is_owner === true,
-    inboxEntryAt: zeile.inbox_entry_at ?? null,
-    inboxSeenAt: zeile.inbox_seen_at ?? null,
-  };
-}
-
-function anrufKostenFelder(zeile) {
-  return {
-    actualCostMicroCents: mikroCentAusZeile(zeile.actual_cost_micro_cents),
-    costTruedAt: zeile.cost_trued_at ?? null,
-    costTruedSource: zeile.cost_trued_source ?? null,
-    costTruingAttempts: zeile.cost_truing_attempts ?? 0,
-  };
-}
-
-function anrufKennungenFelder(zeile) {
-  return {
-    telnyxConversationId: zeile.telnyx_conversation_id ?? null,
-    elevenlabsConversationId: zeile.elevenlabs_conversation_id ?? null,
-    sipCallId: zeile.sip_call_id ?? null,
-    instanz: zeile.instanz ?? null,
-    costProfile: zeile.cost_profile ?? null,
-    callerTurns: zeile.caller_turns ?? 0,
-    result: ergebnisAusBestand(zeile),
-    consults: zeile.consults ?? null,
-    lookupLog: zeile.lookup_log ?? null,
-    noSpeechStreak: Number(zeile.no_speech_streak),
-    consultPolledAtMs: Number(zeile.consult_polled_at_ms),
-  };
-}
-
-function pruefeAnrufZustand(zeile) {
-  if (anrufZustandVon(zeile.status) === null) {
-    throw new Error(`Anruf ${zeile.id}: unbekannter Zustand "${zeile.status}"`);
-  }
-}
-
-const ANSICHT_SPALTEN = [
-  "id", "tenant_id", "twilio_sid", "direction", "from_e164", "to_e164", "goal", "opening_line", "opening_line_sha256",
-  "briefing", "constraints", "context", "mandate", "caller_name", "language", "language_explicit", "recipient_name",
-  "max_duration_s", "minutenfaktor", "requested_by", "provider", "status", "started_at", "answered_at", "answered_unclear_reason", "ended_at",
-  "appointment_date", "appointment_time", "amount", "currency", "callee_confirmed_timezone",
-  "callee_confirmed_timezone_origin", "callee_confirmed_timezone_at", "menu_only", "auswertung", "summary",
-  "failure_reason", "billed_at", "call_control_id", "assistant_id", "callee_is_owner", "caller_is_owner",
-  "elevenlabs_conversation_id", "sip_call_id", "result", "objective_achieved", "consults", "lookup_log",
-  "no_speech_streak", "consult_polled_at_ms", "from_actual_e164", "from_source", "el_detector_counts",
-];
-
-function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
-  pruefeAnrufZustand(zeile);
-  return {
-    ...anrufStammFelder(zeile),
-    ...anrufVerlaufFelder(zeile),
-    endedAt: zeile.ended_at,
-    menuOnly: zeile.menu_only ?? null,
-    auswertung: zeile.auswertung ?? null,
-    transcript: segmentsByCall.get(zeile.id) || [],
-    ...anrufAbschlussFelder(zeile),
-    ...anrufKostenFelder(zeile),
-    ...anrufKennungenFelder(zeile),
-    actionItemIds: itemIdsByCall.get(zeile.id) || [],
-    webhookAnchors: zeile.webhook_anchors ?? [],
-    ...absenderWahrheitFelder(zeile),
-    ...elDetektorFelder(zeile),
-    ...brueckenZustandFelder(zeile),
-    ...brueckenKennungFelder(zeile),
-  };
-}
-
-function anrufStammWerte(call, tenantId) {
-  return [
-    call.id,
-    tenantId,
-    call.streamToken,
-    call.twilioSid,
-    call.direction,
-    call.from,
-    call.to,
-    call.goal,
-    call.briefing,
-    call.constraints,
-    call.callerName,
-    call.language,
-    call.maxDurationS,
-    call.requestedBy,
-    call.status,
-    call.startedAt,
-    call.answeredAt,
-    call.endedAt,
-    call.summary,
-    call.provider || DEFAULT_PROVIDER,
-    call.context ? JSON.stringify(call.context) : null,
-    call.failureReason ?? null,
-    call.billedAt ?? null,
-    call.callControlId ?? null,
-    call.assistantId ?? null,
-  ];
-}
-
-function anrufMandatKostenWerte(call) {
-  return [
-    call.mandate ? JSON.stringify(call.mandate) : null,
-    call.actualCostMicroCents ?? null,
-    call.costTruedAt ?? null,
-    call.costTruedSource ?? null,
-    call.costTruingAttempts ?? 0,
-  ];
-}
-
-function anrufKennungenErgebnisWerte(call) {
-  return [
-    call.telnyxConversationId ?? null,
-    call.callerTurns ?? 0,
-    call.result ? JSON.stringify(call.result) : null,
-    call.consults ? JSON.stringify(call.consults) : null,
-    call.elevenlabsConversationId ?? null,
-    call.answeredUnclearReason ?? null,
-  ];
-}
-
-function anrufTerminWerte(call) {
-  return [
-    call.appointmentDate ?? null,
-    call.appointmentTime ?? null,
-    call.amount ?? null,
-    call.currency ?? null,
-    call.calleeConfirmedTimezone ?? null,
-    call.calleeConfirmedTimezoneOrigin ?? null,
-    call.calleeConfirmedTimezoneAt ?? null,
-    call.sipCallId ?? null,
-  ];
-}
-
-function anrufPosteingangWerte(call) {
-  return [
-    call.openingLine ?? null,
-    call.openingLineSha256 ?? null,
-    call.lookupLog ? JSON.stringify(call.lookupLog) : null,
-    call.calleeIsOwner === true,
-    call.inboxEntryAt ?? null,
-    call.inboxSeenAt ?? null,
-  ];
-}
-
-function callRowValues(call, tenantId) {
-  return [
-    ...anrufStammWerte(call, tenantId),
-    ...anrufMandatKostenWerte(call),
-    ...anrufKennungenErgebnisWerte(call),
-    ...anrufTerminWerte(call),
-    ...anrufPosteingangWerte(call),
-    ...absenderWahrheitWerte(call),
-    call.costProfile ?? null,
-    ...elDetektorWerte(call),
-    call.webhookAnchors?.length ? JSON.stringify(call.webhookAnchors) : null,
-    ...brueckenZustandWerte(call),
-    call.callerIsOwner === true,
-    ...brueckenKennungWerte(call),
-    call.instanz ?? null,
-    call.noSpeechStreak ?? 0,
-    call.consultPolledAtMs ?? 0,
-    call.languageExplicit === true,
-    call.recipientName ?? null,
-    call.minutenfaktor,
-  ];
-}
-
-function gemerkteAenderung(anrufAnlegen, aendern) {
+function gemerkteAenderung(schreibreihe, aendern) {
   return (aenderung) => {
     const lauf = aendern(aenderung);
-    anrufAnlegen.merke(aenderung.callId, lauf);
+    schreibreihe.merke(aenderung.callId, lauf);
     return lauf;
   };
-}
-
-function anlegenMitMerkmal({ runner, anlegenGescheitert, schreibvorgaenge }) {
-  return macheAnrufAnlegen({
-    merke: schreibvorgaenge.merke,
-    schreiben: (call) =>
-      runner
-        .withClient((client) => anrufZeileAnlegen(client, call, schreibvorgaenge))
-        .catch((fehler) => {
-          anlegenGescheitert.add(call.id);
-          throw fehler;
-        }),
-  });
-}
-
-async function anrufZeileAnlegen(client, call, schreibvorgaenge) {
-  const eingefuegt = await inMandantTransaktion(client, call.tenantId, async () => {
-    const status = await schreibeAnrufZeile(client, call.tenantId, call);
-    if (status === null) return false;
-    if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
-    return true;
-  });
-  if (eingefuegt) await anrufZaehlen(schreibvorgaenge.laeufer(aufVerbindung(client)), call.tenantId);
-}
-
-async function schreibeAnrufZeile(client, tenantId, call) {
-  const eingefuegt = await client.query(
-      `INSERT INTO call
-         (id, tenant_id, stream_token, twilio_sid, direction, from_e164, to_e164, goal,
-          briefing, constraints, caller_name, language, max_duration_s, requested_by,
-          status, started_at, answered_at, ended_at, summary, provider,
-          context, failure_reason, billed_at,
-          call_control_id, assistant_id, mandate,
-          actual_cost_micro_cents, cost_trued_at,
-          cost_trued_source, cost_truing_attempts, telnyx_conversation_id, caller_turns, result,
-          consults,
-          elevenlabs_conversation_id, answered_unclear_reason,
-          appointment_date, appointment_time, amount, currency,
-          callee_confirmed_timezone, callee_confirmed_timezone_origin,
-          callee_confirmed_timezone_at, sip_call_id, opening_line, opening_line_sha256,
-          lookup_log, callee_is_owner, inbox_entry_at, inbox_seen_at,
-          from_actual_e164, from_source, cost_profile,
-          el_detector_counts, webhook_anchors, el_bound_at, el_fallback_at,
-          caller_is_owner, bridged_at, el_call_control_id, instanz,
-          no_speech_streak, consult_polled_at_ms, language_explicit,
-          recipient_name, minutenfaktor)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66)
-       ON CONFLICT (id) DO NOTHING RETURNING status`,
-      callRowValues(call, tenantId),
-    );
-  return eingefuegt.rows[0]?.status ?? null;
 }

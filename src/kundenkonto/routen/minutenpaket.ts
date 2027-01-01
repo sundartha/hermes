@@ -1,6 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { MINUTENPAKET_SLUGS } from "../../begriffe/eingang.ts";
+import { MINUTENPAKET_SLUGS, type KundenStripe } from "../../begriffe/eingang.ts";
 import { minutenpaketKaufen, seitenSprache, ZAHLUNG_GESCHEITERT, type PaketDienste } from "../../billing/eingang.ts";
 import { widerrufZustimmung } from "../../i18n/eingang.ts";
 import { HTTP_CONFLICT, HTTP_PAYMENT_REQUIRED, antworteFehler, pruefeKoerper } from "../../utils/eingang.ts";
@@ -19,12 +19,11 @@ const BESTELLUNG = z.object({
 
 interface Abhaengigkeiten {
   webAuthMw: RequestHandler;
-  konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
-  dienste: PaketDienste;
+  dienste: PaketDienste & { store: { aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }> } };
   audit: (aktion: string, req: Request, angaben: string) => unknown;
 }
 
-async function bestelle({ konto, dienste, audit }: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
+async function bestelle({ dienste, audit }: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
   const eingabe = pruefeKoerper(res, { schema: BESTELLUNG }, req.body);
   if (!eingabe) return;
   const { paket, auftrag, sprache, zustimmung } = eingabe;
@@ -36,7 +35,7 @@ async function bestelle({ konto, dienste, audit }: Abhaengigkeiten, req: Request
     return;
   }
   const tenant = ANGEMELDET.parse(req).tenant.tenantId;
-  const { customerId } = await konto.tenantStripe(tenant);
+  const { customerId } = (await dienste.store.aboGelesen(tenant)).stripe;
   const melde = (ausgang: string) => void audit("self_service_minute_pack", req, `tenant=${tenant} pack=${paket} outcome=${ausgang}`);
   const ergebnis = await minutenpaketKaufen({ paket, auftrag, sprache: kaufsprache, zustimmungWortlaut: aktuell.text }, { tenant, customerId, dienste, melde });
   if (ergebnis.ok) res.json(ergebnis.wert);

@@ -1,4 +1,4 @@
-import { NICHT_ERREICHT_FRIST_MS, elevenLabsAuftragGrund } from "../begriffe/eingang.ts";
+import { type GespeicherterAnruf, NICHT_ERREICHT_FRIST_MS, elevenLabsAuftragGrund } from "../begriffe/eingang.ts";
 import { HTTP_OK, MS_PER_SECOND, anfrage, fehlerText } from "../utils/eingang.ts";
 import { fetchPhoneNumber, gespraechskennungVon, startSipTrunkCall, type ConvaiKonto } from "./convai.ts";
 
@@ -10,17 +10,12 @@ const AUSGANG_GRUND = Object.freeze({
   NICHT_LESBAR: "ausgang_nicht_lesbar",
 });
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  from: string;
-  to: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "from" | "to">;
 
 interface Anrufauftrag {
   agent_id: string;
   agent_phone_number_id: string;
-  to_number: string;
+  to_number: Anruf["to"];
   async: true;
   telephony_call_config: { ringing_timeout_secs: number };
   conversation_initiation_client_data: unknown;
@@ -28,7 +23,7 @@ interface Anrufauftrag {
 
 interface Abhaengigkeiten<A extends Anruf> {
   store: {
-    numberRecordByE164: (e164: string, nurUnter: { mandant: string }) => Promise<{ providerAgentPhoneNumberId?: string | null } | null | undefined>;
+    numberRecordByE164: (e164: Anruf["from"], nurUnter: { mandant: string }) => Promise<{ providerAgentPhoneNumberId?: string | null } | null | undefined>;
   };
   konto: () => ConvaiKonto & { agentId: string };
   nurErfunden: () => boolean;

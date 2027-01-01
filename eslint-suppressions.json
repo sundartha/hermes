@@ -201,30 +201,11 @@
       "count": 1
     }
   },
-  "src/store/pg.js": {
-    "id-length": {
-      "count": 3
-    }
-  },
-  "src/store/portal.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/store/state-ops.js": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 3
     },
     "max-params": {
-      "count": 2
-    },
-    "no-magic-numbers": {
-      "count": 1
-    },
-    "no-param-reassign": {
       "count": 2
     },
     "no-restricted-syntax": {

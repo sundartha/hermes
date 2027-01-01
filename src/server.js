@@ -1,7 +1,9 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
-import * as store from "./store/eingang.js";
+import * as speicher from "./store/eingang.js";
+import { kundendaten } from "./kundendaten/eingang.ts";
+import { anrufdaten } from "./anrufdaten/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
@@ -28,7 +30,7 @@ import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { makeGespraechGemeldet } from "./anrufe/gespraech-gemeldet.ts";
-import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
+import { classifyQueuedProvisioningJobs } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,
@@ -37,6 +39,7 @@ import {
   hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
+  nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
 import { macheMinutenverbrauch } from "./billing/eingang.ts";
@@ -55,6 +58,7 @@ import {
   OWNER_ID,
   TENANT_REJECT,
 } from "./kundenkonto/request-tenant.js";
+import { makeDurableAudit } from "./kundenkonto/eingang.ts";
 import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { buildApp } from "./app.js";
@@ -62,7 +66,8 @@ import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
-await store.oeffneSpeicher();
+await speicher.oeffneSpeicher();
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

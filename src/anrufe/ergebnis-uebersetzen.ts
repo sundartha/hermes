@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { type AnrufMitErgebnis, ergebnisMitTexten, ergebnisTexte } from "../begriffe/eingang.ts";
+import { ergebnisMitTexten, ergebnisTexte, type Kundeneinstellungen, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
+import { kundendaten } from "../kundendaten/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import * as store from "../store/eingang.js";
 import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
@@ -12,10 +13,8 @@ import { macheUebersetzer, type Sperre, spracheBekannt, type Texte } from "./ueb
 
 const TEXT_HOECHSTENS_ZEICHEN = 4000;
 const GLEICHZEITIG_HOECHSTENS = 10;
-const UEBERSETZUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) });
+const UEBERSETZUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) } satisfies Partial<Record<keyof Kundeneinstellungen, z.ZodType>>);
 const ANTWORT = z.array(z.object({ translation: z.string().max(TEXT_HOECHSTENS_ZEICHEN).refine((text) => text.trim() !== "") }));
-
-export type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
 
 interface Anfrage<T extends UebersetzbarerAnruf> {
   tenantId: string;
@@ -129,7 +128,7 @@ export async function leseUebersetzungen(anfrage: Anfrage<UebersetzbarerAnruf>, 
 
 async function gespeicherteFuer(anfrage: Anfrage<UebersetzbarerAnruf>): Promise<GespeicherteUebersetzungen> {
   try {
-    const { settings } = await store.speicherBereiche(store).mandant.tenantContext(anfrage.tenantId);
+    const { settings } = await kundendaten.tenantContext(anfrage.tenantId);
     return await leseUebersetzungen(anfrage, settings);
   } catch (err) {
     console.warn(`[ergebnis-uebersetzen] Lesen fehlgeschlagen: ${fehlerText(err)}`);

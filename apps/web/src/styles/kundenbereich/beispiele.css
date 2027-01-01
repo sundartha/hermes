@@ -1,0 +1,170 @@
+/* Ohne Anrufe und unter wenigen Anrufen: drei Köpfe sagen je einen Satz, den man seinem Assistenten geben kann. Der mittlere steht rechts, alle schauen zu ihrer Sprechblase, wie in einem Gespräch.
+   Die Schrift folgt der Breite, damit der Satz die Blase bis rechts füllt: 19,4 und 10,9 sind die Breiten des längsten Satzes in em, auf einer und auf zwei Zeilen.
+   Am Handy steht nur der erste Satz (handy.css). */
+:is(.kb-probe, .kb-ideen) .kb-idee:nth-child(odd) .kb-muenze {
+  transform: scaleX(-1);
+}
+
+@media (min-width: 560px) {
+  :is(.kb-probe, .kb-ideen) ul {
+    container: beispiele / inline-size;
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 0.75rem;
+  }
+
+  /* Schmal: Satz auf zwei Zeilen, „Satz kopieren“ darunter. */
+  :is(.kb-probe, .kb-ideen) .kb-idee {
+    --innen: 1.125rem;
+    --kopf: calc(var(--muenze) + 1.125rem);
+    --frei: calc(100cqw - var(--kopf) - 2 * var(--innen));
+    --knopf: 7.25rem;
+    --satz: clamp(1.0625rem, var(--frei) / 10.9, 1.625rem);
+    grid-template: minmax(0.75rem, 1fr) [satz] auto [tun] auto minmax(0, 1fr) / [kopf] var(--kopf) [blase satz tun] minmax(0, 1fr) [blase-ende];
+    gap: 0;
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee:nth-child(even) {
+    grid-template-columns: [blase satz tun] minmax(0, 1fr) [blase-ende kopf] var(--kopf);
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee .kb-muenze {
+    grid-area: 1 / kopf / -1 / auto;
+    margin-block: -1rem;
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee:nth-child(even) .kb-muenze {
+    justify-self: end;
+  }
+
+  /* Das Papier der Blase, darüber liegen Satz und Knopf. */
+  :is(.kb-probe, .kb-ideen) .kb-idee::after {
+    content: "";
+    grid-area: 1 / blase / -1 / blase-ende;
+    align-self: stretch;
+    background: var(--papier);
+    box-shadow: 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.2);
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee::before {
+    grid-area: 1 / blase / -1 / blase-ende;
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee:nth-child(even)::before {
+    justify-self: end;
+    margin: 0 -0.75rem 0 0;
+    transform: scaleX(-1);
+  }
+
+  :is(.kb-probe, .kb-ideen) .kb-idee q {
+    z-index: 1;
+    grid-area: satz / satz;
+    padding: 0 var(--innen);
+    background: none;
+    box-shadow: none;
+    font-size: var(--satz);
+    line-height: 1.15;
+  }
+
+  :is(.kb-anrufe, .kb-neu) :is(.kb-probe, .kb-ideen) .kb-idee button {
+    z-index: 1;
+    grid-area: tun / tun;
+    align-self: center;
+    margin: -0.25rem var(--innen) -0.5rem;
+  }
+
+  /* Breiter: „Satz kopieren“ steht rechts neben den zwei Zeilen. */
+  @container beispiele (min-width: 24rem) {
+    :is(.kb-probe, .kb-ideen) .kb-idee {
+      --satz: clamp(1.0625rem, (var(--frei) - var(--knopf)) / 10.9, 1.5rem);
+      grid-template: minmax(0.75rem, 1fr) [satz tun] auto minmax(0.75rem, 1fr) / [kopf] var(--kopf) [blase satz] minmax(0, 1fr) [tun] auto [blase-ende];
+    }
+
+    :is(.kb-probe, .kb-ideen) .kb-idee:nth-child(even) {
+      grid-template-columns: [blase satz] minmax(0, 1fr) [tun] auto [blase-ende kopf] var(--kopf);
+    }
+
+    :is(.kb-probe, .kb-ideen) .kb-idee q {
+      padding-right: 0;
+    }
+
+    :is(.kb-anrufe, .kb-neu) :is(.kb-probe, .kb-ideen) .kb-idee button {
+      margin-block: 0;
+    }
+  }
+}
+
+/* Hier passt der Satz in eine Zeile, die von links bis rechts reicht, „Satz kopieren“ steht darunter. */
+@media (min-width: 1000px) {
+  @container beispiele (min-width: 30rem) {
+    :is(.kb-probe, .kb-ideen) .kb-idee {
+      --satz: clamp(1.0625rem, var(--frei) / 19.4, 2rem);
+      grid-template: minmax(0.875rem, 1fr) [satz] auto [tun] auto minmax(0, 1fr) / [kopf] var(--kopf) [blase satz tun] minmax(0, 1fr) [blase-ende];
+    }
+
+    :is(.kb-probe, .kb-ideen) .kb-idee:nth-child(even) {
+      grid-template-columns: [blase satz tun] minmax(0, 1fr) [blase-ende kopf] var(--kopf);
+    }
+
+    :is(.kb-anrufe, .kb-neu) :is(.kb-probe, .kb-ideen) .kb-idee button {
+      margin-block: -0.25rem -0.5rem;
+    }
+  }
+}
+
+/* Am halben Bildschirm zählt die Höhe: Ist die Blase breit genug, steht alles in einer Zeile. */
+@media (min-width: 560px) and (max-width: 999.98px) {
+  @container beispiele (min-width: 38rem) {
+    :is(.kb-probe, .kb-ideen) .kb-idee {
+      --satz: clamp(1.0625rem, (var(--frei) - var(--knopf)) / 19.4, 2rem);
+    }
+  }
+}
+
+/* Steht die Seite fest (grund.css), muss alles ins Fenster: In niedrigen Fenstern sprechen zwei Köpfe. Je höher das Fenster, desto größer werden Blasen und Köpfe. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) {
+  .kb-probe .kb-idee {
+    min-height: 4.875rem;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 46em) {
+  .kb-probe .kb-idee {
+    --satz: clamp(1.0625rem, var(--frei) / 10.9, 1.25rem);
+  }
+
+  .kb-probe .kb-idee:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 54em) {
+  .kb-probe .kb-idee {
+    min-height: 6.5rem;
+  }
+
+  @container beispiele (max-width: 29.99rem) {
+    .kb-probe .kb-idee {
+      --satz: clamp(1.0625rem, var(--frei) / 10.9, 1.375rem);
+      grid-template: minmax(0.75rem, 1fr) [satz] auto [tun] auto minmax(0, 1fr) / [kopf] var(--kopf) [blase satz tun] minmax(0, 1fr) [blase-ende];
+    }
+
+    .kb-probe .kb-idee:nth-child(even) {
+      grid-template-columns: [blase satz tun] minmax(0, 1fr) [blase-ende kopf] var(--kopf);
+    }
+
+    .kb-neu .kb-probe .kb-idee button {
+      margin-block: -0.25rem -0.5rem;
+    }
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 62em) {
+  .kb-probe {
+    --muenze: 4.5rem;
+  }
+
+  .kb-probe ul {
+    gap: 1rem;
+  }
+}

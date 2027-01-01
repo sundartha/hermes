@@ -1,25 +1,12 @@
-import crypto from "crypto";
-import { jetztDatum, jetztMs } from "../utils/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
-  WEBHOOK_ANCHOR_HISTORY,
-  DEFAULT_PROVIDER,
-  E164,
   ANRUF_AKTIV,
-  CONSULT_STATUS,
-  CONSULT_ANSWER,
-  CONSULT_WAIT,
-  istKlingelRueckfrage,
-  openingLineHash,
-  istBekanntesKostenprofil,
-  BRIDGE_STATE,
-  bridgeStateOf,
-  isTelnyxSipCallId,
   ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
-import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
-import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
+import { entferneKlammern } from "../i18n/eingang.ts";
+import { setzeEnde } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
   remainingMaxDurationMs,
@@ -27,30 +14,44 @@ export {
   cappedEndedAtMs,
   FROM_SOURCE,
   openingLineHash,
+  hasOpenInCallConsult,
+  isInCallConsult,
+  istKlingelRueckfrage,
 } from "../begriffe/eingang.ts";
-export { istKlingelRueckfrage };
-import { newId, getCall } from "./zustand/grundlagen.js";
-export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-export { SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
+import { setzeEinmal } from "./anruf-felder.ts";
 export {
-  canTransitionNumber,
-  findNumber,
-  findTenant,
-  applyOwnerIdentity,
-  setKycLevel,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-  setTenantStripe,
-  tenantStripe,
-  setTenantSubscription,
-  tenantSubscription,
-  findTenantByCustomer,
-  tenantMayRequestNumber,
-} from "./zustand/mandant.ts";
+  bindInboundElConversation,
+  markInboundElFallback,
+  merkeBestaetigteZeitzone,
+  recordActualSender,
+  recordAnsweredUnclearReason,
+  recordBridgedAt,
+  recordCallControlId,
+  recordCostProfile,
+  recordElCallControlId,
+  recordElDetectorCounts,
+  recordElevenlabsConversationId,
+  recordFailureReason,
+  recordProviderCollectedFields,
+  recordSipCallId,
+  recordWebhookAnchors,
+} from "./anruf-felder.ts";
+import { expireOpenConsults } from "./anruf-rueckfragen.ts";
+export {
+  ackConsult,
+  answerConsult,
+  emitConsult,
+  expireOpenConsults,
+  finishCallLookup,
+  markConsultAskDelivered,
+  recordCallLookup,
+  takeLateOpeningAnswer,
+  takeOpeningAnswerOrWait,
+  timeOutStagedConsult,
+} from "./anruf-rueckfragen.ts";
+import { neuerAnruf } from "./neuer-anruf.ts";
+import { getCall } from "./zustand/grundlagen.js";
+export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
 export {
   tokenCostMicroCents,
   aiCostCents,
@@ -62,6 +63,7 @@ export {
 import {
 } from "./zustand/nummern.ts";
 export {
+  findNumber,
   tenantHasLiveNumber,
   startnummer,
   requestNumber,
@@ -89,106 +91,6 @@ export function makeDefaultState() {
   };
 }
 
-function requireTenantId(tenantId) {
-  if (!tenantId) throw new Error("createCall: tenantId ist Pflicht (kein Default-Tenant)");
-  return tenantId;
-}
-
-function ownerMarkierungen({ calleeIsOwner, callerIsOwner }) {
-  return { calleeIsOwner: calleeIsOwner === true, callerIsOwner: callerIsOwner === true };
-}
-
-export function neuerAnruf(
-  {
-    direction,
-    from,
-    to,
-    goal, recipientName,
-    openingLine,
-    twilioSid,
-    briefing,
-    constraints,
-    context,
-    mandate,
-    language, languageExplicit,
-    maxDurationS,
-    requestedBy,
-    tenantId,
-    provider,
-    reserveCents,
-    calleeIsOwner,
-    callerIsOwner, instanz, id, costProfile,
-    minutenfaktor = 1,
-  },
-) {
-  return {
-    id: id || newId("call"),
-    streamToken: crypto.randomBytes(16).toString("hex"),
-    twilioSid: twilioSid || null,
-    provider: provider || DEFAULT_PROVIDER,
-    direction,
-    from,
-    to,
-    goal: goal || null, recipientName: recipientName || null,
-    openingLine: openingLine || null,
-    openingLineSha256: openingLine ? openingLineHash(openingLine) : null,
-    briefing: briefing || null,
-    constraints: constraints || null,
-    context: context || null,
-    mandate: mandate || null,
-    callerName: null,
-    language: language || RUECKFALL_SPRACHE,
-    languageExplicit: languageExplicit === true,
-    maxDurationS: maxDurationS || null,
-    minutenfaktor,
-    requestedBy: requestedBy || null,
-    tenantId: requireTenantId(tenantId),
-    status: ANRUF_AKTIV,
-    startedAt: jetztDatum().toISOString(),
-    answeredAt: null,
-    answeredUnclearReason: null,
-    endedAt: null,
-    transcript: [],
-    summary: null,
-    result: null,
-    consults: null,
-    lookupLog: null,
-    elDetectorCounts: null,
-    failureReason: null,
-    billedAt: null,
-    actualCostMicroCents: null,
-    costTruedAt: null,
-    costTruedSource: null,
-    costTruingAttempts: 0,
-    callControlId: null,
-    assistantId: null,
-    ...ownerMarkierungen({ calleeIsOwner, callerIsOwner }),
-    reserveCents: reserveCents || 0,
-    reserveReleased: false,
-    noSpeechStreak: 0,
-    consultPolledAtMs: 0,
-    telnyxConversationId: null,
-    elevenlabsConversationId: null,
-    elBoundAt: null, elFallbackAt: null,
-    sipCallId: null, instanz: instanz || null,
-    costProfile: costProfile || null,
-    appointmentDate: null,
-    appointmentTime: null,
-    amount: null,
-    currency: null,
-    calleeConfirmedTimezone: null,
-    calleeConfirmedTimezoneOrigin: null,
-    calleeConfirmedTimezoneAt: null,
-    callerTurns: 0,
-    inboxEntryAt: null,
-    inboxSeenAt: null,
-    fromActualE164: null,
-    fromSource: null,
-    webhookAnchors: [],
-    actionItemIds: [],
-  };
-}
-
 export function createCall(s, felder) {
   const call = neuerAnruf(felder);
   s.calls.unshift(call);
@@ -204,17 +106,8 @@ export function addTranscript(s, callId, role, text) {
   return true;
 }
 
-function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
-  let changed = false;
-  if (call && !call[fieldName]) {
-    call[fieldName] = atIso;
-    changed = true;
-  }
-  return { call, changed };
-}
-
 export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt", abgehobenUm);
+  return setzeEinmal(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {
@@ -236,66 +129,17 @@ export function endCallRecord(state, callId, status = "completed") {
 export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
   const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
-  if (ergebnis.changed && abgehobenUm) setOnceTimestamp(ergebnis.call, "answeredAt", abgehobenUm);
+  if (ergebnis.changed && abgehobenUm) setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
 }
 
 export function markBilled(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "billedAt", zeitpunktDer(state));
-}
-
-function istKanonischerIsoZeitpunkt(wert) {
-  if (typeof wert !== "string" || Number.isNaN(Date.parse(wert))) return false;
-  return new Date(wert).toISOString() === wert;
-}
-
-export function markInboundElFallback(state, callId, atIso) {
-  const call = getCall(state, callId);
-  if (!istKanonischerIsoZeitpunkt(atIso)) return { call, changed: false };
-  return setOnceTimestamp(call, "elFallbackAt", atIso);
-}
-
-const BRUECKENFELDER = Object.freeze(["answeredAt", "elevenlabsConversationId", "elBoundAt"]);
-
-function uebernehmeBrueckenstand(call, stand) {
-  if (!call || !stand) return;
-  const fehlend = BRUECKENFELDER.filter((feld) => !call[feld]);
-  Object.assign(call, Object.fromEntries(fehlend.map((feld) => [feld, stand[feld]])));
-}
-
-export function bindInboundElConversation(state, callId, { conversationId, nowIso, stand }) {
-  const call = getCall(state, callId);
-  const eingabeGueltig =
-    typeof conversationId === "string" && conversationId !== "" && istKanonischerIsoZeitpunkt(nowIso);
-  if (!eingabeGueltig) return { call, changed: false, bound: false };
-  uebernehmeBrueckenstand(call, stand);
-  const zustand = bridgeStateOf(call);
-  if (zustand === BRIDGE_STATE.GEBUNDEN) {
-    return { call, changed: false, bound: call.elevenlabsConversationId === conversationId };
-  }
-  if (zustand !== BRIDGE_STATE.WARTET) return { call, changed: false, bound: false };
-  call.elevenlabsConversationId = conversationId;
-  call.elBoundAt = nowIso;
-  return { call, changed: true, bound: true };
-}
-
-export function uebernehmeGehalteneBindung(call, { conversationId, boundAt }) {
-  Object.assign(call, { elevenlabsConversationId: conversationId, elBoundAt: boundAt ? new Date(boundAt).toISOString() : null });
-}
-
-export function recordWebhookAnchors(state, callId, anchors) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  const known = call.webhookAnchors ?? [];
-  const fresh = anchors.filter((anchor) => !known.includes(anchor));
-  if (!fresh.length) return { call, changed: false };
-  call.webhookAnchors = [...known, ...fresh].slice(-WEBHOOK_ANCHOR_HISTORY);
-  return { call, changed: true };
+  return setzeEinmal(getCall(state, callId), "billedAt", zeitpunktDer(state));
 }
 
 export function markInboxEntry(state, callId, qualifies) {
   if (!qualifies) return { call: null, changed: false };
-  return setOnceTimestamp(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
+  return setzeEinmal(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
 }
 
 export function inboxEntryView(call, actionItemTexts) {
@@ -307,341 +151,6 @@ export function inboxEntryView(call, actionItemTexts) {
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };
-}
-
-export function recordFailureReason(state, callId, reason) {
-  const call = getCall(state, callId);
-  let changed = false;
-  if (call && reason && !call.failureReason) {
-    call.failureReason = reason;
-    changed = true;
-  }
-  return { call, changed };
-}
-
-const recordProviderHandleOnce = (field) => (state, callId, handle) => {
-  const call = getCall(state, callId);
-  let changed = false;
-  if (call && handle && !call[field]) {
-    call[field] = handle;
-    changed = true;
-  }
-  return { call, changed };
-};
-
-export const recordElevenlabsConversationId = recordProviderHandleOnce(
-  "elevenlabsConversationId",
-);
-
-export const recordCallControlId = recordProviderHandleOnce("callControlId");
-
-export const recordElCallControlId = recordProviderHandleOnce("elCallControlId");
-
-const setSipCallIdOnce = recordProviderHandleOnce("sipCallId");
-
-export function recordSipCallId(state, callId, sipCallId) {
-  if (sipCallId && !isTelnyxSipCallId(sipCallId)) {
-    console.error(
-      `[join-schluessel] verworfen grund=keine_telnyx_sip_call_id call=${callId} wert=${sipCallId}`,
-    );
-    return { call: getCall(state, callId), changed: false, verworfen: true };
-  }
-  return setSipCallIdOnce(state, callId, sipCallId);
-}
-
-const setCostProfileOnce = recordProviderHandleOnce("costProfile");
-
-export function recordCostProfile(state, callId, profil) {
-  if (!profil) {
-    console.warn(`[kostenprofil] fehlt call=${callId} - Anruf entsteht trotzdem, kein Settlement`);
-    return { call: getCall(state, callId), changed: false };
-  }
-  if (!istBekanntesKostenprofil(profil)) {
-    throw new Error(`recordCostProfile: unbekanntes Kostenprofil '${profil}'`);
-  }
-  return setCostProfileOnce(state, callId, profil);
-}
-
-export const recordAnsweredUnclearReason = recordProviderHandleOnce("answeredUnclearReason");
-
-export const recordElDetectorCounts = recordProviderHandleOnce("elDetectorCounts");
-
-export const recordBridgedAt = recordProviderHandleOnce("bridgedAt");
-
-export function recordActualSender(state, callId, { e164, source }) {
-  const call = getCall(state, callId);
-  if (!call || call.direction !== "outbound" || call.fromActualE164) return { call, changed: false };
-  if (!e164 || !E164.test(e164)) return { call, changed: false };
-  call.fromActualE164 = e164;
-  call.fromSource = source;
-  return { call, changed: true };
-}
-
-export function recordProviderCallResult(state, callId, { summary }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
-  return { call, changed: true };
-}
-
-export function recordProviderCollectedFields(state, callId, { appointmentDate, appointmentTime, amount, currency }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.appointmentDate = appointmentDate ?? null;
-  call.appointmentTime = appointmentTime ?? null;
-  call.amount = amount ?? null;
-  call.currency = currency ?? null;
-  return { call, changed: true };
-}
-
-export function recordCalleeConfirmedTimezone(state, callId, { timezone, origin, confirmedAt }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.calleeConfirmedTimezone = timezone;
-  call.calleeConfirmedTimezoneOrigin = origin;
-  call.calleeConfirmedTimezoneAt = confirmedAt;
-  return { call, changed: true };
-}
-
-const CONSULT_ID_PREFIX = "c";
-const CONSULT_ID_PATTERN = /^c(\d+)$/;
-const consultIdOf = (seq) => `${CONSULT_ID_PREFIX}${seq}`;
-
-function consultSeqOf(eventId) {
-  const match = typeof eventId === "string" ? eventId.match(CONSULT_ID_PATTERN) : null;
-  return match ? Number(match[1]) : null;
-}
-
-export function isConsultEventId(eventId) {
-  return typeof eventId === "string" && CONSULT_ID_PATTERN.test(eventId);
-}
-
-function cleanQuestions(questions) {
-  return Array.isArray(questions) ? questions.filter((question) => typeof question === "string" && question) : [];
-}
-
-export function emitConsult(state, callId, questions) {
-  const call = getCall(state, callId);
-  const asked = cleanQuestions(questions);
-  if (!call || !asked.length) return { call: call || null, changed: false, consult: null };
-  const chain = (call.consults ||= []);
-  const consult = {
-    id: consultIdOf(chain.length),
-    seq: chain.length,
-    questions: asked,
-    status: CONSULT_STATUS.OPEN,
-    askedAt: jetztDatum().toISOString(),
-    answeredAt: null,
-    answeredFacts: 0,
-  };
-  chain.push(consult);
-  return { call, changed: true, consult };
-}
-
-export function pendingConsult(state, callId, afterEventId) {
-  const call = getCall(state, callId);
-  if (!call || !Array.isArray(call.consults)) return null;
-  const afterSeq = consultSeqOf(afterEventId);
-  return (
-    call.consults.find(
-      (consult) => consult.status === CONSULT_STATUS.OPEN && (afterSeq === null || consult.seq > afterSeq),
-    ) ?? null
-  );
-}
-
-function keyFactsCount(call) {
-  const facts = call?.context?.key_facts;
-  return Array.isArray(facts) ? facts.length : 0;
-}
-
-function mergeContextFacts(call, facts) {
-  const incoming = Array.isArray(facts) ? facts : [];
-  if (!incoming.length) return 0;
-  const context = (call.context ||= {});
-  const existing = Array.isArray(context.key_facts) ? context.key_facts : [];
-  context.key_facts = [...existing, ...incoming];
-  return incoming.length;
-}
-
-function consultAgeMs(consult, nowMs) {
-  return nowMs - Date.parse(consult?.askedAt ?? "");
-}
-
-function consultAlive(ageMs, openMs) {
-  return Number.isFinite(ageMs) && Number.isFinite(openMs) && ageMs < openMs;
-}
-
-function openConsultFor(state, callId, eventId) {
-  const call = getCall(state, callId);
-  if (!call || call.status !== ANRUF_AKTIV)
-    return { call: call || null, consult: null, outcome: CONSULT_ANSWER.CALL_ENDED };
-  const consult = Array.isArray(call.consults)
-    ? call.consults.find((consultEntry) => consultEntry.id === eventId)
-    : null;
-  if (!consult) return { call, consult: null, outcome: CONSULT_ANSWER.UNKNOWN_EVENT };
-  if (consult.status !== CONSULT_STATUS.OPEN)
-    return { call, consult, outcome: CONSULT_ANSWER.ALREADY_ANSWERED };
-  return { call, consult, outcome: null };
-}
-
-export function answerConsult(state, callId, { eventId, facts, nowMs, openMs }) {
-  const { call, consult, outcome } = openConsultFor(state, callId, eventId);
-  const reject = (rejectedOutcome) => ({ call: call || null, changed: false, outcome: rejectedOutcome, mergedFacts: 0 });
-  if (outcome) return reject(outcome);
-  if (isInCallConsult(call, consult) && !consultAlive(consultAgeMs(consult, nowMs), openMs))
-    return reject(CONSULT_ANSWER.DEADLINE_PASSED);
-  const answeredFactsFrom = keyFactsCount(call);
-  const mergedFacts = mergeContextFacts(call, facts);
-  consult.status = CONSULT_STATUS.ANSWERED;
-  consult.answeredAt = jetztDatum().toISOString();
-  consult.answeredFacts = mergedFacts;
-  consult.answeredFactsFrom = answeredFactsFrom;
-  return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED, mergedFacts };
-}
-
-export function recordCallLookup(state, callId, query) {
-  const call = getCall(state, callId);
-  if (!call || typeof query !== "string" || !query) {
-    return { call: call || null, changed: false, seq: null };
-  }
-  const log = (call.lookupLog ||= []);
-  const eintrag = {
-    seq: log.length,
-    query,
-    askedAt: jetztDatum().toISOString(),
-    dauerMs: null,
-    ok: null,
-    factCount: null,
-  };
-  log.push(eintrag);
-  return { call, changed: true, seq: eintrag.seq };
-}
-
-export function finishCallLookup(state, callId, { seq, ok, factCount, dauerMs }) {
-  const call = getCall(state, callId);
-  const log = Array.isArray(call?.lookupLog) ? call.lookupLog : [];
-  const eintrag = log.find((zeile) => zeile.seq === seq);
-  if (!eintrag) return { call: call || null, changed: false };
-  eintrag.ok = ok === true;
-  eintrag.factCount = Number.isFinite(factCount) ? factCount : 0;
-  eintrag.dauerMs = Number.isFinite(dauerMs) ? dauerMs : null;
-  return { call, changed: true };
-}
-
-export function expireOpenConsults(state, callId) {
-  const call = getCall(state, callId);
-  if (!call || !Array.isArray(call.consults)) return { call: call || null, changed: false };
-  let changed = false;
-  for (const consult of call.consults) {
-    if (consult.status !== CONSULT_STATUS.OPEN) continue;
-    consult.status = CONSULT_STATUS.EXPIRED;
-    changed = true;
-  }
-  return { call, changed };
-}
-
-export function isInCallConsult(call, consult) {
-  const answeredAtMs = Date.parse(call?.answeredAt ?? "");
-  const askedAtMs = Date.parse(consult?.askedAt ?? "");
-  if (Number.isNaN(answeredAtMs) || Number.isNaN(askedAtMs)) return false;
-  return askedAtMs >= answeredAtMs;
-}
-
-export function hasOpenInCallConsult(call) {
-  if (!Array.isArray(call?.consults)) return false;
-  return call.consults.some((consult) => consult.status === CONSULT_STATUS.OPEN && isInCallConsult(call, consult));
-}
-
-function zustellbareKlingelAntwort(call) {
-  const grenzeMs = Date.parse(call?.elBoundAt);
-  return (call?.consults ?? []).filter(
-    (consult) =>
-      istKlingelRueckfrage(consult, grenzeMs) &&
-      Date.parse(consult.answeredAt) >= grenzeMs &&
-      consult.answeredFacts > 0 &&
-      !consult.deliveredAt,
-  );
-}
-
-export function takeLateOpeningAnswer(state, callId) {
-  const call = getCall(state, callId);
-  const zustellbar = zustellbareKlingelAntwort(call);
-  const deliveredAt = jetztDatum().toISOString();
-  const facts = [];
-  const questions = [];
-  for (const consult of zustellbar) {
-    const from = consult.answeredFactsFrom;
-    facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
-    questions.push(...consult.questions);
-    consult.deliveredAt = deliveredAt;
-  }
-  return { call, changed: zustellbar.length > 0, facts, questions };
-}
-
-function wartbareKlingelRueckfrage(call) {
-  const grenzeMs = Date.parse(call?.elBoundAt);
-  return (call?.consults ?? []).find(
-    (consult) =>
-      istKlingelRueckfrage(consult, grenzeMs) &&
-      consult.status === CONSULT_STATUS.OPEN &&
-      !consult.openingAwaitedAt,
-  );
-}
-
-export function takeOpeningAnswerOrWait(state, callId) {
-  const antwort = takeLateOpeningAnswer(state, callId);
-  if (antwort.changed) return { ...antwort, waitFor: null };
-  const offen = wartbareKlingelRueckfrage(antwort.call);
-  if (!offen) return { ...antwort, waitFor: null };
-  offen.openingAwaitedAt = jetztDatum().toISOString();
-  return { ...antwort, changed: true, questions: offen.questions, waitFor: offen.id };
-}
-
-export function markConsultAskDelivered(state, callId, eventId) {
-  const call = getCall(state, callId);
-  const consult = Array.isArray(call?.consults)
-    ? call.consults.find((consultEntry) => consultEntry.id === eventId)
-    : null;
-  if (!consult || consult.status !== CONSULT_STATUS.OPEN || consult.askDeliveredAt)
-    return { call: call || null, changed: false };
-  consult.askDeliveredAt = jetztDatum().toISOString();
-  return { call, changed: true };
-}
-
-export function ackConsult(state, callId, { eventId }) {
-  const { call, consult, outcome } = openConsultFor(state, callId, eventId);
-  if (outcome) return { call: call || null, changed: false, outcome };
-  if (consult.ackedAt) return { call, changed: false, outcome: CONSULT_ANSWER.ACCEPTED };
-  consult.ackedAt = jetztDatum().toISOString();
-  return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED };
-}
-
-export function timeOutStagedConsult(state, callId, { consultId, reason, nowMs, stageMs }) {
-  const call = getCall(state, callId);
-  const consult = call?.consults?.find((consultEntry) => consultEntry.id === consultId) ?? null;
-  const idle = { call: call || null, changed: false, wait: CONSULT_WAIT.NONE };
-  if (!consult || consult.status !== CONSULT_STATUS.OPEN) return idle;
-  if (consultAlive(consultAgeMs(consult, nowMs), stageMs)) return idle;
-  consult.status = CONSULT_STATUS.TIMED_OUT;
-  consult.timeoutReason = reason;
-  return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
-}
-
-export function noteConsultPoll(state, callId, nowMs = jetztMs()) {
-  const call = getCall(state, callId);
-  if (call) call.consultPolledAtMs = nowMs;
-}
-
-export function countNoSpeechTurn(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return 0;
-  call.noSpeechStreak = (call.noSpeechStreak || 0) + 1;
-  return call.noSpeechStreak;
-}
-
-export function clearNoSpeechStreak(state, callId) {
-  const call = getCall(state, callId);
-  if (call) call.noSpeechStreak = 0;
 }
 
 export function countOutboundCallsSince(

@@ -1,3 +1,4 @@
+import type { KontoLoeschKandidat, KontoLoeschStand } from "../begriffe/eingang.ts";
 import { kundenzustandAus, KUNDENZUSTAND } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
@@ -16,18 +17,11 @@ export function fristAbgelaufen(suspendedAt: string, jetzt: Date): boolean {
   return seit !== null && jetzt.getTime() >= monthsForward(seit, KONTO_LOESCHFRIST_MONATE).getTime();
 }
 
-interface Stand {
-  suspendedAt: string;
-  stripeCustomerId: string | null;
-  stripeSubscriptionId: string | null;
-  workosKennungen: string[];
-}
-
 interface Abhaengigkeiten {
   store: SperreStore & {
-    kontoLoeschKandidaten: () => Promise<{ id: string; suspendedAt: string }[]>;
-    kontoLoeschStand: (tenantId: string) => Promise<Stand | null>;
-    kontoLoeschen: (tenantId: string, suspendedAt: string) => Promise<boolean>;
+    kontoLoeschKandidaten: () => Promise<KontoLoeschKandidat[]>;
+    kontoLoeschStand: (tenantId: string) => Promise<KontoLoeschStand | null>;
+    kontoLoeschen: (tenantId: string, suspendedAt: KontoLoeschKandidat["suspendedAt"]) => Promise<boolean>;
   };
   billing: {
     listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;

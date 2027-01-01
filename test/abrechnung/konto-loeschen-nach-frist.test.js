@@ -683,6 +683,29 @@ test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleib
   );
 });
 
+test("Wird ein Konto neu gesperrt, während seine Anmeldung bei WorkOS gelöscht wird, beginnen die 12 Monate neu: Das Konto bleibt mit allen Daten und ohne Audit-Zeile", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+    },
+    async (h) => {
+      h.anbieter.beimWorkosLoeschen.set(FALL_SUB, () => h.db.query(`UPDATE tenant SET suspended_at = $2 WHERE id = $1`, [FALL, STICHTAG]));
+      const vorher = await h.bestand(FALL);
+
+      await h.lauf(STICHTAG);
+
+      const nachher = await h.bestand(FALL);
+      assert.deepEqual(
+        nachher.tenant.map((zeile) => zeile.suspended_at),
+        [STICHTAG],
+        "das Konto ist noch da, und seine Sperre beginnt am Stichtag",
+      );
+      for (const tabelle of MANDANTEN_TABELLEN) assert.deepEqual(nachher[tabelle], vorher[tabelle], `${tabelle}: jede Zeile des neu gesperrten Kontos bleibt`);
+      assert.deepEqual(await auditZeilen(h.db, FALL), [], "keine Löschung im audit_log");
+    },
+  );
+});
+
 const LOESCHEN_SCHEITERT = "test_tenant_loeschen_scheitert";
 
 test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile und anruf_frist, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {

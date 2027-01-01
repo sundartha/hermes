@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import * as store from "../src/store/eingang.js";
+import { kundendaten } from "../src/kundendaten/eingang.ts";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
-import { makeAccounts, createPortalRunner } from "../src/kundenkonto/eingang.ts";
-import { makeAuditStore } from "../src/store/audit-store.js";
+import { createPortalRunner, makeAccounts, makeAuditStore } from "../src/kundenkonto/eingang.ts";
 
 const AUDIT_ACTOR = "system:unlock-tenant";
 const AUDIT_ACTION = "tenant_unlock_cli";
@@ -33,12 +33,12 @@ if (!tenant) {
   await exitWith(1);
 }
 
-const suspendedAt = await store.tenantSuspendedAt(tenantId);
-const { subscriptionId, planSlug, cancelAtPeriodEnd } = await store.tenantSubscription(tenantId);
+const suspendedAt = await kundendaten.tenantSuspendedAt(tenantId);
+const { subscriptionId, planSlug, cancelAtPeriodEnd } = await kundendaten.tenantSubscription(tenantId);
 console.log(`[unlock-tenant] mode=${apply ? "APPLY" : "DRY-RUN"} tenant=${tenantId}`);
 console.log(
   `  status=${tenant.status} suspendedAt=${suspendedAt ?? "-"} ` +
-    `spiegel=${(await store.mandantenSperren()).some((mandant) => mandant.id === tenantId) ? "ja" : "nein"}`,
+    `spiegel=${(await kundendaten.mandantenSperren()).some((mandant) => mandant.id === tenantId) ? "ja" : "nein"}`,
 );
 console.log(
   `  abo=${subscriptionId ? "gesetzt" : "KEINE"} plan=${planSlug ?? "-"} ` +
@@ -78,7 +78,7 @@ if (!updated) {
   console.error(`[unlock-tenant] Tenant '${tenantId}' beim Schreiben nicht getroffen - Abbruch.`);
   await exitWith(1);
 }
-await store.clearSuspendedAt(tenantId);
+await kundendaten.clearSuspendedAt(tenantId);
 await audit.record({
   actorSub: AUDIT_ACTOR,
   tenantId,

@@ -34,7 +34,7 @@ const ZIFFERN = 2;
 const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
-const IM_SCHLAFZIMMER = 0.18;
+const STAND_IM_RAUM = { "ort-zimmer": 0.18, "ort-taverne": 0.4, "ort-senat": 0.7, "ort-garten": 0.9 };
 const SZENE_BEIM_KOCH = 2;
 const KOCH_IN_DER_NAEHE = 0.03;
 const ZOOM_STELLEN = 4;
@@ -306,17 +306,30 @@ class Geschichte {
     this.flug.vergiss();
     this.lage = lageFuerDasFenster();
     const anker = gemesseneAnker(this);
-    this.kamera.messe(this.lage, anker);
+    this.kamera.messe(this.lage, anker, this.platzDerTasten());
+    for (const ort of this.orte) this.zeigeKameraIn(ort);
     const bettRueckt = anker.bettRuecktUm(this.kamera.mass);
     section.style.setProperty("--bett-rueckt", bettRueckt.toFixed(ZOOM_STELLEN));
     section.classList.toggle("bett-rueckt", bettRueckt < 0);
-    section.style.setProperty("--zimmer-zoom", this.kamera.zoomBei(IM_SCHLAFZIMMER).toFixed(ZOOM_STELLEN));
     section.style.setProperty("--tafel-zoom", this.kamera.zoomBei(1).toFixed(ZOOM_STELLEN));
     zeigeNurGanze(this.orte, this.kamera.ausschnitte(document.documentElement.clientWidth), bettRueckt);
     this.blasen.messe(this.lage, bettRueckt);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
     this.anrufkarte.messe();
+  }
+
+  platzDerTasten() {
+    const { paddingTop: beimTitel, paddingBottom: inDenSzenen, paddingLeft: amSchluss } = getComputedStyle(this.rahmen);
+    return (stand) => parseFloat(stand < daten.szenen[1].ab ? beimTitel : stand < daten.szenen[LETZTER_HALT].ab ? inDenSzenen : amSchluss);
+  }
+
+  zeigeKameraIn(ort) {
+    const stand = STAND_IM_RAUM[ort.dataset.teil];
+    if (stand === undefined) return;
+    const zoom = this.kamera.zoomBei(stand);
+    ort.style.setProperty("--zoom", zoom.toFixed(ZOOM_STELLEN));
+    ort.style.setProperty("--hebt", (-this.kamera.tiefBei(stand) / zoom).toFixed(LAGE_STELLEN));
   }
 
   schiebeBuehne() {
