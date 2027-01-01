@@ -166,3 +166,56 @@ test("Nachfrage nach einer Call-Control-Leitung: eine Antwort, die kein JSON ist
   global.fetch = async () => new Response("<html>Wartung</html>", { status: 200 });
   await assert.rejects(() => voice.leitungsstand("v3:leitung"));
 });
+
+const antworteMit = (text) => {
+  global.fetch = async () => new Response(text, { status: 200 });
+};
+
+for (const { antwort, erwartet } of [
+  { antwort: '{"data":null,"is_alive":true}', erwartet: { stand: "lebt" } },
+  { antwort: '{"data":{"is_alive":false,"end_time":null}}', erwartet: { stand: "unbekannt" } },
+  { antwort: '{"data":{"is_alive":false,"end_time":2026}}', erwartet: { stand: "beendet", endeUm: "2026-01-01T00:00:00.000Z" } },
+  {
+    antwort: '{"data":{"is_alive":false,"end_time":["2026-12-31T09:15:30Z"]}}',
+    erwartet: { stand: "beendet", endeUm: "2026-12-31T09:15:30.000Z" },
+  },
+])
+  test(`Nachfrage nach einer Call-Control-Leitung: auf die ungewöhnliche Antwort ${antwort} gilt die Leitung als ${erwartet.stand}`, async () => {
+    antworteMit(antwort);
+    assert.deepEqual(await voice.leitungsstand("v3:leitung"), erwartet);
+  });
+
+for (const antwort of ['"x"', '{"data":"x","is_alive":true}'])
+  test(`Nachfrage nach einer Call-Control-Leitung: auf die kaputte Antwort ${antwort} gilt die Leitung nicht als lebend, sondern die Nachfrage scheitert`, async () => {
+    antworteMit(antwort);
+    await assert.rejects(() => voice.leitungsstand("v3:leitung"), { message: "Telnyx leitungsstand: Antwort ohne is_alive" });
+  });
+
+test("Nachfrage nach einer Call-Control-Leitung: JSON null ist ein Fehler, keine Aussage zur Leitung", async () => {
+  antworteMit("null");
+  await assert.rejects(() => voice.leitungsstand("v3:leitung"));
+});
+
+for (const { antwort, erwartet } of [
+  { antwort: '{"data":null,"status":"ringing"}', erwartet: { stand: "lebt" } },
+  { antwort: '{"status":"completed","end_time":null}', erwartet: { stand: "unbekannt", status: "completed" } },
+  {
+    antwort: '{"status":"completed","end_time":2026}',
+    erwartet: { stand: "beendet", endeUm: "2026-01-01T00:00:00.000Z", status: "completed" },
+  },
+])
+  test(`Nachfrage nach einer TeXML-Leitung: auf die ungewöhnliche Antwort ${antwort} gilt die Leitung als ${erwartet.stand}`, async () => {
+    antworteMit(antwort);
+    assert.deepEqual(await voice.texmlStand("CA_1"), erwartet);
+  });
+
+for (const antwort of ['{"data":"x","status":"ringing"}', '{"status":5}'])
+  test(`Nachfrage nach einer TeXML-Leitung: auf die kaputte Antwort ${antwort} gilt die Leitung nicht als lebend, sondern die Nachfrage scheitert`, async () => {
+    antworteMit(antwort);
+    await assert.rejects(() => voice.texmlStand("CA_1"), { message: "Telnyx texmlStand: Antwort ohne bekannten Status" });
+  });
+
+test("Nachfrage nach einer TeXML-Leitung: JSON null ist ein Fehler, keine Aussage zur Leitung", async () => {
+  antworteMit("null");
+  await assert.rejects(() => voice.texmlStand("CA_1"));
+});
