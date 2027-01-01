@@ -152,7 +152,10 @@ function macheUebernahme({ runner, wache }: Abhaengigkeiten): Pick<AnrufSuche, "
         runner.withClient((client) =>
           imMandantenArbeit(client, { tenantId: mandant }, async () => {
             const zeile = await ersteZeile(client, CALL_ZEILE_SQL, [callId]);
-            if (!zeile) return null;
+            if (!zeile) {
+              wacheNachLesen(wache, { callId, nurUnter: { mandant } }, null);
+              return null;
+            }
             if (zeile.status === ANRUF_AKTIV) return uebernehmen(client, zeile);
             wache.beenden(zeile.id);
             return null;
