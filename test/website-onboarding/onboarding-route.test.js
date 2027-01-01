@@ -7,6 +7,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { speicherMitNummern, warteBis } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -53,6 +54,7 @@ async function startOnboardApp({ config = onboardConfig(), provisioning = fakePr
   app.use(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config,
       audit,
       provisioning,

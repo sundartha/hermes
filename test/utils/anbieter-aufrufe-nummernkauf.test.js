@@ -35,6 +35,7 @@ const { fakeBilling } = await import("../helpers.js");
 const { auftraegeIn, legeMandantAn, makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
@@ -138,6 +139,7 @@ async function onboardMitKauf(antwort) {
   app.use(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config: cfg,
       audit: () => {},
       provisioning: orchestrator,

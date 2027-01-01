@@ -41,6 +41,7 @@ const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, messaging, numberProvisioning, preisliste } = await import("../../src/telephony/registry.ts");
 
@@ -122,6 +123,7 @@ async function einrichtungStarten() {
   app.use(
     makeOnboardRoutes({
       store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(store),
       config: withConfigNamespaces({
         maxNumbersPerTenant: 1,
         provisioningEnabled: true,

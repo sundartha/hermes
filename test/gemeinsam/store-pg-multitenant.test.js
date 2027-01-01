@@ -6,6 +6,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, legeTerminAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const TENANT_B = "tenant_b";
 const KUNDE_MIT_NUMMER = "kunde_mit_nummer";
@@ -118,7 +119,7 @@ test("Nach einem Neustart steht der Verbrauch nur bei dem Kunden, der ihn verurs
 test("Nach einem Neustart findet Hermes den Kunden über seinen Namen, seine Anmeldung und seine Nummer", async () => {
   assert.equal((await nachNeustart.numberRecordByE164(NUMMER_VON_B))?.tenantId ?? null, TENANT_B);
   assert.equal((await nachNeustart.kunde(TENANT_B)).ownerName, "Maria");
-  assert.equal(await nachNeustart.mandantZuAnmeldung("sub-maria"), TENANT_B);
+  assert.equal(await mandantZuAnmeldungIn(nachNeustart)("sub-maria"), TENANT_B);
 });
 
 test("Nach einem Neustart hat jeder Kunde seine eigene KYC-Stufe und seine eigenen Zahlungsdaten", async () => {

@@ -8,6 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState } from "../../src/store/state-ops.js";
 import { TENANT_STATUS, KYC_LEVEL, tenantActiveSubscriber } from "../../src/begriffe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const SECRET = "auth-p6-web-secret-0123456789";
 const ADMIN_EMAILS = ["admin@x"];
@@ -76,7 +77,6 @@ async function setup() {
   const store = {
     state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
-    mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) =>
       tenantActiveSubscriber(state.tenants.find(({ id }) => id === tenantId), minLevel),
     aktiveNummern: async () => state.numbers.filter(({ status }) => status === "active"),
@@ -113,6 +113,7 @@ async function setup() {
   app.use(
     makeOnboardRoutes({
       store: onboardSpeicher,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(onboardSpeicher),
       config: OPERATOR_CONFIG,
       audit: () => {},
       provisioning: provisioningDouble,

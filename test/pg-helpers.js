@@ -239,10 +239,12 @@ export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge()
   const speicher = pgSpeicher.makePgStore(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
   speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
-  const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
+  const leseVerbindung = runner;
+  const schreibVerbindung = schreibvorgaenge.laeufer(runner);
+  const verbindungen = { lesend: leseVerbindung, schreibend: schreibVerbindung };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, einstellungenFristMs });
   const nummerndaten = macheNummerndaten({ ...speicher, ...verbindungen, kundendaten });
-  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...nummerndaten };
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...macheAnrufdaten(verbindungen), ...nummerndaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;

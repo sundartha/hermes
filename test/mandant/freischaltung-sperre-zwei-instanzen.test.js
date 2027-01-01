@@ -12,6 +12,7 @@ import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -250,7 +251,7 @@ async function retryAn(speicher, tenant) {
     },
   };
   const app = await startRouterApp(
-    makeOnboardRoutes({ store: speicher, config: {}, audit: () => {}, provisioning, operatorAuth: operatorAuthPassThrough() }),
+    makeOnboardRoutes({ store: speicher, mandantZuAnmeldung: mandantZuAnmeldungIn(speicher), config: {}, audit: () => {}, provisioning, operatorAuth: operatorAuthPassThrough() }),
   );
   try {
     const antwort = await abrufMitFrist(`${app.base}/api/onboard/retry`, {

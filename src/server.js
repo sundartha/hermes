@@ -55,6 +55,7 @@ import {
 import {
   internalIdentity,
   makeDurableAudit,
+  makeMandantZuAnmeldung,
   makeRequestTenant,
   OWNER_ID,
   TENANT_REJECT,
@@ -73,7 +74,8 @@ const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall
 
 const provisioningQueue = createQueue();
 
-const { requestTenant, requireTenant, mandantAufloesen } = makeRequestTenant(store);
+const mandantZuAnmeldung = makeMandantZuAnmeldung({ lesend: store.leseVerbindung, schreibend: store.schreibVerbindung });
+const { requestTenant, requireTenant, mandantAufloesen } = makeRequestTenant({ mandantZuAnmeldung });
 
 const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   store,
@@ -304,6 +306,7 @@ const deps = {
   requestTenant,
   requireTenant,
   mandantAufloesen,
+  mandantZuAnmeldung,
   ttsStore,
   directiveSynth,
   voiceRender,

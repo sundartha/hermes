@@ -67,7 +67,6 @@ const ABODATEN = z.object({
 const ZEILEN = z.array(z.record(z.unknown()));
 const KENNUNGEN = z.array(z.object({ id: z.string() }));
 const KUNDENZEILEN = z.array(z.object({ id: z.string() }).passthrough());
-const ZUORDNUNGEN = z.array(z.object({ tenant_id: z.string(), unbestaetigt: z.boolean() }));
 
 export const ABO_SPALTEN: readonly string[] = Object.freeze(["status", ...Object.values(SPALTE_JE_SCHLUESSEL)]);
 const SPALTEN_LISTE = ABO_SPALTEN.join(", ");
@@ -82,9 +81,6 @@ const STRIPE_SCHLUESSEL = Object.freeze({
   paymentMethodId: "stripePaymentMethodId",
   paymentMethodType: "stripePaymentMethodType",
 } as const satisfies Record<keyof KundenStripe, Schluessel>);
-
-const unbestaetigtSql = (mandant: string): string =>
-  `EXISTS (SELECT 1 FROM account k WHERE k.tenant_id = ${mandant} AND k.kauf_unbestaetigt) AS unbestaetigt`;
 
 interface KundenSperre {
   kycReached: (minLevel: KycStufe) => boolean;
@@ -119,10 +115,6 @@ interface MandantSchreiber {
   setTenantSubscription: (tenantId: string, patch: Patch<KundenAbo>) => Promise<void>;
   setContractEndCleanupPending: (tenantId: string, patch?: Patch<Freigabevermerk>) => Promise<void>;
   stripeKundeSetzenFallsLeer: (tenantId: string, customerId: string) => Promise<GespeicherterKunde["stripeCustomerId"]>;
-}
-
-interface MandantAnmeldung {
-  mandantZuAnmeldung: (sub: string, optionen?: { geprueft?: boolean }) => Promise<string | null>;
 }
 
 function aboAusZeile(zeile: Zeile): Abodaten {
@@ -267,40 +259,8 @@ function macheSchreiber(schreiben: Schreiben): MandantSchreiber {
   };
 }
 
-export async function kaufBestaetigen(client: Verbindung, tenantId: string): Promise<void> {
-  const { rows } = await client.query(
-    "UPDATE account SET kauf_unbestaetigt = false WHERE tenant_id = $1 AND kauf_unbestaetigt RETURNING sub",
-    [tenantId],
-  );
-  if (rows.length === 0) return;
-  await client.query("UPDATE session SET invalidated_at = now() WHERE tenant_id = $1 AND invalidated_at IS NULL", [tenantId]);
-}
-
-function macheAnmeldung(runner: Laeufer, schreiben: Schreiben): MandantAnmeldung {
-  return {
-    async mandantZuAnmeldung(sub, { geprueft = false } = {}) {
-      const { rows } = await runner.withClient(async (client) => {
-        const konto = await client.query(
-          `SELECT a.tenant_id, ${unbestaetigtSql("a.tenant_id")} FROM account a WHERE a.sub = $1 LIMIT 1`,
-          [sub],
-        );
-        if (konto.rows.length > 0) return konto;
-        return client.query(
-          `SELECT t.id AS tenant_id, ${unbestaetigtSql("t.id")} FROM tenant t WHERE t.idp_subject = $1 ORDER BY t.id LIMIT 1`,
-          [sub],
-        );
-      });
-      const [zuordnung] = ZUORDNUNGEN.parse(rows);
-      if (!zuordnung) return null;
-      const { tenant_id: tenantId, unbestaetigt } = zuordnung;
-      if (geprueft && unbestaetigt) await schreiben(tenantId, (client) => kaufBestaetigen(client, tenantId));
-      return tenantId;
-    },
-  };
-}
-
-export function macheMandantSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): MandantLeser & MandantSchreiber & MandantAnmeldung {
+export function macheMandantSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): MandantLeser & MandantSchreiber {
   const schreiben: Schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
-  return { ...macheLeser(runner), ...macheSchreiber(schreiben), ...macheAnmeldung(runner, schreiben) };
+  return { ...macheLeser(runner), ...macheSchreiber(schreiben) };
 }

@@ -16,7 +16,7 @@ import {
 import { inEigenerTransaktion } from "../store/eingang.js";
 import { normalizeEmail } from "../utils/eingang.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
-import { sitzungEintragen } from "./sitzungen-ablage.ts";
+import { sitzungEintragen, sitzungenBeenden } from "./sitzungen-ablage.ts";
 
 const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 
@@ -138,6 +138,10 @@ async function kontoLesen(client: Verbindung, sub: string, { sperren = false } =
   return KONTEN.parse(rows)[0] ?? null;
 }
 
+export async function kaufBestaetigenUndSitzungenBeenden(client: Verbindung, tenantId: string): Promise<void> {
+  if (await kaufBestaetigen(client, tenantId)) await sitzungenBeenden(client, tenantId);
+}
+
 async function anmeldungSchreiben(
   client: Verbindung,
   { sub, email, sprache }: Adresse & Pick<Anmeldung, "sprache">,
@@ -147,7 +151,7 @@ async function anmeldungSchreiben(
   await kontoAnlegen(client, { sub, tenantId, email });
   const konto = await kontoLesen(client, sub);
   if (!konto) throw new Error("Das eben angelegte Konto fehlt");
-  await kaufBestaetigen(client, konto.tenantId);
+  await kaufBestaetigenUndSitzungenBeenden(client, konto.tenantId);
   if (neu && konto.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
   return { tenantId: konto.tenantId, status: konto.status, role: konto.role };
 }

@@ -419,7 +419,8 @@ async function hermesAufbauen({
   const { warteBis, warteAufProtokoll } = protokollWege(db, ereignisse);
 
   async function betreiberDarfAnrufen() {
-    const tenantId = await store.mandantZuAnmeldung(LOGIN_SUB);
+    const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
+    const tenantId = await mandantZuAnmeldungIn(store)(LOGIN_SUB);
     const kontingent = kontingentSaat();
     await db.query(
       "UPDATE tenant SET status = 'active', owner_name = $2, stripe_plan_slug = $3, stripe_current_period_start = $4 WHERE id = $1",

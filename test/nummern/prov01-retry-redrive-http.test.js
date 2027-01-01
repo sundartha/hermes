@@ -23,6 +23,7 @@ import { tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const ORDERED_E164 = "+12025550101";
 const ZWEITE_E164 = "+12025550102";
@@ -132,7 +133,7 @@ async function startRetryApp({ store, orchestrator, config: cfg }) {
   const app = express();
   app.use(express.json());
   app.use(
-    makeOnboardRoutes({ store, config: cfg, audit: () => {}, provisioning: orchestrator, operatorAuth: operatorAuthPassThrough() }),
+    makeOnboardRoutes({ store, mandantZuAnmeldung: mandantZuAnmeldungIn(store), config: cfg, audit: () => {}, provisioning: orchestrator, operatorAuth: operatorAuthPassThrough() }),
   );
   const server = await new Promise((r) => {
     const s = app.listen(0, "127.0.0.1", () => r(s));

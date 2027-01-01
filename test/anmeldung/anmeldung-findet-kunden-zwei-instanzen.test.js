@@ -210,6 +210,21 @@ test("Ruft der Käufer /mcp mit gültigem Token auf, endet die Sitzung, die nur 
   assert.equal(await portalStatus(a, sitzung), HTTP_UNAUTHORIZED, "wer nur bezahlt hat, liest nach der geprüften Anmeldung nicht mehr mit");
 });
 
+test("Lassen sich die Sitzungen aus dem Kauf gerade nicht beenden, bekommt der Käufer 503, und sein nächster Aufruf mit gültigem Token beendet sie", { timeout: ZEITGRENZE_MS }, async () => {
+  const { a, idp, sql, db } = paar;
+  const { sub, sitzung } = await kaufOhneBestaetigung(sql, "kauf-sitzung-gesperrt");
+  await sql(`REVOKE UPDATE ON session FROM ${db.rolle}`);
+  try {
+    assert.equal((await mcpWerkzeugFuer(a, idp, sub)).status, HTTP_UNAVAILABLE, "Ausgangslage: die Sitzungen lassen sich nicht beenden");
+  } finally {
+    await sql(`GRANT UPDATE ON session TO ${db.rolle}`);
+  }
+
+  assert.equal((await mcpWerkzeugFuer(a, idp, sub)).status, HTTP_OK);
+
+  assert.equal(await portalStatus(a, sitzung), HTTP_UNAUTHORIZED, "ein halb bestätigter Kauf ließe die Sitzung aus dem Kauf für immer offen");
+});
+
 test("Nennt nur ein interner Aufruf die Kennung des Käufers, ohne geprüftes Token, gilt die Sitzung aus dem Kauf weiter", { timeout: ZEITGRENZE_MS }, async () => {
   const { a, sql } = paar;
   const { sub, kunde, sitzung } = await kaufOhneBestaetigung(sql, "kauf-ohne-token");

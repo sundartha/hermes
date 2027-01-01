@@ -7,6 +7,8 @@ const KONTO_ANLEGEN_SQL = `INSERT INTO account (sub, tenant_id, email, role, kau
 const STRIPE_KUNDE_SQL = `UPDATE tenant SET stripe_customer_id = $2
      WHERE id = $1 AND status <> $3 AND (stripe_customer_id IS NULL OR stripe_customer_id = $2) RETURNING id`;
 const EMAIL_SQL = "UPDATE account SET email = $2 WHERE sub = $1";
+const KAUF_BESTAETIGEN_SQL =
+  "UPDATE account SET kauf_unbestaetigt = false WHERE tenant_id = $1 AND kauf_unbestaetigt RETURNING sub";
 const ENTFERNEN_SQL = "DELETE FROM account WHERE sub = $1 RETURNING sub";
 const ANMELDUNG_SQL = "UPDATE tenant SET idp_subject = $1 WHERE id = $2 RETURNING id";
 const STATUS_SQL = "UPDATE tenant SET status = $1 WHERE id = $2 RETURNING id";
@@ -39,6 +41,10 @@ export function stripeKundeEintragen(
 
 export async function kontoEmailSetzen(client: Verbindung, { sub, email }: Pick<KontoAngaben, "sub" | "email">): Promise<void> {
   await client.query(EMAIL_SQL, [sub, email]);
+}
+
+export function kaufBestaetigen(client: Verbindung, tenantId: string): Promise<boolean> {
+  return trifft(client, KAUF_BESTAETIGEN_SQL, [tenantId]);
 }
 
 export function kontoEntfernen(client: Verbindung, sub: string): Promise<boolean> {
