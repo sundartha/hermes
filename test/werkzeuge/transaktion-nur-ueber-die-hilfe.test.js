@@ -15,6 +15,7 @@ for (const [datei, anweisung] of [
   ["src/store/webhook-zustellung.js", '"BEGIN"'],
   ["src/store/anruf-anspruch-sql.ts", '"BEGIN"'],
   ["src/store/zustand/mandant.ts", '"BEGIN"'],
+  ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
   ["src/kundenkonto/web-auth.js", '"BEGIN"'],
   ["src/store/pg.js", "`BEGIN`"],

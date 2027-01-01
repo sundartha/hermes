@@ -7,9 +7,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as pgSpeicher from "../src/store/pg.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
+import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
+import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
@@ -222,12 +223,14 @@ export async function testdatenbankAlsRolleOhneSuperuser() {
   return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
-export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
-
 export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
 
 export { BOOTSTRAP_TENANT_ID };
-export { makePgStore };
+
+export function makePgStore(runner, optionen) {
+  const schreibend = optionen?.schreibvorgaenge?.laeufer(runner) ?? runner;
+  return Object.assign(pgSpeicher.makePgStore(runner, optionen), macheAnrufdaten({ lesend: runner, schreibend }));
+}
 
 export function makePgStoreMitSperre(runner, optionen) {
   const store = makePgStore(runner, optionen);

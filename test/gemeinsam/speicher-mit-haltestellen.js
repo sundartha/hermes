@@ -60,7 +60,7 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
   const db = await echteDatenbank(t);
   if (!db) return null;
   poolMitHaltestellen(t);
-  const [store] = await importNachKonfiguration(
+  const [speicher] = await importNachKonfiguration(
     {},
     {
       store: { ...pgSpeicherKonfiguration(db.adresse), webhookZustellungZugriffFristMs: LESEFRIST_MS },
@@ -69,7 +69,9 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
     },
     () => import("../../src/store/eingang.js"),
   );
-  await store.oeffneSpeicher();
+  await speicher.oeffneSpeicher();
+  const { anrufdaten } = await import("../../src/anrufdaten/eingang.ts");
+  const store = { ...speicher, ...anrufdaten };
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
   return { store, db, sql: (text, werte) => verwaltung.query(text, werte) };
