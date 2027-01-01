@@ -26,16 +26,27 @@ export async function aufLoopback(t, antworten) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-export function hermesAntwortetWieErwartet(t, { commit, abweichend = {}, kopfzeilen = {} }) {
+async function fragtWerkzeugeAb(anfrage) {
+  const stuecke = [];
+  for await (const stueck of anfrage) stuecke.push(stueck);
+  return anfrage.url === "/mcp" && Buffer.concat(stuecke).includes("tools/list");
+}
+
+export function hermesAntwortetWieErwartet(t, { commit, healthz, abweichend = {}, kopfzeilen = {}, werkzeugliste = 401 }) {
   const antworten = new Map(
     geprobteAdressen().map(({ adresse, erwartet }) => [
       adresse.replace(VARIABLER_TEIL, PLATZHALTER),
       { status: abweichend[adresse] ?? Number(erwartet.split("/")[0]), kopf: kopfzeilen[adresse] ?? {} },
     ]),
   );
-  return aufLoopback(t, (anfrage, antwort) => {
+  const gesundheit = healthz ?? (() => [antworten.get("GET /healthz").status, { ok: true, commit }]);
+  return aufLoopback(t, async (anfrage, antwort) => {
     const { status, kopf } = antworten.get(`${anfrage.method} ${anfrage.url}`) ?? { status: 404, kopf: {} };
-    antwort.writeHead(status, { "content-type": "application/json", ...kopf });
-    antwort.end(anfrage.url === "/healthz" ? JSON.stringify({ ok: true, commit }) : undefined);
+    const senden = (code, koerper) => {
+      antwort.writeHead(code, { "content-type": "application/json", ...kopf });
+      antwort.end(koerper === undefined ? undefined : JSON.stringify(koerper));
+    };
+    if (await fragtWerkzeugeAb(anfrage)) return senden(werkzeugliste);
+    return anfrage.url === "/healthz" ? senden(...gesundheit(anfrage)) : senden(status);
   });
 }

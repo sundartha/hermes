@@ -38,17 +38,19 @@ function renderRolltZurueck(t, ziel) {
   });
 }
 
-async function produktionZurueckrollen(t, { openaiStatus }) {
+async function produktionZurueckrollen(t, { openaiStatus, vorherGemeldet = [] }) {
   const repoDir = probeRepository(t, { "scripts/probe-auth.sh": readFileSync(PROBE_SKRIPT, "utf8") });
   const ziel = runIn(repoDir, "git", ["rev-parse", "HEAD"]).stdout.trim();
   const zeilen = [];
+  const nochAlt = [...vorherGemeldet];
+  const healthz = ({ headers }) => [200, { ok: true, commit: (headers["user-agent"] === "hermes-probe-auth" && nochAlt.shift()) || ziel }];
   const gruen = await zurueckrollen({
     einstellungen: {
       inActions: false,
       renderUrl: await renderRolltZurueck(t, ziel),
       renderSchluessel: NACHKONTROLLE_LAUF_TOKEN,
       serviceId: "srv-produktion",
-      produktionUrl: await hermesAntwortetWieErwartet(t, { commit: ziel, abweichend: { [OPENAI_ADRESSE]: openaiStatus } }),
+      produktionUrl: await hermesAntwortetWieErwartet(t, { healthz, abweichend: { [OPENAI_ADRESSE]: openaiStatus } }),
       repoDir,
     },
     ziel,
@@ -69,4 +71,9 @@ test("Zurückrollen endet rot und nennt die OpenAI-Adresse, wenn die Produktion 
     { gruen, abweichungen },
     { gruen: false, abweichungen: ["Probe: Abweichung: GET /.well-known/openai-apps-challenge erwartet 200, ist 404, ABWEICHUNG"] },
   );
+});
+
+test("Zurückrollen endet grün, wenn die Probe zuerst noch die Instanz mit dem fehlerhaften Commit trifft und danach das Ziel", ZEITGRENZE, async (t) => {
+  const { gruen, protokoll } = await produktionZurueckrollen(t, { openaiStatus: 200, vorherGemeldet: [FEHLERHAFTER_COMMIT] });
+  assert.equal(gruen, true, protokoll);
 });

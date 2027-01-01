@@ -10,7 +10,8 @@ const STATUS_SCHUTZGRENZE_MINUTEN = 30;
 const HEALTHZ_TAKT_SEKUNDEN = 20;
 const HEALTHZ_SCHUTZGRENZE_MINUTEN = 10;
 
-const STAGING_PIN_FRIST_MINUTEN = 3;
+const PIN_TAKT_SEKUNDEN = 20;
+const PIN_FRIST_MINUTEN = 3;
 
 export const AUFWACHEN_FRIST_MS = 90_000;
 export const AUFWACHEN_TAKT_MS = 20_000;
@@ -22,9 +23,9 @@ export const STAGING_TAKTE = Object.freeze({
   schutzgrenzeMs: STAGING_SCHUTZGRENZE_MINUTEN * MINUTE_MS,
 });
 
-export const STAGING_PIN_TAKTE = Object.freeze({
-  taktMs: STAGING_TAKT_SEKUNDEN * SEKUNDE_MS,
-  fristMs: STAGING_PIN_FRIST_MINUTEN * MINUTE_MS,
+export const PIN_TAKTE = Object.freeze({
+  taktMs: PIN_TAKT_SEKUNDEN * SEKUNDE_MS,
+  fristMs: PIN_FRIST_MINUTEN * MINUTE_MS,
 });
 
 export const AUFWACHEN_TAKTE = Object.freeze({

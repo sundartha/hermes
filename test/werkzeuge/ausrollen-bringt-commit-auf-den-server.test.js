@@ -20,14 +20,16 @@ for (const [fall, auftrag] of [
   test(`Ausrollen endet grün, sobald Render live und die Produktion den Commit meldet, auch wenn ${fall}`, ZEITGRENZE, async (t) => {
     const { commit, gruen, stand, auftraege, protokoll } = await geprueftenCommitAusrollen(t, () => ({ auftrag }));
     assert.equal(gruen, true, protokoll);
-    assert.deepEqual(stand, { render: "live", produktion: commit }, protokoll);
-    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`]);
+    assert.deepEqual(stand, { server: "live", produktion: commit, website: "live" }, protokoll);
+    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, `hermes-web: Deploy ${commit}`]);
   });
 }
 
 for (const [fall, welt] of [
   ["Render den Dienst Hermes nicht kennt", { dienste: ["hermes-web", "hermes-staging"] }],
+  ["Render den Dienst hermes-web nicht kennt", { dienste: ["Hermes", "hermes-staging"] }],
   ["Render die Liste der Deploys nicht liefert", { gestoert: /\/deploys$/ }],
+  ["Render die Liste der Deploys nur für die Website nicht liefert", { gestoert: /\/srv-hermesweb2\/deploys$/ }],
 ]) {
   test(`Render bekommt keinen Auftrag, und Ausrollen endet rot, wenn ${fall}`, ZEITGRENZE, async (t) => {
     const github = repositoryAufGithub(t);
@@ -38,13 +40,40 @@ for (const [fall, welt] of [
   });
 }
 
+for (const [dienst, status] of [
+  ["Hermes", "created"],
+  ["Hermes", "build_in_progress"],
+  ["Hermes", "pre_deploy_in_progress"],
+  ["Hermes", "zustand_den_render_neu_einfuehrt"],
+  ["hermes-web", "update_in_progress"],
+]) {
+  test(`Ist bei ${dienst} noch ein Deploy im Zustand ${status}, bekommt Render keinen Auftrag, und das Protokoll nennt den Dienst`, ZEITGRENZE, async (t) => {
+    const github = repositoryAufGithub(t);
+    const live = github.stand();
+    const commit = github.commit();
+    const weitereDeploys = [{ id: "dep-laufend", dienst, minute: -5, commit: github.commit(), trigger: "manual", status }];
+    const { exit, auftraege, protokoll } = await ausrollenStarten(t, { github, live, commit, weitereDeploys });
+    assert.deepEqual({ exit, auftraege }, { exit: 1, auftraege: [] }, protokoll);
+    assert.match(protokoll, new RegExp(`${dienst}: .*läuft noch ein Deploy`));
+  });
+}
+
+test("Wird ein neuerer Deploy gerade fertig, während die Produktion noch den alten Commit meldet, ersetzt Ausrollen ihn nicht durch einen älteren", ZEITGRENZE, async (t) => {
+  const github = repositoryAufGithub(t);
+  const live = github.stand();
+  const commit = github.commit();
+  const weitereDeploys = [{ id: "dep-laufend", minute: -5, commit: github.commit(), trigger: "manual", status: "update_in_progress", liveNachHealthz: true }];
+  const { exit, auftraege, protokoll } = await ausrollenStarten(t, { github, live, commit, weitereDeploys });
+  assert.deepEqual({ exit, auftraege }, { exit: 1, auftraege: [] }, protokoll);
+});
+
 for (const antwort of ["202 ohne Inhalt", "201 ohne Kennung", "500 trotz angelegtem Deploy", "gar nicht"]) {
   test(`Antwortet Render auf den Auftrag so: „${antwort}“, wird der neue Deploy in der Liste gefunden und kein zweiter beauftragt`, ZEITGRENZE, async (t) => {
     const auftrag = { antwort, sichtbarNachMinuten: 2, fertigNachMinuten: 5 };
     const { commit, gruen, stand, auftraege, protokoll } = await geprueftenCommitAusrollen(t, () => ({ auftrag }));
     assert.equal(gruen, true, protokoll);
-    assert.deepEqual(stand, { render: "live", produktion: commit }, protokoll);
-    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`]);
+    assert.deepEqual(stand, { server: "live", produktion: commit, website: "live" }, protokoll);
+    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, `hermes-web: Deploy ${commit}`]);
   });
 }
 
@@ -59,8 +88,8 @@ for (const [fall, weitererDeploy] of [
       weitereDeploys: [{ id: "dep-fremd", status: "build_failed", ...weitererDeploy(staende) }],
     }));
     assert.equal(gruen, true, protokoll);
-    assert.deepEqual(stand, { render: "live", produktion: commit }, protokoll);
-    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`]);
+    assert.deepEqual(stand, { server: "live", produktion: commit, website: "live" }, protokoll);
+    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, `hermes-web: Deploy ${commit}`]);
   });
 }
 
@@ -98,6 +127,21 @@ for (const [fall, auftrag] of [
     const { commit, gruen, auftraege, protokoll } = await geprueftenCommitAusrollen(t, () => ({ auftrag }));
     assert.equal(gruen, false, protokoll);
     assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, "Abbruch dep-neu nach 30 Minuten"], protokoll);
+    assert.doesNotMatch(protokoll, /noch live gehen/);
+  });
+}
+
+for (const [abbruchAntwort, http] of [
+  ["409", 409],
+  ["500", 500],
+  ["gar nicht", 0],
+]) {
+  test(`Antwortet Render auf den Abbruch so: „${abbruchAntwort}“, endet Ausrollen rot und warnt, dass der Commit noch live gehen oder schon live sein kann`, ZEITGRENZE, async (t) => {
+    const { commit, gruen, auftraege, protokoll } = await geprueftenCommitAusrollen(t, () => ({ auftrag: { fertigNachMinuten: NIE, abbruchAntwort } }));
+    assert.equal(gruen, false, protokoll);
+    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, "Abbruch dep-neu nach 30 Minuten"], protokoll);
+    assert.match(protokoll, new RegExp(`Abbruch von Deploy dep-neu .*HTTP ${http}$`, "m"));
+    assert.match(protokoll, new RegExp(`${commit} kann noch live gehen oder schon live sein`));
   });
 }
 

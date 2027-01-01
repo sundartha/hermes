@@ -8,7 +8,7 @@ import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
 import { DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
-import { skriptMitAngabenStarten } from "./staging.mjs";
+import { authProbieren, skriptMitAngabenStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
 const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja" });
@@ -183,15 +183,20 @@ async function ausliefernWiederherstellen(kontext, vorher) {
   return gleich;
 }
 
-async function produktionPruefen(kontext, commit) {
-  const { hermes, ausgabe, probeAuth, einstellungen } = kontext;
+export async function produktionPruefen({ hermes, ausgabe, uhr, einstellungen, probeAuth = zielProbeStarten }, commit) {
   const { produktionUrl: url, repoDir } = einstellungen;
-  const exit = await probeAuth({ url, commit, repoDir, ausgabe });
+  const { exit } = await authProbieren({
+    probeAuth: (angaben) => probeAuth({ ...angaben, repoDir }),
+    umgebung: "Produktion",
+    url,
+    commit,
+    ausgabe,
+    uhr,
+  });
   if (exit === null) {
     ausgabe.melde("rot_probe_auth_fehlt");
     return false;
   }
-  if (!(await kontext.anrufpauseImZiel({ commit, repoDir }))) ausgabe.melde("ziel_ohne_anrufpause");
   ausgabe.melde("probe_auth_produktion", { exit });
   const http = await hermes.mcpOhneAnmeldung();
   ausgabe.melde("mcp_ohne_anmeldung", { http });
@@ -204,7 +209,9 @@ async function rollbackDurchfuehren(kontext, { vorher, gewaehlt, bekannt }) {
   const gelaufen = await rollbackLaufen(kontext, { id: ausgeloest.id, commit: gewaehlt.commit.id });
   const wiederhergestellt = await ausliefernWiederherstellen(kontext, vorher);
   if (!ausgeloest.bestaetigt || !gelaufen || !wiederhergestellt) return false;
-  if (!(await produktionPruefen(kontext, gewaehlt.commit.id))) return false;
+  const ziel = { commit: gewaehlt.commit.id, repoDir: kontext.einstellungen.repoDir };
+  if (!(await kontext.anrufpauseImZiel(ziel))) kontext.ausgabe.melde("ziel_ohne_anrufpause");
+  if (!(await produktionPruefen(kontext, ziel.commit))) return false;
   kontext.ausgabe.melde("probeanruf");
   return true;
 }
