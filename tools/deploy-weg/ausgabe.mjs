@@ -119,7 +119,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha> | ausrollen-melden | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha>|\"\" | ausrollen-melden | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -156,16 +156,23 @@ const KATALOG = new Map([
   ["produktion", "Produktion fährt: {commit}"],
   ["produktion_nicht_auf_master", "Hinweis: {commit} läuft in der Produktion, steht nicht auf master und wird beim Ausrollen ersetzt"],
   ["darf_ausrollen", "Commit {commit} darf in die Produktion"],
+  ["rot_commit_ungueltig", "Rot: Commit ungültig: erlaubt sind genau 40 Zeichen (0-9, a-f) oder ein leeres Feld für den neuesten grün geprüften Stand"],
+  ["rot_kein_gruener_lauf", "Rot: keiner der letzten {anzahl} Staging-Läufe auf master war grün"],
+  ["commit_gewaehlt", "Kein Commit angegeben: gewählt ist {commit}, der neueste auf master mit grünem Staging-Lauf"],
   ["rot_nicht_auf_master", "Rot: Commit {commit} steht nicht auf master"],
   ["rot_staging_lauf", "Rot: der letzte Staging-Lauf mit Prüfung war für Commit {commit} nicht grün"],
   ["rot_staging_ohne_beweis", "Rot: kein abgeschlossener Staging-Lauf hat Commit {commit} geprüft"],
   ["rot_aelter_als_produktion", "Rot: Commit {commit} ist älter als die Produktion; zurück geht es nur mit dem Ablauf notfall"],
+  [
+    "rot_zurueckgerollt",
+    "Rot: die Produktion wurde zurückgerollt, {commit} wird nicht von selbst gewählt. Zum Ausrollen neu starten und den Commit eintragen",
+  ],
   ["rot_migrationen_unlesbar", "Rot: die Migrationen bis Commit {commit} lassen sich nicht aus Git lesen"],
   ["migration_loescht", "Migration {migration} löscht oder benennt Tabellen oder Spalten um, oder sie ist nicht lesbar"],
   ["loeschung_bestaetigt", "Für Commit {commit} ist bestätigt, dass die laufende Version das Gelöschte nicht mehr liest"],
   [
     "rot_loeschung_unbestaetigt",
-    "Rot: Commit {commit} braucht die Bestätigung (LOESCHEN_BESTAETIGT), dass die laufende Version das Gelöschte nicht mehr liest",
+    "Rot: die Löschung ist nicht für diesen Commit bestätigt. Liest die laufende Version das Gelöschte nicht mehr, neu starten mit Commit {commit} und gesetztem Häkchen",
   ],
   ["frisch_geweckt", "Produktion hat geschlafen und ist frisch geweckt"],
   [

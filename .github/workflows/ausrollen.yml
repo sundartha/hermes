@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Commit auf master mit grünem Staging-Lauf, 40 Zeichen
+        description: Commit auf master mit grünem Staging-Lauf, 40 Zeichen. Leer nimmt den neuesten.
         type: string
-        required: true
+        required: false
       loeschen_bestaetigt:
-        description: Die laufende Version liest die gelöschten Tabellen und Spalten nicht mehr
+        description: Die laufende Version liest die gelöschten Tabellen und Spalten nicht mehr (gilt nur mit Commit)
         type: boolean
         required: false
         default: false

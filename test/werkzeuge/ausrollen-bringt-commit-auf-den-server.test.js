@@ -135,6 +135,8 @@ for (const [abbruchAntwort, http] of [
   ["409", 409],
   ["500", 500],
   ["gar nicht", 0],
+  ["200, Deploy schon live", 200],
+  ["200, Deploy noch im Bau", 200],
 ]) {
   test(`Antwortet Render auf den Abbruch so: „${abbruchAntwort}“, endet Ausrollen rot und warnt, dass der Commit noch live gehen oder schon live sein kann`, ZEITGRENZE, async (t) => {
     const { commit, gruen, auftraege, protokoll } = await geprueftenCommitAusrollen(t, () => ({ auftrag: { fertigNachMinuten: NIE, abbruchAntwort } }));

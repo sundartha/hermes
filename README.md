@@ -186,10 +186,10 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 
 ## Deploy-Realität (Repo-Split) — ZUERST LESEN
 
-**Der Live-Dienst Hermes deployt `https://github.com/sundartha/hermes`, Zweig `master`. Auto-Deploy ist aus: Antonio deployt von Hand.**
+**Der Live-Dienst Hermes deployt `https://github.com/sundartha/hermes`, Zweig `master`. Auto-Deploy ist aus: Antonio oder Jonas startet auf GitHub den Workflow `ausrollen` (`docs/RUNBOOK-LAB-LIVE.md`, „Ablauf“, Schritt 4).**
 
-- Ein Merge nach `master` macht **NICHTS** live, bis Antonio den Deploy auslöst.
-- Live-Stand verifizieren: im Render-Log das `[boot]`-Banner gegen den erwarteten Commit prüfen.
+- Ein Merge nach `master` macht **NICHTS** live, bis jemand ausrollt.
+- Live-Stand verifizieren: `/healthz` meldet den Commit, der gerade läuft.
 
 ## Bekannte Stolpersteine
 

@@ -9,12 +9,16 @@ const HTTP_ABGELEHNT_AB = 400;
 const HTTP_SERVERFEHLER_AB = 500;
 const API = "api";
 const LIVE = "live";
+const ABGEBROCHEN = "canceled";
+export const ABGELOEST = "deactivated";
+export const ROLLBACK = "rollback";
+export const AUSGANG = Object.freeze({ live: LIVE, gescheitert: "gescheitert", offen: "offen" });
 const ROTE_ENDZUSTAENDE = new Set([
   "build_failed",
   "update_failed",
-  "canceled",
+  ABGEBROCHEN,
   "pre_deploy_failed",
-  "deactivated",
+  ABGELOEST,
 ]);
 
 function schutzgrenzeMelden(ausgabe, { schritt, ergebnis }) {
@@ -75,6 +79,12 @@ function unfertig({ status }) {
   return status !== LIVE && !ROTE_ENDZUSTAENDE.has(status);
 }
 
+function laeuftNachRollback(deploys) {
+  const laufend = deploys.find(({ status }) => status === LIVE)?.commit?.id;
+  const gelungen = ({ status, trigger }) => trigger === ROLLBACK && (status === LIVE || status === ABGELOEST);
+  return deploys.some((deploy) => gelungen(deploy) && deploy.commit?.id === laufend);
+}
+
 export async function dienstFrei({ ausgabe }, { name, render }) {
   const { status, daten } = await render.liste();
   if (status !== HTTP_OK) {
@@ -87,7 +97,9 @@ export async function dienstFrei({ ausgabe }, { name, render }) {
   }
   const deploys = deploysAus(daten);
   const laufend = deploys.find(unfertig);
-  if (laufend === undefined) return { name, render, bekannt: new Set(deploys.map(({ id }) => id)) };
+  if (laufend === undefined) {
+    return { name, render, zurueckgerollt: laeuftNachRollback(deploys), bekannt: new Set(deploys.map(({ id }) => id)) };
+  }
   ausgabe.melde("rot_deploy_laeuft", { dienst: name, status: statusWort(laufend.status) });
   return null;
 }
@@ -110,26 +122,29 @@ async function deployBeauftragen(kontext, { dienst, commit, bekannt, start }) {
   kontext.ausgabe.melde("deploy_beauftragt", { dienst, commit, http: status });
   if (eindeutigAbgelehnt(status)) {
     kontext.ausgabe.melde("abbruch_http", { schritt: "deploy_auftrag", http: status });
-    return null;
+    return { ausgang: AUSGANG.gescheitert };
   }
-  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return daten.id;
-  return neuenDeploySuchen(kontext, { dienst, commit, bekannt, start });
+  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return { id: daten.id };
+  const id = await neuenDeploySuchen(kontext, { dienst, commit, bekannt, start });
+  return id === null ? { ausgang: AUSGANG.offen } : { id };
 }
 
 async function deployAbbrechen({ render, ausgabe }, { id, dienst, commit }) {
-  const { status } = await render.abbrechen(id);
+  const { status, daten } = await render.abbrechen(id);
   ausgabe.melde("deploy_abgebrochen", { id, http: status });
-  if (status !== HTTP_OK) ausgabe.melde("abbruch_nicht_angenommen", { dienst, commit });
+  if (status === HTTP_OK && daten?.status === ABGEBROCHEN) return AUSGANG.gescheitert;
+  ausgabe.melde("abbruch_nicht_angenommen", { dienst, commit });
+  return AUSGANG.offen;
 }
 
 export async function dienstAusrollen(rahmen, { name: dienst, render, bekannt }, commit) {
   const kontext = { ...rahmen, render };
   const start = kontext.uhr.jetzt();
-  const id = await deployBeauftragen(kontext, { dienst, commit, bekannt, start });
-  if (id === null) return false;
+  const { id, ausgang } = await deployBeauftragen(kontext, { dienst, commit, bekannt, start });
+  if (id === undefined) return ausgang;
   const { live, offen } = await deployEndeAbwarten(kontext, { id, start });
-  if (offen) await deployAbbrechen(kontext, { id, dienst, commit });
-  return live;
+  if (offen) return deployAbbrechen(kontext, { id, dienst, commit });
+  return live ? AUSGANG.live : AUSGANG.gescheitert;
 }
 
 export async function produktionAbwarten(kontext, commit) {
