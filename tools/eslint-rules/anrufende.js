@@ -4,7 +4,7 @@ export const ANRUFENDE_WOERTER = [
   ["anrufabschluss", /^terminateAndBillCall$/],
   ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
   ["ende-schritt", /^(endeSchreiben|beanspruchtesEnde|endeMitAnspruchWennMoeglich|persistEndWithReason|persistEndMitErgebnis)$/],
-  ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt|recordProviderCallResult)$/],
+  ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt)$/],
 ];
 
 export const anrufendeEintraege = (speicherDateien) => [
@@ -31,14 +31,14 @@ export const anrufendeEintraege = (speicherDateien) => [
     name: "anrufende-schreiber",
     nurIn: [ABSCHLUSS, ...speicherDateien],
     meldung:
-      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store/ und src/anrufdaten/ nur src/anrufe/anruf-abschluss.ts; rufe beendeAnruf von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
+      "endCallRecord und setCallEndedAt nennen außerhalb von src/store/ und src/anrufdaten/ nur src/anrufe/anruf-abschluss.ts; rufe beendeAnruf von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
 ];
 
 export const ANRUF_FELDER = new Set(["status", "endedAt", "summary"]);
 
 export const ANRUF_FELDER_MELDUNG =
-  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht beendeAnruf aus src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
+  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde von dort nutzen, die Zusammenfassung speichert zusammenfassungAbschliessen (ausserhalb der Speicherschicht beendeAnruf aus src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 export const ANRUF_FELDER_NUR_IN = {
   eingang: "src/store/anruf-ende.ts",

@@ -483,7 +483,6 @@ const ERGEBNIS_SPALTEN = Object.freeze({
     ["callee_confirmed_timezone_origin", "calleeConfirmedTimezoneOrigin"],
     ["callee_confirmed_timezone_at", "calleeConfirmedTimezoneAt"],
   ]),
-  zusammenfassung: Object.freeze([["summary", "summary"]]),
 });
 
 function zeileFehlt({ wache, anlegenGescheitert }, callId) {
@@ -527,7 +526,6 @@ function anrufBelegMethoden({ wache, bindungSchreiben, anlegenGescheitert, anruf
     recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
     recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
     ...brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert, anrufZeileAendern }),
-    recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: ops.recordProviderCallResult, werte: [result], callId }),
     recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
     recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
   };
@@ -590,8 +588,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     async finishCallLookup(callId, seq, outcome) {
       return (await sucheAbschliessen(callId, { seq, ...outcome })).changed;
     },
-    countNoSpeechTurn: (callId) => anrufe.countNoSpeechTurn(callId),
-    clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(callId),
 
     countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
   };
