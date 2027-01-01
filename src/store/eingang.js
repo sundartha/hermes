@@ -297,7 +297,6 @@ export const {
   tenantTimezone,
   setTenantGeo,
   tenantPrivateNumber,
-  privateNummerLoeschen,
   updateSettings,
   resolveProfile,
   setProfile,
@@ -322,9 +321,6 @@ export const {
   setContractEndCleanupPending,
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
-  kontoLoeschKandidaten,
-  kontoLoeschStand,
-  kontoLoeschen,
 
   newId,
   createCall,
@@ -372,7 +368,6 @@ export const {
   countNoSpeechTurn,
   clearNoSpeechStreak,
   pruneOldData,
-  eraseTenantData,
 
   nummernSql,
   nummernkaufSql,
@@ -461,6 +456,14 @@ export const {
   kundenkennzahlen,
   kundenkennzahlenFesthalten,
 } = backend;
+
+export function nachLaufendenSchreibern(tenantId, loeschen) {
+  return backend.nachLaufendenSchreibern(tenantId, loeschen);
+}
+
+export function anrufeDesKundenLoeschen(tenantId) {
+  return backend.anrufeDesKundenLoeschen(tenantId);
+}
 
 export function transkriptGeschlossen(callId) {
   return backend.transkriptGeschlossen(callId);
