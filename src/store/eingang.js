@@ -370,5 +370,5 @@ export { faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde
 export { macheLesefrist } from "./lesefrist.ts";
 export { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 export { einfuegen as aktionspunktEinfuegen, macheAktionspunkteSql, neuerAktionspunkt } from "./posteingang-sql.ts";
-export { mitZeitgrenze } from "./webhook-zustellung.js";
+export { mitZeitgrenze } from "./zeitgrenze.ts";
 export { anrufFelder, anrufRueckfragen };

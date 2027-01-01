@@ -19,7 +19,7 @@ interface Rahmen {
 
 interface EigenerRahmen<Ergebnis> extends Rahmen {
   grund: string;
-  speichern?: (ergebnis: Ergebnis) => boolean;
+  speichern?: ((ergebnis: Ergebnis) => boolean) | undefined;
 }
 
 interface Mandant extends Rahmen {
