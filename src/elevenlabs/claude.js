@@ -9,6 +9,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { metrics } from "./metrics.ts";
 import { todayIn } from "./time-context.ts";
 import { gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
@@ -29,11 +30,10 @@ function sprachKlausel(language) {
   return ` Write the summary in the language with the BCP-47 code "${spracheVon(language)}".`;
 }
 
-function anrufDatumZeile(call, { timezone, label }) {
-  const callMoment = call.startedAt || call.createdAt;
-  if (!callMoment) return "";
+function anrufDatumZeile({ startedAt }, { timezone, label }) {
+  if (!startedAt) return "";
   const timeZone = resolveTimezone(timezone);
-  const callDate = todayIn(timeZone, () => new Date(callMoment));
+  const callDate = todayIn(timeZone, () => new Date(startedAt));
   return `\n${label} ${callDate} (${timeZone})`;
 }
 
@@ -55,9 +55,11 @@ function systemPrompt({ loc, owner, language }) {
   return loc.summarySystem(owner) + sprachKlausel(language);
 }
 
+const leseJson = JSON.parse;
+
 function modellAntwort(text) {
   try {
-    return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    return leseJson(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
   } catch {
     return {};
   }
@@ -90,23 +92,26 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
     ],
     callId: call.id,
   });
-  bookTokenUsage({ tenantId: call.tenantId, callId: call.id, usage: turn.usage });
+  bookTokenUsage({ tenantId: call.tenantId, callId: call.id, usage: turn.usage }).catch((fehler) => {
+    console.error("[zusammenfassung] token-buchung abgebrochen", fehlerText(fehler));
+  });
   await kiAntwortErfassen({ tenantId: call.tenantId, callId: call.id, zweck: "zusammenfassung", usage: turn.usage });
 
   const parsed = modellAntwort(turn.text);
-  if (typeof parsed.summary !== "string" || !parsed.summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
+  const { summary } = parsed;
+  if (typeof summary !== "string" || !summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
   const result = normalizeCallResult(parsed, gegenseitenUrteil(parsed, call.transcript));
   let gespeichert;
   try {
     gespeichert = await posteingangsdaten.zusammenfassungAbschliessen(call.id, {
-      summary: parsed.summary,
+      summary,
       result,
       actionItems: aufgabenAus(result),
       imPosteingang,
     });
   } catch (fehler) {
-    throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });
+    throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehlerText(fehler)}`, { cause: fehler });
   }
-  return gespeichert ? { ...parsed, result } : null;
+  return gespeichert ? { ...parsed, summary, result } : null;
 }

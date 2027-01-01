@@ -132,11 +132,11 @@ export function installGlobalMiddleware({
 }) {
   app.use(uebernehmeBesucherAdresse);
   app.use(anfrageKennungMiddleware);
-  app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
   app.use(keepErrorsOutOfCaches);
   app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
+  app.use(anfrageMessung(telemetrie));
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 
   const rateLimiter = createRateLimiter(config.safety.rateLimitPerMin);

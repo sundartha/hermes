@@ -54,7 +54,7 @@ async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const { makePgStore } = await import("./pg.js");
   const startSperre = await import("./start-sperre.js");
-  const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
+  const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.ts");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);

@@ -46,3 +46,22 @@ test("Weist die allgemeine Grenze einen Besucher bei der Anmeldung ab, steht das
     { route: "/preise", method: "GET", status_class: "2xx" },
   ]);
 });
+
+test("Scheitert ein Aufruf mit einem echten Serverfehler, steht er als 5xx mit seiner Route in den Messwerten", async (t) => {
+  const empfaenger = await startEmpfaenger();
+  t.after(() => empfaenger.stop());
+  const telemetrie = await starteTelemetrie({ url: empfaenger.url, benutzer: "123456", token: TOKEN, instanzKennung: "instanz-serverfehler" });
+  t.after(() => telemetrie.stoppe());
+  const router = express.Router();
+  installGlobalMiddleware({ app: router, config: EIN_AUFRUF_JE_MINUTE, telemetrie });
+  router.get("/api/plans", (_req, res) => res.status(500).end());
+
+  await mitRoutenServer(router, async (url) => {
+    const gescheitert = await abrufMitFrist(`${url}/api/plans`, BESUCHER);
+    assert.equal(gescheitert.status, 500);
+    await gescheitert.text();
+  });
+  await telemetrie.spuele();
+
+  assert.deepEqual(gemesseneAntworten(empfaenger.exporte), [{ route: "/api/plans", method: "GET", status_class: "5xx" }]);
+});

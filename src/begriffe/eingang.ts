@@ -39,6 +39,7 @@ export * from "./rufnummern.ts";
 export * from "./sip-call-id.ts";
 export * from "./speicher.ts";
 export * from "./sprache-zeit.ts";
+export * from "./stripe-abgleich.ts";
 export * from "./stt-profile.ts";
 export * from "./tts-modelle.ts";
 export * from "./turn-budget.ts";

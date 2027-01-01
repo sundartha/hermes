@@ -109,12 +109,12 @@ async function exaSuche(fetchImpl) {
 
 test("Exa-Suche: ein Netzfehler wird als error gemeldet, auch ohne Fehlerobjekt", async () => {
   const netz = await exaSuche(() => Promise.reject(new TypeError("fetch failed")));
-  assert.deepEqual(netz.ergebnis, { ok: false, reason: "error" });
+  assert.deepEqual(netz.ergebnis, { ok: false, fehler: "error" });
   const leer = await exaSuche(() => Promise.reject(undefined));
-  assert.deepEqual(leer.ergebnis, { ok: false, reason: "error" });
+  assert.deepEqual(leer.ergebnis, { ok: false, fehler: "error" });
 });
 
 test("Exa-Suche: ein abgebrochener Abruf wird wie eine Frist als timeout gemeldet", async () => {
   const { ergebnis } = await exaSuche(() => Promise.reject(new DOMException("abgebrochen", "AbortError")));
-  assert.deepEqual(ergebnis, { ok: false, reason: "timeout" });
+  assert.deepEqual(ergebnis, { ok: false, fehler: "timeout" });
 });

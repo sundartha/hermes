@@ -905,7 +905,7 @@ src/mcp/mcp-server-info.js#CALL_PURPOSE_EXCLUSIONS | export const CALL_PURPOSE_E
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | open_questions: OPEN_QUESTIONS_FIELD
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely | decide_freely: z
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bevor sie rausgeht
-src/elevenlabs/precall-briefing.js#fetchPrecallBriefing | settings.allowResearch === true
+src/elevenlabs/precall-briefing.js#fetchPrecallBriefing | tenantAllows: mandant.settings.allowResearch
 src/elevenlabs/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
 src/elevenlabs/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
