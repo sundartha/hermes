@@ -69,7 +69,6 @@ const BESTANDSNUMMER = felder({
   phone_number: z.unknown(),
   connection_id: z.unknown(),
   purchased_at: z.unknown(),
-  created_at: z.unknown(),
 });
 
 const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => stelleWecker(resolve, ms));
@@ -110,7 +109,7 @@ const vorlaeufig = (status: number): boolean => status === HTTP_TOO_MANY_REQUEST
 function providerPriceOf(costInformation: unknown): Preis | null {
   if (!costInformation) return null;
   const preis = PREIS.parse(costInformation);
-  const currency = preis.currency.trim().toUpperCase();
+  const currency = preis.currency.toUpperCase();
   const upfrontMicroCents = parseDecimalToMicroCents(preis.upfront_cost);
   const monthlyMicroCents = parseDecimalToMicroCents(preis.monthly_cost);
   if (!currency || upfrontMicroCents === null || monthlyMicroCents === null) return null;
@@ -123,7 +122,7 @@ function alsNummer(eintrag: unknown): { id: unknown; e164: unknown; connectionId
     id: nummer.id,
     e164: nummer.phone_number ?? null,
     connectionId: nummer.connection_id ?? null,
-    gekauftAm: nummer.purchased_at ?? nummer.created_at ?? null,
+    gekauftAm: nummer.purchased_at ?? null,
   };
 }
 
@@ -137,7 +136,7 @@ async function nummernSeiteLesen(seite: number): Promise<{ eintraege: unknown[];
   const liste = EINTRAEGE.safeParse(data);
   if (!liste.success) throw new Error("Telnyx alleNummern: Antwort ohne Liste");
   const { total_pages: seiten } = SEITENANGABE.parse(meta ?? {});
-  if (typeof seiten !== "number" || !Number.isInteger(seiten)) throw new Error("Telnyx alleNummern: Antwort ohne Seitenzahl");
+  if (typeof seiten !== "number") throw new Error("Telnyx alleNummern: Antwort ohne Seitenzahl");
   return { eintraege: liste.data, seiten };
 }
 
