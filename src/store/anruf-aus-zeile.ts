@@ -1,89 +1,104 @@
+import { z } from "zod";
+
 import {
   type AnrufBeendetZustand,
   type Anrufkontext,
   type Anrufmandat,
   type Auswertung,
-  type BestaetigteZeitzone,
   type Detektorzahlen,
   type GespeicherteRueckfrage,
   type GespeicherterAnruf,
   type Nachschlageeintrag,
   ANRUF_AKTIV,
+  BESTAETIGTE_ZEITZONE_ZEILE,
+  EROEFFNUNG_ZEILE,
   anrufZustandVon,
+  bestaetigteZeitzone,
   ergebnisAusBestand,
 } from "../begriffe/eingang.ts";
 
-interface ImmerGelesen {
-  id: string;
-  tenant_id: string;
-  twilio_sid: string | null;
-  direction: string;
-  from_e164: string | null;
-  to_e164: string | null;
-  goal: string | null;
-  opening_line: string | null;
-  opening_line_sha256: string | null;
-  briefing: string | null;
-  constraints: string | null;
-  context: Anrufkontext | null;
-  mandate: Anrufmandat | null;
-  caller_name: string | null;
-  language: string;
-  language_explicit: boolean;
-  recipient_name: string | null;
-  max_duration_s: number | null;
-  minutenfaktor: string;
-  requested_by: string | null;
-  provider: string | null;
-  started_at: string;
-  answered_at: string | null;
-  answered_unclear_reason: string | null;
-  appointment_date: string | null;
-  appointment_time: string | null;
-  amount: string | null;
-  currency: string | null;
-  menu_only: boolean | null;
-  auswertung: Auswertung | null;
-  summary: string | null;
-  failure_reason: string | null;
-  billed_at: string | null;
-  call_control_id: string | null;
-  assistant_id: string | null;
-  callee_is_owner: boolean;
-  caller_is_owner: boolean;
-  elevenlabs_conversation_id: string | null;
-  sip_call_id: string | null;
-  result: Record<string, unknown> | null;
-  objective_achieved: string | null;
-  consults: GespeicherteRueckfrage[] | null;
-  lookup_log: Nachschlageeintrag[] | null;
-  no_speech_streak: string;
-  consult_polled_at_ms: string;
-  from_actual_e164: string | null;
-  from_source: string | null;
-  el_detector_counts: Detektorzahlen | null;
-}
+const text = z.string();
+const textOderLeer = text.nullable();
+const ganzzahl = z.union([z.string(), z.number()]);
+const zeitpunkt = z.date().nullish();
 
-interface FehltInDerAnsicht {
-  stream_token?: string;
-  inbox_entry_at?: string | null;
-  inbox_seen_at?: string | null;
-  telnyx_conversation_id?: string | null;
-  instanz?: string | null;
-  cost_profile?: string | null;
-  caller_turns?: number;
-  webhook_anchors?: string[] | null;
-  el_bound_at?: Date | null;
-  el_fallback_at?: Date | null;
-  bridged_at?: Date | null;
-  el_call_control_id?: string | null;
-}
+const IMMER_GELESEN = z.object({
+  id: text,
+  tenant_id: text,
+  twilio_sid: textOderLeer,
+  direction: text,
+  from_e164: textOderLeer,
+  to_e164: textOderLeer,
+  goal: textOderLeer,
+  ...EROEFFNUNG_ZEILE.shape,
+  briefing: textOderLeer,
+  constraints: textOderLeer,
+  context: z.custom<Anrufkontext | null>(),
+  mandate: z.custom<Anrufmandat | null>(),
+  caller_name: textOderLeer,
+  language: text,
+  language_explicit: z.boolean(),
+  recipient_name: textOderLeer,
+  max_duration_s: z.number().nullable(),
+  minutenfaktor: ganzzahl,
+  requested_by: textOderLeer,
+  provider: textOderLeer,
+  started_at: text,
+  answered_at: textOderLeer,
+  answered_unclear_reason: textOderLeer,
+  appointment_date: textOderLeer,
+  appointment_time: textOderLeer,
+  amount: textOderLeer,
+  currency: textOderLeer,
+  menu_only: z.boolean().nullable(),
+  auswertung: z.custom<Auswertung | null>(),
+  summary: textOderLeer,
+  failure_reason: textOderLeer,
+  billed_at: textOderLeer,
+  call_control_id: textOderLeer,
+  assistant_id: textOderLeer,
+  callee_is_owner: z.boolean(),
+  caller_is_owner: z.boolean(),
+  elevenlabs_conversation_id: textOderLeer,
+  sip_call_id: textOderLeer,
+  result: z.custom<Record<string, unknown> | null>(),
+  objective_achieved: textOderLeer,
+  consults: z.custom<GespeicherteRueckfrage[] | null>(),
+  lookup_log: z.custom<Nachschlageeintrag[] | null>(),
+  no_speech_streak: ganzzahl,
+  consult_polled_at_ms: ganzzahl.default(0),
+  from_actual_e164: textOderLeer,
+  from_source: textOderLeer,
+  el_detector_counts: z.custom<Detektorzahlen | null>(),
+  status: text,
+  ended_at: textOderLeer,
+  ...BESTAETIGTE_ZEITZONE_ZEILE.shape,
+});
+
+const FEHLT_IN_DER_ANSICHT = z.object({
+  stream_token: text.optional(),
+  inbox_entry_at: text.nullish(),
+  inbox_seen_at: text.nullish(),
+  telnyx_conversation_id: text.nullish(),
+  instanz: text.nullish(),
+  cost_profile: text.nullish(),
+  caller_turns: z.number().optional(),
+  webhook_anchors: z.custom<string[] | null | undefined>(),
+  el_bound_at: zeitpunkt,
+  el_fallback_at: zeitpunkt,
+  bridged_at: zeitpunkt,
+  el_call_control_id: text.nullish(),
+});
 
 type Zustandsspalten = { status: typeof ANRUF_AKTIV; ended_at: null } | { status: AnrufBeendetZustand; ended_at: string };
 
-export type Anrufzeile = ImmerGelesen & FehltInDerAnsicht & Zustandsspalten;
+const ANRUFZEILE = IMMER_GELESEN.merge(FEHLT_IN_DER_ANSICHT).and(z.custom<Zustandsspalten>());
 
-type NichtAusDenSpalten = BestaetigteZeitzone & Pick<GespeicherterAnruf, "transcript" | "actionItemIds">;
+export type Anrufzeile = z.infer<typeof ANRUFZEILE>;
+
+type NichtAusDenSpalten = Pick<GespeicherterAnruf, "transcript" | "actionItemIds">;
+
+export const leseAnrufzeile = (zeile: unknown): Anrufzeile => ANRUFZEILE.parse(zeile);
 
 const isoOderNull = (wert: Date | null | undefined) => wert?.toISOString() ?? null;
 
@@ -188,6 +203,7 @@ export function anrufAusSpalten(zeile: Anrufzeile, dazu: NichtAusDenSpalten): Ge
     ...abschlussFelder(zeile),
     ...kennungenFelder(zeile),
     ...leitungsFelder(zeile),
+    ...bestaetigteZeitzone(zeile),
     ...dazu,
   };
 }

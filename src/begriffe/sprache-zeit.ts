@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const DEFAULT_COUNTRY = "DE";
 
 export const DEFAULT_TIMEZONE = "Europe/Berlin";
@@ -17,6 +19,22 @@ export interface BestaetigteZeitzone {
   calleeConfirmedTimezone: string | null;
   calleeConfirmedTimezoneOrigin: string | null;
   calleeConfirmedTimezoneAt: string | null;
+}
+
+export const BESTAETIGTE_ZEITZONE_ZEILE = z.object({
+  callee_confirmed_timezone: z.string().nullable(),
+  callee_confirmed_timezone_origin: z.string().nullable(),
+  callee_confirmed_timezone_at: z.string().nullable(),
+});
+
+export const BESTAETIGTE_ZEITZONE_SPALTEN = BESTAETIGTE_ZEITZONE_ZEILE.keyof().options;
+
+export function bestaetigteZeitzone(zeile: z.infer<typeof BESTAETIGTE_ZEITZONE_ZEILE>): BestaetigteZeitzone {
+  return {
+    calleeConfirmedTimezone: zeile.callee_confirmed_timezone,
+    calleeConfirmedTimezoneOrigin: zeile.callee_confirmed_timezone_origin,
+    calleeConfirmedTimezoneAt: zeile.callee_confirmed_timezone_at,
+  };
 }
 
 export interface Ortszeit {

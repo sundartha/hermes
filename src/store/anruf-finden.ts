@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden, liesUeberAlleKundenMitVerbindung, type Angaben, type Leser } from "../db/ueber-alle-kunden.ts";
 
@@ -11,10 +13,8 @@ const VERGEBENE_KONVERSATIONEN_SQL =
   "SELECT DISTINCT elevenlabs_conversation_id AS kennung FROM call WHERE elevenlabs_conversation_id = ANY($1::text[]) AND id <> $2";
 const NUMMER_IM_ANRUF_SQL = `SELECT id, tenant_id FROM call WHERE status = '${ANRUF_AKTIV}' AND (from_e164 = $1 OR to_e164 = $1) LIMIT 1`;
 
-interface GefundenerAnruf {
-  id: string;
-  tenant_id: string;
-}
+const GEFUNDENER_ANRUF = z.object({ id: z.string(), tenant_id: z.string() });
+type GefundenerAnruf = z.infer<typeof GEFUNDENER_ANRUF>;
 
 interface VergebeneKonversation {
   kennung: string;
@@ -33,12 +33,13 @@ interface AnrufFinden {
 const kannGespeichertSein = (wert: unknown): boolean => !String(wert).includes(NULLZEICHEN);
 
 export async function findeAnrufZuKennung(
-  client: Leser<GefundenerAnruf>,
+  client: Leser<unknown>,
   kennung: unknown,
   rahmen: Omit<Angaben, "werte"> = {},
 ): Promise<{ callId: string; tenantId: string } | null> {
   if (!kannGespeichertSein(kennung)) return null;
-  const [anruf] = await liesUeberAlleKundenMitVerbindung(client, NACH_KENNUNG_SQL, { ...rahmen, werte: [kennung] });
+  const zeilen = await liesUeberAlleKundenMitVerbindung(client, NACH_KENNUNG_SQL, { ...rahmen, werte: [kennung] });
+  const [anruf] = z.array(GEFUNDENER_ANRUF).parse(zeilen);
   return anruf ? { callId: anruf.id, tenantId: anruf.tenant_id } : null;
 }
 
