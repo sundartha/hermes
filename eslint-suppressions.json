@@ -201,11 +201,6 @@
       "count": 1
     }
   },
-  "src/store/pg.js": {
-    "id-length": {
-      "count": 2
-    }
-  },
   "src/store/portal.js": {
     "id-length": {
       "count": 1
