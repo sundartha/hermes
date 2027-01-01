@@ -2,14 +2,24 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
+import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
+import { nachschau } from "../../tools/deploy-weg/nachschau.mjs";
 import { probeDirectory } from "../gemeinsam/umgebung.mjs";
-import { DIENSTE, routenReihen } from "../last/grafana-welt.js";
+import { DIENSTE, routenReihen, starteGrafanaMitUhr } from "../last/grafana-welt.js";
 import { ZUGAENGE } from "../last/staging-zugaenge.js";
 import { ausgabenLesen, ausrollenMitTestuhr, repositoryAufGithub, testuhr } from "./github-fuer-ausrollen.js";
+import { slackKanal } from "./slack-kanal.js";
 import { runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "./workflow-ausdruck.js";
 
 const GITHUB = Object.freeze({ event_name: "workflow_dispatch", ref: "refs/heads/master", server_url: "https://github.com", repository: "o/r", run_id: "78" });
 const VOM_RUNNER = Object.freeze({ GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "78" });
+const LAUF = "Lauf: https://github.com/o/r/actions/runs/78";
+const VORLAGE = "Vorfall melden: https://github.com/o/r/issues/new?template=vorfall.yml";
+export const IN_ORDNUNG = "Eine Stunde nach dem Ausrollen: in Ordnung, keine neuen Serverfehler.";
+export const NEUE_FEHLER = "Eine Stunde nach dem Ausrollen: neue Serverfehler.";
+export const NICHT_GEPRUEFT = "Nicht geprüft: Die Messwerte der Produktion sind nicht lesbar.";
+export const NICHT_GANZ = "Nicht die ganze Stunde geprüft: Diese Version sendet keine Messwerte mehr.";
+export const SOFORT = "Neue Serverfehler nach dem Ausrollen.";
 const MASKE = "::add-mask::";
 
 export const um = (uhrzeit, tag = "2027-01-15") => Date.parse(`${tag}T${uhrzeit}Z`);
@@ -68,4 +78,18 @@ export function protokollFuehren() {
     lesbar: () => zeilen.filter((zeile) => !zeile.startsWith(MASKE)).join("\n"),
     unkenntlichGemacht: () => zeilen.filter((zeile) => zeile.startsWith(MASKE)).map((zeile) => zeile.slice(MASKE.length)),
   };
+}
+
+export const ohneLink = (commit, aussage) => [aussage, `Commit: ${commit}`, LAUF].join("\n");
+export const mitLink = (commit, aussage, ...adressen) => [aussage, ...adressen, `Commit: ${commit}`, LAUF, VORLAGE].join("\n");
+
+export async function nachschauMitTestuhr(t, { reihen, stoerung = () => undefined, slack: antwortet, ausgaben, ...zugang }) {
+  const uhr = testuhr(BEGINN_DER_NACHSCHAU);
+  const grafana = await starteGrafanaMitUhr(t, reihen, { stoerung: (frage) => stoerung({ frage, jetztMs: uhr.jetzt() }), uhr });
+  const { adresse, nachrichten, eingangMs } = await slackKanal(t, antwortet, uhr);
+  const umgebung = umgebungDerNachschau({ ausgaben, slack: adresse, metrik: grafana.adresse, ...zugang });
+  const protokoll = protokollFuehren();
+  const einstellungen = einstellungenLesen("ausrollen-nachschau", umgebung, protokoll.ausgabe);
+  const zugestellt = await nachschau({ einstellungen, ausgabe: protokoll.ausgabe, uhr });
+  return { nachrichten, eingangMs, zugestellt, protokoll, geheim: grafana.geheim };
 }
