@@ -18,7 +18,6 @@ export {
   makeAccounts,
   makeAdminRoutes,
   makeOidc,
-  makeSessions,
   makeWebAuthRoutes,
   newestAccountIfUnanimousEmail,
   nurEingetragene,
@@ -40,6 +39,7 @@ export {
 } from "./portal-paths.ts";
 export { mountCookieConsentLog } from "./cookie-consent-log.ts";
 export { scheduleSessionRetention } from "./session-aufbewahrung.ts";
+export { makeSessions } from "./sitzungen-ablage.ts";
 export { makePortalStore } from "./portal.ts";
 export { makeLoginBremse } from "./login-bremse.ts";
 export { makeAuditStore } from "./audit-store.ts";
