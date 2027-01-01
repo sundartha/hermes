@@ -72,14 +72,14 @@ after(async () => {
 });
 
 const userContent = () => lastRequest.messages[0].content;
-async function eingabeFuer(call, startedAt, createdAt) {
-  await sprachdienste.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt, createdAt });
+async function eingabeFuer(call, startedAt) {
+  await sprachdienste.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt });
   return userContent();
 }
 
 test("6028-1: die Zusammenfassung eines französischen Anrufs bekommt Richtung, Auftrag, Anruftag samt Zeitzone und beide Sprecher mit französischer Beschriftung", async () => {
   const call = await store.leseCall("call_gqp14_fr");
-  const zeilen = (await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined)).split("\n");
+  const zeilen = (await eingabeFuer(call, "2026-03-10T08:30:00Z")).split("\n");
   const { directionLabel, goalLabel, callDateLabel, agentRole, callerRole } = LOCALES.fr.prompt.summaryInput;
   const erwartet = [
     `${directionLabel} outbound`,
@@ -93,26 +93,24 @@ test("6028-1: die Zusammenfassung eines französischen Anrufs bekommt Richtung, 
 
 test("6028-1c: die Zusammenfassung eines eingehenden Anrufs bekommt die Richtung inbound", async () => {
   const call = await store.leseCall("call_gqp14_fr");
-  const [ersteZeile] = (await eingabeFuer({ ...call, direction: "inbound" }, "2026-03-10T08:30:00Z", undefined)).split("\n");
+  const [ersteZeile] = (await eingabeFuer({ ...call, direction: "inbound" }, "2026-03-10T08:30:00Z")).split("\n");
   const { directionLabel } = LOCALES.fr.prompt.summaryInput;
   assert.equal(ersteZeile, `${directionLabel} inbound`);
 });
 
-test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {
+test("6028-2: ohne Beginn des Anrufs entfällt die Zeile mit dem Anruftag", async () => {
   const call = await store.leseCall("call_gqp14_de");
-  const mitErstellung = await eingabeFuer(call, undefined, "2026-03-10T08:30:00Z");
-  assert.ok(mitErstellung.includes(`\n${ANRUFDATUM} Tuesday, 10 March 2026 (Europe/Berlin)\n`), mitErstellung);
-  const ohne = await eingabeFuer(call, undefined, undefined);
+  const ohne = await eingabeFuer(call, undefined);
   assert.ok(!ohne.includes(ANRUFDATUM), ohne);
 });
 
 test("6028-3: Wochentag und Datum gelten in der Zeitzone des Mandanten, auch wenn in UTC schon oder noch ein anderer Tag ist", async () => {
   const call = await store.leseCall("call_gqp14_de");
-  const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z", undefined);
+  const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z");
   assert.ok(berlin.includes("Wednesday, 11 March 2026 (Europe/Berlin)"), berlin);
   await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });
   try {
-    const newYork = await eingabeFuer(call, "2026-03-10T02:30:00Z", undefined);
+    const newYork = await eingabeFuer(call, "2026-03-10T02:30:00Z");
     assert.ok(newYork.includes("Monday, 9 March 2026 (America/New_York)"), newYork);
   } finally {
     await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });

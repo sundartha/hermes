@@ -267,11 +267,11 @@ test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein un
 
 test("Exa: Fehler werden als Grund gemeldet statt geworfen", async (t) => {
   await nachbau.bestelle({ ...SUCHE, status: HTTP_SERVER_ERROR, inhalt: "{}" });
-  assert.deepEqual(await exaSuche("x"), { ok: false, reason: "http_503" });
+  assert.deepEqual(await exaSuche("x"), { ok: false, fehler: "http_503" });
   await nachbau.bestelle({ ...SUCHE, status: HTTP_OK, inhalt: "kein json" });
-  assert.deepEqual(await exaSuche("x"), { ok: false, reason: "error" });
+  assert.deepEqual(await exaSuche("x"), { ok: false, fehler: "error" });
   const nachSchweigen = await schweigeBisZurFrist(t, nachbau, { weg: SUCHE, fristMs: LANGE_FRIST_MS, anfrage: () => exaSuche("x", LANGE_FRIST_MS) });
-  assert.deepEqual(nachSchweigen, { ok: false, reason: "timeout" });
+  assert.deepEqual(nachSchweigen, { ok: false, fehler: "timeout" });
 });
 
 test("Sucheingabe: eine Anrufer-Zeile ohne Text wird uebersprungen, die uebrigen zaehlen weiter", () => {
