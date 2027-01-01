@@ -144,8 +144,8 @@ to an external party on at least one path is `true`, even if some invocations se
   - `readOnlyHint: false` - each call writes to the call record: it sets the call's "client
     last polled" timestamp to the current time (`src/anrufdaten/anruf-schreiben.ts#noteConsultPoll`,
     called at `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`), and when it returns a question it records the time
-    that question was first delivered (`markConsultAskDelivered`,
-    `src/store/state-ops.js#markConsultAskDelivered`, called at `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`). Its
+    that question was first delivered (`zustellungSchreiben`,
+    `src/anrufdaten/rueckfrage.ts#zustellungSchreiben`, called at `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`). Its
     description says so ("Each call also writes to the call record ...").
   - `destructiveHint: false` - both writes only record that a client is polling and that a
     question reached it. Neither deletes or changes anything the user or the call produced, and
@@ -156,7 +156,7 @@ to an external party on at least one path is `true`, even if some invocations se
     does not contact the carrier or the person on the call, and the two timestamps it writes
     are not passed on to anyone.
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
-    (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
+    (`src/anrufdaten/rueckfrage.ts#zustellungSchreiben`). The only write that happens on every call is the poll
     timestamp on the call record, which each call overwrites with the current time
     (`src/anrufdaten/anruf-schreiben.ts#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.

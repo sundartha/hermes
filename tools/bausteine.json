@@ -197,12 +197,7 @@
       "baustein": "rueckfrage",
       "zweck": "Rückfragen während des Anrufs.",
       "quellen": ["src/consult/"],
-      "eingaenge": [
-        "src/consult/eingang.ts",
-        "src/consult/delivery.ts",
-        "src/consult/gate.ts",
-        "src/consult/in-call.ts"
-      ],
+      "eingaenge": ["src/consult/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/consult/question\\.[jt]s$"
@@ -334,9 +329,7 @@
       ]
     }
   ],
-  "altlast": [
-    { "von": "posteingang", "nach": "anrufe" }
-  ],
+  "altlast": [],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
     "^src/utils/eingang\\.ts$",

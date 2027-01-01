@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 
-import { consultAllowedForCall } from "../../src/consult/gate.ts";
+import { consultAllowedForCall } from "../../src/consult/eingang.ts";
 
 import { pinConfig, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { AGENT_DATEIEN, ZUORDNUNG_PFAD, agentKonfig, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";

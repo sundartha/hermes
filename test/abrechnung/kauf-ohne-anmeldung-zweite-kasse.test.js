@@ -140,3 +140,15 @@ test("Stripe nennt nach dem Bezahlen die Abos nicht: Öffnen und Knopf antworten
   assert.deepEqual(antworten, [STRIPE_GESTOERT, STRIPE_GESTOERT]);
   assert.equal(await kassenZahl(), bisher);
 });
+
+test("Der Besucher hat bezahlt, aber Stripe nennt zu seiner Kasse keinen Kunden: Öffnen und Vorprüfung antworten 502, statt auf Verdacht ein zweites Mal zu verkaufen", async () => {
+  const { browser, kasse } = await kauft("kunde_fehlt");
+  const bisher = await kassenZahl();
+  const ohneKunden = { methode: "GET", pfad: `/v1/checkout/sessions/${kasse.id}`, status: 200, inhalt: JSON.stringify({ ...(await kasseBeiStripe(kasse.id)), customer: null }) };
+  const bestellung = await nachbau.bestelle({ ...ohneKunden, anzahl: "alle" });
+
+  const antworten = { vorpruefung: kurz(await browser.pruefeVorab()), oeffnen: kurz(await browser.oeffne("business")) };
+  await nachbau.nimmZurueck(bestellung);
+
+  assert.deepEqual({ ...antworten, kassen: await kassenZahl() }, { vorpruefung: STRIPE_GESTOERT, oeffnen: STRIPE_GESTOERT, kassen: bisher });
+});

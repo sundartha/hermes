@@ -76,7 +76,7 @@ function welt(t, { liesStaende = speicher.anrufStaende, ...ersetzt } = {}) {
   };
 }
 
-const andereInstanzHoltAb = ({ callId }) => speicher.markConsultAskDelivered(callId, "c0");
+const andereInstanzHoltAb = ({ callId, tenantId }) => speicher.zustellungSchreiben(callId, tenantId, "c0");
 const andereInstanzQuittiert = ({ callId }) => speicher.ackConsult(callId, { eventId: "c0" });
 const andereInstanzAntwortet = ({ callId }) =>
   speicher.answerConsult(callId, { eventId: "c0", facts: [ANTWORT], nowMs: 0, openMs: 1 });
@@ -274,6 +274,21 @@ test("Hängt die gemeinsame Abfrage, während die Rückfrage abgeholt wird, wart
   assert.equal(wartender.antwort, "timeout: not_acked");
   abfrage.lage.oeffnen();
   await datenbankRuhig();
+});
+
+test("Sind zwei Rückfragen offen und der Auftraggeber holt nur die erste ab, endet das Warten auf die zweite an der Zustellfrist mit not_delivered", GRENZE, async (t) => {
+  const { takte, fragt } = welt(t);
+  const anruf = await laufenderAnruf();
+  const ersteRueckfrage = await fragt(anruf);
+  const zweiteRueckfrage = await fragt(anruf);
+  await andereInstanzHoltAb(anruf);
+  await takte(TAKTE_BIS_ZUR_ZUSTELLFRIST);
+  assert.deepEqual(
+    { erste: ersteRueckfrage.antwort, zweite: zweiteRueckfrage.antwort },
+    { erste: WARTET, zweite: "timeout: not_delivered" },
+  );
+  await takte(TAKTE_BIS_ZUR_ZUSTELLFRIST);
+  assert.equal(ersteRueckfrage.antwort, "timeout: not_acked");
 });
 
 test("Lässt sich der Anruf ab der gestellten Rückfrage nicht mehr lesen, endet das Warten an der Zustellfrist mit not_delivered statt mit einem Fehler", GRENZE, async (t) => {

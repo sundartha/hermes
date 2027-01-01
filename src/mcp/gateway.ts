@@ -1,4 +1,4 @@
-import { CONSULT_POLL_ABORT_MS, NO_EVENT } from "../consult/delivery.ts";
+import { CONSULT_POLL_ABORT_MS, NO_EVENT } from "../consult/eingang.ts";
 import { resolveGatewayUrl, config } from "../config.ts";
 import { placeCallHopFristMs } from "../anrufe/eingang.ts";
 import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
