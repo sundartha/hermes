@@ -481,6 +481,41 @@ test("T-AC2-03: exchange ohne user in der Antwort -> klarer Fehler, kein undefin
   );
 });
 
+test("Wer bei WorkOS weder Namen noch Sprache hinterlegt hat, kann sich trotzdem anmelden", async () => {
+  const { _fetch } = captureFetch({
+    json: {
+      user: {
+        id: "user_ohne_profil",
+        email: "kunde@firma.de",
+        email_verified: true,
+        first_name: null,
+        last_name: null,
+        locale: null,
+      },
+    },
+  });
+
+  const anmeldung = await makeOidc(OIDC_CFG, { _fetch }).exchange({ code: "c", verifier: "v" });
+
+  assert.deepEqual(anmeldung, { claims: { sub: "user_ohne_profil", email: "kunde@firma.de" }, workosSessionId: null });
+});
+
+for (const { fall, kennung } of [
+  { fall: "ohne Nutzerkennung", kennung: {} },
+  { fall: "mit leerer Nutzerkennung", kennung: { id: "" } },
+  { fall: "mit einer Zahl als Nutzerkennung", kennung: { id: 4711 } },
+]) {
+  test(`Antwortet WorkOS ${fall}, scheitert die Anmeldung, und die Meldung nennt keine Kundendaten`, async () => {
+    const { _fetch } = captureFetch({ json: { user: { ...kennung, email: "kunde@firma.de", email_verified: true } } });
+
+    await assert.rejects(makeOidc(OIDC_CFG, { _fetch }).exchange({ code: "c", verifier: "v" }), (fehler) => {
+      assert.match(fehler.message, /user\.id fehlt/);
+      assert.doesNotMatch(fehler.message, /kunde@firma\.de|4711/);
+      return true;
+    });
+  });
+}
+
 test("T-AC2-04: exchange mit non-JSON-Body (r.json wirft) -> gefangen, kein undefined-Crash", async () => {
   const _fetch = async () => ({
     ok: true,
