@@ -5,7 +5,8 @@ import { TENANT_STATUS, isKnownPlanSlug } from "../begriffe/eingang.ts";
 import {
   auditAuthFailed,
   AUTH_FAILED_GRUND,
-  pruefeKoerper,
+  antworteFehler,
+  fehlerText,
   jetztMs,
   createRateLimiter,
   HTTP_BAD_REQUEST,
@@ -38,25 +39,27 @@ export const LOGIN_ROUTE = "/auth/login";
 const RETRY_PARAM = "retry";
 const STATE_RETRY_MARKER = "~retry";
 const markRetryState = (token) => token + STATE_RETRY_MARKER;
-const isRetryState = (state) => String(state ?? "").endsWith(STATE_RETRY_MARKER);
 const STATE_TRENNER = "~";
 const GUTSCHEIN_VORSILBE = "g.";
 const GUTSCHEIN = z.string().regex(/^[A-Za-z0-9_-]{1,500}$/);
-function gepruefteAuswahl({ tarif, gutschein }) {
-  if (!isKnownPlanSlug(tarif)) return {};
-  const code = GUTSCHEIN.safeParse(gutschein);
-  return { tarif, ...(code.success && { gutschein: code.data }) };
+const AUSWAHL = z.object({
+  tarif: z.string().refine(isKnownPlanSlug),
+  gutschein: GUTSCHEIN.optional().catch(undefined),
+});
+function gepruefteAuswahl(eingabe) {
+  const gewaehlt = AUSWAHL.safeParse(eingabe);
+  if (!gewaehlt.success) return {};
+  const { tarif, gutschein } = gewaehlt.data;
+  return { tarif, ...(gutschein && { gutschein }) };
 }
 const stateMitAuswahl = (token, { tarif, gutschein }) =>
   [token, tarif, gutschein && `${GUTSCHEIN_VORSILBE}${gutschein}`].join(STATE_TRENNER);
-const AUSWAHL_IM_STATE = z
-  .string()
-  .catch("")
-  .transform((state) => {
-    const teile = state.split(STATE_TRENNER);
-    const gutschein = teile.find((teil) => teil.startsWith(GUTSCHEIN_VORSILBE))?.slice(GUTSCHEIN_VORSILBE.length);
-    return gepruefteAuswahl({ tarif: teile.find(isKnownPlanSlug), gutschein });
-  });
+const STATE = z.string().catch("");
+const AUSWAHL_IM_STATE = STATE.transform((state) => {
+  const teile = state.split(STATE_TRENNER);
+  const gutschein = teile.find((teil) => teil.startsWith(GUTSCHEIN_VORSILBE))?.slice(GUTSCHEIN_VORSILBE.length);
+  return gepruefteAuswahl({ tarif: teile.find(isKnownPlanSlug), gutschein });
+});
 function anmeldePfad(auswahl, { neustart = false } = {}) {
   const abfrage = new URLSearchParams({ ...auswahl, ...(neustart && { [RETRY_PARAM]: "1" }) }).toString();
   return abfrage ? `${LOGIN_ROUTE}?${abfrage}` : LOGIN_ROUTE;
@@ -93,22 +96,49 @@ function merkeAuswahl(res, auswahl, { secret, ttlSeconds }) {
 }
 
 function rejectCsrf(res) {
-  return res.status(HTTP_BAD_REQUEST).send(ERROR_CSRF_STATE_INVALID);
+  res.status(HTTP_BAD_REQUEST).send(ERROR_CSRF_STATE_INVALID);
 }
 
 function recoverLogin(req, res) {
-  const auswahl = AUSWAHL_IM_STATE.parse(req.query.state);
-  if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(sessionExpiredPage(anmeldePfad(auswahl)));
-  return res.redirect(HTTP_FOUND, anmeldePfad(auswahl, { neustart: true }));
+  const auswahl = AUSWAHL_IM_STATE.parse(req.query["state"]);
+  if (STATE.parse(req.query["state"]).endsWith(STATE_RETRY_MARKER)) {
+    res.status(HTTP_OK).send(sessionExpiredPage(anmeldePfad(auswahl)));
+    return;
+  }
+  res.redirect(HTTP_FOUND, anmeldePfad(auswahl, { neustart: true }));
 }
 
-export function makeWebAuthRoutes(deps) {
-  const { secret, redirectUri, ttlSeconds, oidc, accounts, sessions, audit, bezahlPfad } = deps;
-  const postLoginPath = deps.postLoginPath || "/";
-  const postLogoutUrl = deps.postLogoutUrl;
+async function meldeAb({ secret, sessions, oidc, postLogoutUrl, loginCookieTtlSeconds }, req, res) {
+  const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
+  const sitzung = sessionId ? await sessions.get(sessionId) : null;
+  if (sessionId) await sessions.invalidateById(sessionId);
+  clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
+  merkeAuswahl(res, gepruefteAuswahl(req.body), { secret, ttlSeconds: loginCookieTtlSeconds });
+  if (!sitzung?.workosSessionId) {
+    res.status(HTTP_NO_CONTENT).end();
+    return;
+  }
+  res
+    .status(HTTP_OK)
+    .json({ logoutUrl: oidc.sessionLogoutUrl({ workosSessionId: sitzung.workosSessionId, returnTo: postLogoutUrl }) });
+}
+
+export function makeWebAuthRoutes({
+  secret,
+  redirectUri,
+  ttlSeconds,
+  oidc,
+  accounts,
+  sessions,
+  audit,
+  bezahlPfad,
+  postLoginPath = "/",
+  postLogoutUrl,
+  applyTenantIdentity = () => Promise.resolve(),
+  loginCookieTtlSeconds = DEFAULT_LOGIN_COOKIE_TTL_SECONDS,
+  devLoginEnabled,
+}) {
   const zielNachAnmeldung = (auswahl) => (auswahl.tarif && bezahlPfad ? bezahlPfad(auswahl) : postLoginPath);
-  const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
-  const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
   const begrenzer = createRateLimiter(config.safety.rateLimitPerMin);
 
@@ -117,10 +147,10 @@ export function makeWebAuthRoutes(deps) {
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
     setzeSitzungsCookie(res, { id, secret, ttlSeconds });
-    return { tenantId, id };
+    return { tenantId };
   }
 
-  router.get(LOGIN_ROUTE, begrenzer, async (req, res) => {
+  async function beginneAnmeldung(req, res) {
     const { verifier, challenge } = makePkce();
     const stateToken = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
     const gewaehlt = stateMitAuswahl(stateToken, auswahlFuerAnmeldung(req, secret));
@@ -138,38 +168,26 @@ export function makeWebAuthRoutes(deps) {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_SERVER_ERROR).send(ERROR_LOGIN_FAILED);
     }
-  });
+  }
 
-  router.get("/auth/callback", begrenzer, async (req, res) => {
+  async function beendeAnmeldung(req, res) {
     const signedState = readCookie(req, "oauth_state");
-    if (signedState === null) return recoverLogin(req, res);
+    if (signedState === null) {
+      recoverLogin(req, res);
+      return;
+    }
     const stateFromCookie = verifyValue(signedState, secret);
-    if (!stateFromCookie || stateFromCookie !== req.query.state) {
-      return rejectCsrf(res);
-    }
-
     const nonce = readSignedCookie(req, "oidc_nonce", secret);
-    if (!nonce) {
-      return rejectCsrf(res);
-    }
-
     const verifier = readSignedCookie(req, "pkce_verifier", secret);
-
-    const code = NICHTLEERER_TEXT.safeParse(req.query.code);
-    if (!verifier || !code.success) {
-      return rejectCsrf(res);
+    const code = NICHTLEERER_TEXT.safeParse(req.query["code"]);
+    if (!stateFromCookie || stateFromCookie !== req.query["state"] || !nonce || !verifier || !code.success) {
+      rejectCsrf(res);
+      return;
     }
 
     try {
       const { claims, workosSessionId } = await oidc.exchange({ code: code.data, verifier });
-      const { tenantId } = await mintSession(res, {
-        sub: claims.sub,
-        email: claims.email,
-        firstName: claims.firstName,
-        lastName: claims.lastName,
-        sprache: claims.sprache,
-        workosSessionId,
-      });
+      const { tenantId } = await mintSession(res, { ...claims, workosSessionId });
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
       clearCookies(res, [...LOGIN_FLOW_COOKIE_NAMES, AUSWAHL_COOKIE]);
       res.redirect(HTTP_FOUND, zielNachAnmeldung(AUSWAHL_IM_STATE.parse(stateFromCookie)));
@@ -177,33 +195,27 @@ export function makeWebAuthRoutes(deps) {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_UNAUTHORIZED).send(ERROR_LOGIN_FAILED);
     }
-  });
+  }
 
-  router.post("/auth/logout", async (req, res) => {
-    const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
-    let workosSessionId = null;
-    if (sessionId) {
-      const row = await sessions.get(sessionId);
-      workosSessionId = row ? row.workosSessionId : null;
-      await sessions.invalidateById(sessionId);
-    }
-    clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
-    merkeAuswahl(res, gepruefteAuswahl(req.body ?? {}), { secret, ttlSeconds: loginCookieTtlSeconds });
-    if (!workosSessionId) return res.status(HTTP_NO_CONTENT).end();
-    res
-      .status(HTTP_OK)
-      .json({ logoutUrl: oidc.sessionLogoutUrl({ workosSessionId, returnTo: postLogoutUrl }) });
-  });
+  async function meldeTestkontoAn(req, res) {
+    await mintSession(res, DEV_LOGIN_SCHEMA.parse(req.body));
+    res.redirect(HTTP_FOUND, postLoginPath);
+  }
 
-  if (deps.devLoginEnabled) {
-    router.post("/auth/dev-login", async (req, res) => {
-      try {
-        const { sub, email } = pruefeKoerper(res, { schema: DEV_LOGIN_SCHEMA }, req.body);
-        await mintSession(res, { sub, email });
-        res.redirect(HTTP_FOUND, postLoginPath);
-      } catch {
+  router.get(LOGIN_ROUTE, begrenzer, (req, res, next) => {
+    beginneAnmeldung(req, res).catch(next);
+  });
+  router.get("/auth/callback", begrenzer, (req, res, next) => {
+    beendeAnmeldung(req, res).catch(next);
+  });
+  router.post("/auth/logout", (req, res, next) => {
+    meldeAb({ secret, sessions, oidc, postLogoutUrl, loginCookieTtlSeconds }, req, res).catch(next);
+  });
+  if (devLoginEnabled) {
+    router.post("/auth/dev-login", (req, res) => {
+      meldeTestkontoAn(req, res).catch(() => {
         res.status(HTTP_SERVER_ERROR).send("dev-login fehlgeschlagen");
-      }
+      });
     });
   }
 
@@ -235,27 +247,31 @@ const PENDING_ALLOWED_STATUS = Object.freeze(
 
 function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) {
   return function makeWebAuthMiddleware(deps) {
-    async function webAuthGateMiddleware(req, res, next) {
-      try {
-        const ctx = await resolveWebSession(deps, req);
-        if (!ctx && besucherErlaubt) return next();
-        if (!ctx) {
-          auditAuthFailed(req, AUTH_FAILED_GRUND.NO_SESSION);
-          return res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
-        }
-        if (!statusAllowed(ctx.acct.status)) {
-          auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ACTIVE);
-          return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
-        }
-        Object.assign(req, { tenant: tenantContextOf(ctx) });
+    async function pruefeZugang(req, res, next) {
+      const ctx = await resolveWebSession(deps, req);
+      if (!ctx && besucherErlaubt) {
         next();
-      } catch (err) {
-        next(err);
+        return;
       }
+      if (!ctx) {
+        auditAuthFailed(req, AUTH_FAILED_GRUND.NO_SESSION);
+        antworteFehler(res, HTTP_UNAUTHORIZED, "unauthorized");
+        return;
+      }
+      if (!statusAllowed(ctx.acct.status)) {
+        auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ACTIVE);
+        antworteFehler(res, HTTP_FORBIDDEN, "forbidden");
+        return;
+      }
+      Object.assign(req, { tenant: tenantContextOf(ctx) });
+      next();
+    }
+    function webAuthGateMiddleware(req, res, next) {
+      pruefeZugang(req, res, next).catch(next);
     }
     if (!besucherErlaubt) return webAuthGateMiddleware;
     return function besucherOderKundeMiddleware(req, res, next) {
-      return webAuthGateMiddleware(req, res, next);
+      webAuthGateMiddleware(req, res, next);
     };
   };
 }
@@ -268,11 +284,21 @@ export const webAuthAllowPending = webAuthWithStatusGate(pendingErlaubt);
 
 export const webAuthOderBesucher = webAuthWithStatusGate(pendingErlaubt, { besucherErlaubt: true });
 
+const RECHTE = z.object({
+  tenant: z.object({
+    role: z.string().nullish(),
+    email: z.string().nullish(),
+    kaufUnbestaetigt: z.boolean().nullish(),
+  }),
+});
+const HANDELNDER = z.object({ tenant: z.object({ sub: z.string() }) });
+
 const nurWenn = (darf) => ({ adminEmails }) =>
   function adminOnlyMiddleware(req, res, next) {
-    if (!darf(req.tenant, adminEmails)) {
+    if (!darf(RECHTE.safeParse(req).data?.tenant, adminEmails)) {
       auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ADMIN);
-      return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
+      antworteFehler(res, HTTP_FORBIDDEN, "forbidden");
+      return;
     }
     next();
   };
@@ -281,47 +307,51 @@ export const adminOnly = nurWenn(istBetreiber);
 
 export const nurEingetragene = nurWenn(istEingetragen);
 
+function meldeAdminFehler(was, res) {
+  return (fehler) => {
+    console.error(`[admin] ${was}`, fehlerText(fehler));
+    antworteFehler(res, HTTP_SERVER_ERROR, "internal_error");
+  };
+}
+
 export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw, store }) {
+  async function zeigeKunden(res) {
+    res.json({ tenants: await accounts.listTenants() });
+  }
+
+  async function schalteFrei(req, res) {
+    const { sub } = HANDELNDER.parse(req).tenant;
+    const tenantId = req.params.id;
+    if (!(await accounts.setStatus(tenantId, TENANT_STATUS.ACTIVE))) {
+      antworteFehler(res, HTTP_NOT_FOUND, "tenant_not_found");
+      return;
+    }
+    await store.clearSuspendedAt(tenantId);
+    await audit.record({ actorSub: sub, tenantId, action: "tenant_approve" });
+    res.json({ tenantId, status: TENANT_STATUS.ACTIVE });
+  }
+
+  async function sperre(req, res) {
+    const { sub } = HANDELNDER.parse(req).tenant;
+    const tenantId = req.params.id;
+    if (!(await accounts.setStatus(tenantId, TENANT_STATUS.SUSPENDED))) {
+      antworteFehler(res, HTTP_NOT_FOUND, "tenant_not_found");
+      return;
+    }
+    await sessions.invalidateByTenant(tenantId);
+    await audit.record({ actorSub: sub, tenantId, action: "tenant_suspend" });
+    res.json({ tenantId, status: TENANT_STATUS.SUSPENDED });
+  }
+
   const router = Router();
-  router.get("/api/admin/tenants", webAuthMw, adminMw, async (req, res) => {
-    try {
-      res.json({ tenants: await accounts.listTenants() });
-    } catch (fehler) {
-      console.error("[admin] list", fehler.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
+  router.get("/api/admin/tenants", webAuthMw, adminMw, (_req, res) => {
+    zeigeKunden(res).catch(meldeAdminFehler("list", res));
   });
-  router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, async (req, res) => {
-    try {
-      const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.ACTIVE);
-      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
-      await store.clearSuspendedAt(req.params.id);
-      await audit.record({
-        actorSub: req.tenant.sub,
-        tenantId: req.params.id,
-        action: "tenant_approve",
-      });
-      res.json({ tenantId: req.params.id, status: TENANT_STATUS.ACTIVE });
-    } catch (fehler) {
-      console.error("[admin] approve", fehler.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
+  router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, (req, res) => {
+    schalteFrei(req, res).catch(meldeAdminFehler("approve", res));
   });
-  router.post("/api/admin/tenants/:id/suspend", webAuthMw, adminMw, async (req, res) => {
-    try {
-      const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.SUSPENDED);
-      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
-      await sessions.invalidateByTenant(req.params.id);
-      await audit.record({
-        actorSub: req.tenant.sub,
-        tenantId: req.params.id,
-        action: "tenant_suspend",
-      });
-      res.json({ tenantId: req.params.id, status: TENANT_STATUS.SUSPENDED });
-    } catch (fehler) {
-      console.error("[admin] suspend", fehler.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
+  router.post("/api/admin/tenants/:id/suspend", webAuthMw, adminMw, (req, res) => {
+    sperre(req, res).catch(meldeAdminFehler("suspend", res));
   });
   return router;
 }
