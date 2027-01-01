@@ -38,7 +38,6 @@ import { macheNummernSql, zeileZuNummer } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
-import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 
 import {
   gebuehrBuchen,
@@ -123,7 +122,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {
@@ -143,7 +142,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     nummernSql: () => nummernSql,
     nummernkaufSql: () => nummernkaufSql,
     ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
-    ...plattformBindungMethoden(kontext),
 
     ...kostenBudgetMethoden(kontext),
     ...nutzungsereignisMethoden(kontext),
@@ -195,15 +193,6 @@ function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
     numberRecordByE164: async (e164, nurUnter) => (e164 ? nummernSql.nummerZurRufnummer(e164, nurUnter) : null),
-  };
-}
-
-function plattformBindungMethoden({ plattformNutzung }) {
-  return {
-    plattformBindungenLesen: () => plattformNutzung.lesen(),
-    plattformBindungenAbgleichen: (gewuenscht) => plattformNutzung.abgleichen(gewuenscht),
-    eigenePlattformBindungenSchliessen: (nummer) => plattformNutzung.eigeneSchliessen(nummer),
-    plattformBindungenWiederOeffnen: (ids) => plattformNutzung.wiederOeffnen(ids),
   };
 }
 

@@ -334,10 +334,6 @@ export const {
   ersatzAnfordern,
   seedBootstrapNumber,
   bootstrapTenant,
-  plattformBindungenLesen,
-  plattformBindungenAbgleichen,
-  eigenePlattformBindungenSchliessen,
-  plattformBindungenWiederOeffnen,
 
   trackUsage,
   usageOf,
