@@ -2,10 +2,17 @@ import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import { abrechnungsdaten } from "./abrechnungsdaten.ts";
-import { buchungVerloren } from "./nutzung-ablage.ts";
-import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./nutzung-regeln.ts";
+import { buchungVerloren, type Verlust } from "./nutzung-ablage.ts";
+import { aiCostCents, inputTokensOf, tokenCostMicroCents, type Tokens } from "./nutzung-regeln.ts";
 
-function meterAiTokens({ tenantId, callId, tokens }) {
+interface Zuordnung {
+  tenantId: string;
+  callId: string | null;
+}
+
+type Modellverbrauch = Omit<Tokens, "model"> & { billingModelId: string };
+
+function meterAiTokens({ tenantId, callId, tokens }: Zuordnung & { tokens: Tokens }): Promise<void> {
   return abrechnungsdaten.recordUsageEventOhneVormerkung({
     tenantId,
     callId,
@@ -16,7 +23,7 @@ function meterAiTokens({ tenantId, callId, tokens }) {
   });
 }
 
-function billedTokens(usage) {
+function billedTokens(usage: Modellverbrauch): Tokens {
   return {
     inputUncachedTokens: usage.inputUncachedTokens,
     inputCacheWriteTokens: usage.inputCacheWriteTokens,
@@ -26,16 +33,15 @@ function billedTokens(usage) {
   };
 }
 
-async function ohneAbbruch(verlust, buchung) {
+async function ohneAbbruch(verlust: Verlust, buchung: () => Promise<void>): Promise<void> {
   try {
-    return await buchung();
+    await buchung();
   } catch (fehler) {
     buchungVerloren(verlust, fehler);
-    return false;
   }
 }
 
-async function ereignisBuchen({ tenantId, callId, tokens }) {
+async function ereignisBuchen({ tenantId, callId, tokens }: Zuordnung & { tokens: Tokens }): Promise<void> {
   try {
     await meterAiTokens({ tenantId, callId, tokens });
   } catch (fehler) {
@@ -49,7 +55,7 @@ async function ereignisBuchen({ tenantId, callId, tokens }) {
   }
 }
 
-function tokenBuchen({ tenantId, callId = null, tokens }) {
+function tokenBuchen({ tenantId, callId, tokens }: Zuordnung & { tokens: Tokens }): Promise<void> {
   const cfg = konfiguration().llm;
   return ohneAbbruch(
     { tenantId, callId, kante: "trackUsage", betrag: tokenCostMicroCents(tokens, cfg) },
@@ -57,7 +63,7 @@ function tokenBuchen({ tenantId, callId = null, tokens }) {
   );
 }
 
-export async function bookTokenUsage({ tenantId, callId, usage }) {
+export async function bookTokenUsage({ tenantId, callId, usage }: Zuordnung & { usage: Modellverbrauch }): Promise<void> {
   try {
     const tokens = billedTokens(usage);
     await tokenBuchen({ tenantId, callId, tokens });
@@ -67,11 +73,11 @@ export async function bookTokenUsage({ tenantId, callId, usage }) {
   }
 }
 
-export async function bookEstimatedTokenUsage({ tenantId, usage }) {
-  return tokenBuchen({ tenantId, tokens: billedTokens(usage) });
+export async function bookEstimatedTokenUsage({ tenantId, usage }: { tenantId: string; usage: Modellverbrauch }): Promise<void> {
+  await tokenBuchen({ tenantId, callId: null, tokens: billedTokens(usage) });
 }
 
-function gebuehrBuchen({ tenantId, callId = null, cents }) {
+function gebuehrBuchen({ tenantId, callId, cents }: Zuordnung & { cents: number }): Promise<void> {
   return ohneAbbruch({ tenantId, callId, kante: "addResearchFeeCostCents", betrag: cents }, () =>
     abrechnungsdaten.addResearchFeeCostCents(tenantId, cents),
   );
@@ -79,7 +85,15 @@ function gebuehrBuchen({ tenantId, callId = null, cents }) {
 
 const ESTIMATE_CHARS_PER_TOKEN = 3;
 
-export function estimatedAbortUsage({ promptChars, maxTokens, billingModelId }) {
+export function estimatedAbortUsage({
+  promptChars,
+  maxTokens,
+  billingModelId,
+}: {
+  promptChars: number;
+  maxTokens: number;
+  billingModelId: string;
+}): Modellverbrauch & { estimated: true } {
   return {
     inputUncachedTokens: Math.ceil(promptChars / ESTIMATE_CHARS_PER_TOKEN),
     inputCacheWriteTokens: 0,
@@ -90,11 +104,11 @@ export function estimatedAbortUsage({ promptChars, maxTokens, billingModelId }) 
   };
 }
 
-export function bookResearchSearchFee({ tenantId, callId, searches }) {
-  if (!searches) return Promise.resolve(false);
-  return gebuehrBuchen({ tenantId, callId, cents: searches * konfiguration().research.researchSearchFeeCents });
+export async function bookResearchSearchFee({ tenantId, callId, searches }: Zuordnung & { searches: number }): Promise<void> {
+  if (!searches) return;
+  await gebuehrBuchen({ tenantId, callId, cents: searches * konfiguration().research.researchSearchFeeCents });
 }
 
-export function bookLookupSearchFee({ tenantId, callId }) {
+export function bookLookupSearchFee({ tenantId, callId }: Zuordnung): Promise<void> {
   return gebuehrBuchen({ tenantId, callId, cents: konfiguration().research.lookupSearchFeeCents });
 }

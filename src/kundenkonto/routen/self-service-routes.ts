@@ -12,6 +12,7 @@ import {
 import {
   seitenSprache,
   tenantQuotaView,
+  type Kontingentspeicher,
   minutenpaketAngebot,
   statuszeileAusKopie,
   hasCardOnFile,
@@ -64,6 +65,7 @@ type Kundenspeicher = Pick<
   "aboGelesen" | "handyBestaetigen" | "handyFensterOeffnen" | "kundeMitAbo" | "privateNummerLoeschen" | "tenantContext" | "updateSettings"
 > &
   Pick<typeof anrufdaten, "anrufeFuerAnsicht"> &
+  Kontingentspeicher &
   Parameters<typeof upcomingCalendar>[0] & {
     aktiveNummerVon: (tenantId: string) => Promise<unknown>;
     nummernsicht: (tenantId: string) => Promise<Nummernsicht>;

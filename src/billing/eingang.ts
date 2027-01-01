@@ -36,8 +36,9 @@ export {
   bookResearchSearchFee,
   bookTokenUsage,
   estimatedAbortUsage,
-} from "./llm-usage.js";
-export { planUsagePercent, quotaView, tenantQuotaView } from "./meter.js";
+} from "./llm-usage.ts";
+export { planUsagePercent, quotaView, tenantQuotaView } from "./meter.ts";
+export type { Kontingentspeicher, Kontingentstand } from "./meter.ts";
 export { gesprocheneMinuten, makeMetering, voiceMinutesOf } from "./metering.ts";
 export type { Nachbuchung } from "./metering.ts";
 export { requirePublicUrl } from "./payment-gate.ts";

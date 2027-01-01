@@ -167,7 +167,7 @@ export const KOSTENARTEN = Object.freeze({
       "tragen).",
   },
   [KOSTENART.AI_TOKEN]: {
-    quelle: "eigen, meterAiTokens (llm-usage.js) -> trackUsage -> nutzungBuchen (nutzung-ablage.ts)",
+    quelle: "eigen, meterAiTokens (llm-usage.ts) -> trackUsage -> nutzungBuchen (nutzung-ablage.ts)",
     waehrung: "Bucket (EUR-Cent)",
     pflicht: false,
     preisquelle:
@@ -178,7 +178,7 @@ export const KOSTENARTEN = Object.freeze({
       "Turn-Schleife auf dieselbe Gate-Achse (bookTokenUsage/bookEstimatedTokenUsage).",
   },
   [KOSTENART.RESEARCH_FEE]: {
-    quelle: "eigen, addResearchFeeCostCents -> nutzungBuchen (nutzung-ablage.ts), Aufrufer llm-usage.js",
+    quelle: "eigen, addResearchFeeCostCents -> nutzungBuchen (nutzung-ablage.ts), Aufrufer llm-usage.ts",
     waehrung: "Bucket (EUR-Cent)",
     pflicht: false,
     preisquelle:

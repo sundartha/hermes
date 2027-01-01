@@ -17,8 +17,8 @@ export function rohwerteResearch(
 ): {
   researchEnabled: boolean;
   researchMaxUses: number;
-  researchSearchFeeCents: number | undefined;
-  lookupSearchFeeCents: number | undefined;
+  researchSearchFeeCents: number;
+  lookupSearchFeeCents: number;
   exaApiKey: string;
   exaApiBase: string;
 } {
