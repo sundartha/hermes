@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { config } from "../../../config.ts";
+import { antwortJson, felder } from "./antwort.ts";
 import { assertTelnyxOk } from "./errors.ts";
 import { ANRUF_STEUERN_FRIST_MS } from "../../../begriffe/eingang.ts";
 import { HTTP_NOT_FOUND, anfrage } from "../../../utils/eingang.ts";
@@ -21,19 +22,13 @@ const REDIRECT_URL_METHOD = "POST";
 
 const ATTACH_STATUS = { attachStatus: true };
 
-const LEITUNG = z.object({
+const RESSOURCE = felder({
   data: z.unknown(),
   call_control_id: z.unknown(),
   is_alive: z.unknown(),
   status: z.unknown(),
   end_time: z.unknown(),
 });
-const RESSOURCE = LEITUNG.or(
-  z
-    .unknown()
-    .refine((wert) => wert !== null, "Telnyx: Antwort ist JSON null")
-    .transform(() => LEITUNG.parse({})),
-);
 
 function headers(contentType = FORM_HEADERS_TYPE) {
   return { Authorization: `Bearer ${config.telephony.telnyxApiKey}`, "Content-Type": contentType };
@@ -44,8 +39,7 @@ function logCallControlOk(op, status, ccidPresent) {
 }
 
 async function parseTelnyxResource(res) {
-  const json = await res.json().catch(() => ({}));
-  const antwort = RESSOURCE.parse(json);
+  const antwort = RESSOURCE.parse(await antwortJson(res));
   return antwort.data ? RESSOURCE.parse(antwort.data) : antwort;
 }
 

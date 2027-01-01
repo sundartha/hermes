@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { antwortJson, felder } from "./antwort.ts";
 import { assertTelnyxOk } from "./errors.ts";
 import {
   parseDecimalToMicroCents,
@@ -27,88 +29,125 @@ const RESOURCE_POLL_INTERVAL_MS = 1000;
 const NUMMERN_LESEN_FRIST_MS = 10_000;
 const NUMMER_FREIGEBEN_FRIST_MS = 15_000;
 const NUMMER_KAUFEN_FRIST_MS = 30_000;
+
+const TEXT = z.unknown().transform((wert) => {
+  const text = String(wert);
+  return wert ? text : "";
+});
+const EINTRAEGE = z.array(z.unknown());
+const EINTRAEGE_ODER_KEINE = EINTRAEGE.catch([]);
+
+const ANTWORT = felder({ data: z.unknown(), meta: z.unknown() });
+const SEITENANGABE = felder({ total_pages: z.unknown() });
+const TREFFER = felder({ phone_number: TEXT, cost_information: z.unknown() });
+const PREIS = felder({ currency: TEXT, upfront_cost: z.unknown(), monthly_cost: z.unknown() });
+const BESTELLUNG = felder({ status: TEXT, customer_reference: z.unknown(), phone_numbers: EINTRAEGE_ODER_KEINE });
+const NUMMER = felder({ id: TEXT, phone_number: TEXT });
+const BESTANDSNUMMER = felder({
+  id: z.unknown(),
+  phone_number: z.unknown(),
+  connection_id: z.unknown(),
+  purchased_at: z.unknown(),
+  created_at: z.unknown(),
+});
+
 const sleep = (ms) => new Promise((resolve) => stelleWecker(resolve, ms));
+
+const ersteNummer = ([erste]) => NUMMER.parse(erste ?? {}).phone_number;
+
+async function trefferListe(res) {
+  const { data } = ANTWORT.parse(await antwortJson(res));
+  return data ? EINTRAEGE.parse(data) : [];
+}
 
 async function resolveNumberId(e164) {
   for (let attempt = 0; attempt < RESOURCE_POLL_ATTEMPTS; attempt++) {
     const query = new URLSearchParams();
     query.set("filter[phone_number]", e164);
-    const res = await anfrage(`${url(NUMBERS_PATH)}?${query}`, {
+    const res = await anfrage(`${url(NUMBERS_PATH)}?${query.toString()}`, {
       headers: authHeaders(),
       fristMs: NUMMERN_LESEN_FRIST_MS,
     });
     await assertTelnyxOk(res, "resolveNumberId", INCLUDE_TELNYX_DETAIL);
-    const json = await res.json().catch(() => ({}));
-    const data = json.data || [];
-    const id = (data.find((d) => d.phone_number === e164) || data[0] || {}).id;
+    const eintraege = await trefferListe(res);
+    const passend = eintraege.find((eintrag) => NUMMER.parse(eintrag).phone_number === e164);
+    const { id } = NUMMER.parse(passend ?? eintraege[0]);
     if (id) return id;
     if (attempt < RESOURCE_POLL_ATTEMPTS - 1) await sleep(RESOURCE_POLL_INTERVAL_MS);
   }
   throw new Error("Telnyx orderNumber: phone_number-Ressource nicht aufloesbar (Order async pending)");
 }
 
+const alsFehler = (err) => (err instanceof Error ? err : new Error(String(err)));
+
 function markiereOffen(err) {
-  return Object.assign(err, { bestellungOffen: true });
+  return Object.assign(alsFehler(err), { bestellungOffen: true });
 }
 
 const vorlaeufig = (status) => status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR;
 
 function providerPriceOf(costInformation) {
   if (!costInformation) return null;
-  const currency = String(costInformation.currency || "").trim().toUpperCase();
-  const upfrontMicroCents = parseDecimalToMicroCents(costInformation.upfront_cost);
-  const monthlyMicroCents = parseDecimalToMicroCents(costInformation.monthly_cost);
+  const preis = PREIS.parse(costInformation);
+  const currency = preis.currency.trim().toUpperCase();
+  const upfrontMicroCents = parseDecimalToMicroCents(preis.upfront_cost);
+  const monthlyMicroCents = parseDecimalToMicroCents(preis.monthly_cost);
   if (!currency || upfrontMicroCents === null || monthlyMicroCents === null) return null;
   return { upfrontMicroCents, monthlyMicroCents, currency };
 }
 
-const alsNummer = (eintrag) => ({
-  id: eintrag.id,
-  e164: eintrag.phone_number ?? null,
-  connectionId: eintrag.connection_id ?? null,
-  gekauftAm: eintrag.purchased_at ?? eintrag.created_at ?? null,
-});
+function alsNummer(eintrag) {
+  const nummer = BESTANDSNUMMER.parse(eintrag);
+  return {
+    id: nummer.id,
+    e164: nummer.phone_number ?? null,
+    connectionId: nummer.connection_id ?? null,
+    gekauftAm: nummer.purchased_at ?? nummer.created_at ?? null,
+  };
+}
 
 async function nummernSeiteLesen(seite) {
   const query = new URLSearchParams();
   query.set("page[size]", String(NUMMERN_SEITENGROESSE));
   query.set("page[number]", String(seite));
-  const res = await anfrage(`${url(NUMBERS_PATH)}?${query}`, { headers: authHeaders(), fristMs: NUMMERN_LESEN_FRIST_MS });
+  const res = await anfrage(`${url(NUMBERS_PATH)}?${query.toString()}`, { headers: authHeaders(), fristMs: NUMMERN_LESEN_FRIST_MS });
   await assertTelnyxOk(res, "alleNummern", INCLUDE_TELNYX_DETAIL);
-  const json = await res.json().catch(() => null);
-  if (!Array.isArray(json?.data)) throw new Error("Telnyx alleNummern: Antwort ohne Liste");
-  const seiten = json.meta?.total_pages;
-  if (!Number.isInteger(seiten)) throw new Error("Telnyx alleNummern: Antwort ohne Seitenzahl");
-  return { eintraege: json.data, seiten };
+  const { data, meta } = ANTWORT.parse((await antwortJson(res)) ?? {});
+  const liste = EINTRAEGE.safeParse(data);
+  if (!liste.success) throw new Error("Telnyx alleNummern: Antwort ohne Liste");
+  const { total_pages: seiten } = SEITENANGABE.parse(meta ?? {});
+  if (typeof seiten !== "number" || !Number.isInteger(seiten)) throw new Error("Telnyx alleNummern: Antwort ohne Seitenzahl");
+  return { eintraege: liste.data, seiten };
 }
 
 export const telnyxNumberProvisioning = {
   async searchNumbers({ countryCode, type, limit = DEFAULT_SEARCH_LIMIT }) {
     assertKaufbaresLand(countryCode, "Telnyx searchNumbers");
     const query = new URLSearchParams();
-    query.set("filter[country_code]", countryCode);
+    query.set("filter[country_code]", String(countryCode));
     query.append("filter[features][]", "voice");
     query.set("filter[limit]", String(limit));
     if (type) query.set("filter[phone_number_type]", type);
-    const res = await anfrage(`${url(AVAILABLE_PATH)}?${query}`, {
+    const res = await anfrage(`${url(AVAILABLE_PATH)}?${query.toString()}`, {
       headers: authHeaders(),
       fristMs: NUMMERN_LESEN_FRIST_MS,
     });
     await assertTelnyxOk(res, "searchNumbers", SUCHE_FEHLER_MIT_STATUS);
-    const json = await res.json().catch(() => ({}));
-    return (json.data || []).map((d) => {
-      const available = { e164: d.phone_number };
-      const price = providerPriceOf(d.cost_information);
-      if (price) available.price = price;
-      return available;
+    return (await trefferListe(res)).map((eintrag) => {
+      const treffer = TREFFER.parse(eintrag);
+      const price = providerPriceOf(treffer.cost_information);
+      return { e164: treffer.phone_number, ...(price && { price }) };
     });
   },
 
   async orderNumber({ e164, connectionId, customerReference, freigabe }) {
     assertKaufbareRufnummer(e164, "Telnyx orderNumber");
     if (!customerReference) throw new Error("Telnyx orderNumber: customerReference fehlt");
-    const body = { phone_numbers: [{ phone_number: e164, ...(freigabe && { requirement_group_id: freigabe }) }], customer_reference: customerReference };
-    if (connectionId) body.connection_id = connectionId;
+    const body = {
+      phone_numbers: [{ phone_number: e164, ...(freigabe && { requirement_group_id: freigabe }) }],
+      customer_reference: customerReference,
+      ...(connectionId && { connection_id: connectionId }),
+    };
     const res = await anfrage(url(ORDERS_PATH), {
       method: "POST",
       headers: authHeaders(),
@@ -120,10 +159,11 @@ export const telnyxNumberProvisioning = {
     await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL).catch((err) => {
       throw vorlaeufig(res.status) ? markiereOffen(err) : err;
     });
-    const json = await res.json().catch(() => ({}));
-    if (json.data?.status === BESTELLSTATUS.GESCHEITERT)
+    const { data } = ANTWORT.parse(await antwortJson(res));
+    const bestellung = BESTELLUNG.parse(data ?? {});
+    if (bestellung.status === BESTELLSTATUS.GESCHEITERT)
       throw new Error("Telnyx orderNumber: Bestellung mit Status failure");
-    const orderedE164 = (json.data?.phone_numbers || [])[0]?.phone_number || e164;
+    const orderedE164 = ersteNummer(bestellung.phone_numbers) || e164;
     const providerNumberId = await resolveNumberId(orderedE164).catch((err) => {
       throw markiereOffen(err);
     });
@@ -133,22 +173,20 @@ export const telnyxNumberProvisioning = {
   async bestellungenZurReferenz(customerReference) {
     const query = new URLSearchParams();
     query.set("filter[customer_reference]", customerReference);
-    const res = await anfrage(`${url(ORDERS_PATH)}?${query}`, {
+    const res = await anfrage(`${url(ORDERS_PATH)}?${query.toString()}`, {
       headers: authHeaders(),
       fristMs: NUMMERN_LESEN_FRIST_MS,
     });
     await assertTelnyxOk(res, "bestellungenZurReferenz", INCLUDE_TELNYX_DETAIL);
-    const json = await res.json().catch(() => ({}));
-    const bestellungen = (Array.isArray(json.data) ? json.data : []).filter(
-      (bestellung) => bestellung?.customer_reference === customerReference,
-    );
+    const { data } = ANTWORT.parse(await antwortJson(res));
+    const bestellungen = EINTRAEGE_ODER_KEINE.parse(data)
+      .map((eintrag) => BESTELLUNG.parse(eintrag ?? {}))
+      .filter((bestellung) => bestellung.customer_reference === customerReference);
     return Promise.all(
-      bestellungen.map(async (bestellung) => {
-        const e164 = (bestellung.phone_numbers || [])[0]?.phone_number ?? null;
-        const ergebnis = { status: bestellung.status, e164 };
-        if (bestellung.status === BESTELLSTATUS.ERFOLG && e164)
-          ergebnis.providerNumberId = await resolveNumberId(e164);
-        return ergebnis;
+      bestellungen.map(async ({ status, phone_numbers: nummern }) => {
+        const e164 = ersteNummer(nummern) || null;
+        if (status !== BESTELLSTATUS.ERFOLG || !e164) return { status, e164 };
+        return { status, e164, providerNumberId: await resolveNumberId(e164) };
       }),
     );
   },
@@ -164,7 +202,7 @@ export const telnyxNumberProvisioning = {
   },
 
   async releaseNumber(providerNumberId) {
-    const res = await anfrage(`${url(NUMBERS_PATH)}/${providerNumberId}`, {
+    const res = await anfrage(`${url(NUMBERS_PATH)}/${String(providerNumberId)}`, {
       method: "DELETE",
       headers: authHeaders(),
       fristMs: NUMMER_FREIGEBEN_FRIST_MS,
