@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { AUSWERTUNG } from "../../src/begriffe/auswertung.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { makePostgresFristen } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
@@ -29,9 +28,8 @@ async function aufgelegt(store) {
 const ergebnis = ({ summary = ERSTES_ERGEBNIS, actionItems = [], imPosteingang = false } = {}) => ({ summary, result: null, actionItems, imPosteingang });
 const aufgabenTexte = async (store) => (await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID)).actionItems.map(({ text }) => text);
 
-async function offeneAbfragen(runner) {
-  const fristen = makePostgresFristen(runner);
-  const faellig = await fristen.faellige({ art: "abfrage", limitJeMandant: 10, leaseMs: SEKUNDE_MS });
+async function offeneAbfragen(store) {
+  const faellig = await store.faelligeFristen({ art: "abfrage", limitJeMandant: 10, leaseMs: SEKUNDE_MS });
   return faellig.map(({ callId }) => callId);
 }
 
@@ -75,15 +73,15 @@ for (const [fall, abschliessen] of ABSCHLUESSE) {
   });
 
   test(`Sobald ${fall}, holt Hermes das Gespräch nicht noch einmal ab`, async () => {
-    const { store, runner } = await makePgTestStore();
+    const { store } = await makePgTestStore();
     const call = await aufgelegt(store);
     vergehen(60 * MINUTE_MS);
-    assert.deepEqual(await offeneAbfragen(runner), [call.id], "Vorbedingung: vor dem Abschluss ist der Abruf fällig");
+    assert.deepEqual(await offeneAbfragen(store), [call.id], "Vorbedingung: vor dem Abschluss ist der Abruf fällig");
 
     await abschliessen(store, call);
     vergehen(60 * MINUTE_MS);
 
-    assert.deepEqual(await offeneAbfragen(runner), []);
+    assert.deepEqual(await offeneAbfragen(store), []);
   });
 }
 
@@ -110,16 +108,16 @@ test("Eine gescheiterte Bewertung wird nach 5 Minuten und dann nach 30 Minuten w
 });
 
 test("Bricht eine Bewertung ohne Ergebnis ab, nimmt Hermes sie nach 5 Minuten wieder auf und nicht früher", async () => {
-  const { store, runner } = await makePgTestStore();
+  const { store } = await makePgTestStore();
   const call = await aufgelegt(store);
   vergehen(60 * MINUTE_MS);
   await store.ergebnisBeanspruchen(call, inMs(MINUTE_MS));
   await store.zusammenfassungBelegen(call.id);
 
   vergehen(5 * MINUTE_MS - SEKUNDE_MS);
-  assert.deepEqual(await offeneAbfragen(runner), [], "nach 4:59 min");
+  assert.deepEqual(await offeneAbfragen(store), [], "nach 4:59 min");
   vergehen(SEKUNDE_MS);
-  assert.deepEqual(await offeneAbfragen(runner), [call.id], "nach 5 min");
+  assert.deepEqual(await offeneAbfragen(store), [call.id], "nach 5 min");
 });
 
 test("Erst nach dem dritten Versuch gilt die Bewertung als erschöpft", async () => {
