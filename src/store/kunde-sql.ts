@@ -3,12 +3,17 @@ import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   sanitizeProfile,
   TENANT_STATUS,
+  type GespeicherterKunde,
+  type Kundeneinstellungen,
+  type Kundenkontext,
+  type resolveProfileFrom,
+  type Standort,
 } from "../begriffe/eingang.ts";
 import { innerhalbFrist } from "../utils/eingang.ts";
 import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { defaultSettings } from "./leerzustaende.js";
-import { applyOwnerIdentity, type Mandant } from "./zustand/mandant.ts";
+import { applyOwnerIdentity, standortAus, type Mandant } from "./zustand/mandant.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
@@ -44,7 +49,20 @@ const ONBOARDING_SQL = `UPDATE tenant SET
 const ONBOARDING_ERSTER_STANDORT = 4;
 
 type Zeile = Record<string, unknown>;
-export type Kunde = Record<string, unknown>;
+type Stammdaten = Pick<GespeicherterKunde, "ownerName" | "firstName" | "privateNumber" | keyof Standort>;
+type SpalteJeStammdatum = Record<keyof Stammdaten, string>;
+type Identitaet = Pick<GespeicherterKunde, "ownerName" | "firstName">;
+
+interface GelesenerKunde extends Stammdaten {
+  settings: Kundeneinstellungen;
+  profile: NonNullable<Parameters<typeof resolveProfileFrom>[1]> | null;
+}
+
+interface KundeMitAbo extends GelesenerKunde {
+  aboLesung: unknown;
+  handyFenster: HandyFenster | null;
+  konten: unknown;
+}
 
 interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
@@ -52,13 +70,6 @@ interface Client {
 
 interface Runner {
   withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
-
-export interface KundenKontext {
-  tenantId: string;
-  ownerName: string;
-  firstName: string;
-  settings: unknown;
 }
 
 const text = (wert: unknown): string | null => (typeof wert === "string" ? wert : null);
@@ -83,16 +94,20 @@ function handyFensterAus(zeile: Zeile | undefined): HandyFenster | null {
   return { bis, stand: "gesehen", nummer: anrufer };
 }
 
-function kundeAusZeile(spalteJeFeld: Record<string, string>, zeile: Zeile | undefined): Kunde {
-  const kunde: Kunde = {};
-  for (const [feld, spalte] of Object.entries(spalteJeFeld)) kunde[feld] = zeile?.[spalte] ?? null;
+function kundeAusZeile(spalteJeFeld: SpalteJeStammdatum, zeile: Zeile | undefined): GelesenerKunde {
+  const lies = (feld: keyof Stammdaten): string | null => text(zeile?.[spalteJeFeld[feld]]);
   const hatEinstellungen = zeile?.["tenant_id"] != null;
-  kunde["settings"] = hatEinstellungen ? rowToSettings(zeile) : defaultSettings();
-  kunde["profile"] = objekt(zeile?.["profil"]);
-  return kunde;
+  return {
+    ownerName: lies("ownerName"),
+    firstName: lies("firstName"),
+    privateNumber: lies("privateNumber"),
+    ...standortAus(lies),
+    settings: hatEinstellungen ? rowToSettings(zeile) : defaultSettings(),
+    profile: objekt(zeile?.["profil"]),
+  };
 }
 
-export function rueckfallVon(spalteJeFeld: Record<string, string>): Kunde {
+export function rueckfallVon(spalteJeFeld: SpalteJeStammdatum): GelesenerKunde {
   const kunde = kundeAusZeile(spalteJeFeld, undefined);
   const settings = {
     ...defaultSettings(),
@@ -109,14 +124,14 @@ export function rueckfallVon(spalteJeFeld: Record<string, string>): Kunde {
 
 const ersterVorname = (name: string): string => name.trim().split(/\s+/)[0] ?? "";
 
-export function kontextAusKunde(tenantId: string, kunde: Kunde): KundenKontext {
-  const ownerName = text(kunde["ownerName"]) ?? "";
-  const firstName = text(kunde["firstName"]);
+export function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<GelesenerKunde, "settings">): Kundenkontext {
+  const ownerName = kunde.ownerName ?? "";
+  const firstName = kunde.firstName ?? "";
   return {
     tenantId,
     ownerName,
-    firstName: firstName === null || firstName === "" ? ersterVorname(ownerName) : firstName,
-    settings: kunde["settings"],
+    firstName: firstName === "" ? ersterVorname(ownerName) : firstName,
+    settings: kunde.settings,
   };
 }
 
@@ -127,7 +142,7 @@ type AboLesungAus = (tenantId: string, zeile: Zeile | undefined) => unknown;
 
 interface Optionen {
   runner: Runner;
-  spalteJeFeld: Record<string, string>;
+  spalteJeFeld: SpalteJeStammdatum;
   aboSpalten: readonly string[];
   aboLesungAus: AboLesungAus;
   fristMs: number;
@@ -137,9 +152,9 @@ interface Optionen {
 type Schreiben = <T>(tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
 
 function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }: Optionen): {
-  lesen: (tenantId: string) => Promise<Kunde>;
-  lesenMitAbo: (tenantId: string) => Promise<Kunde>;
-  lesenOderRueckfall: (tenantId: string) => Promise<Kunde>;
+  lesen: (tenantId: string) => Promise<GelesenerKunde>;
+  lesenMitAbo: (tenantId: string) => Promise<KundeMitAbo>;
+  lesenOderRueckfall: (tenantId: string) => Promise<GelesenerKunde>;
 } {
   const tenantSpalten = (spalten: readonly string[]): string[] => spalten.map((spalte) => `t.${spalte}`);
   const stammdatenSpalten = tenantSpalten(Object.values(spalteJeFeld));
@@ -162,11 +177,11 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
     return alsZeile(zeile);
   }
 
-  async function lesen(tenantId: string): Promise<Kunde> {
+  async function lesen(tenantId: string): Promise<GelesenerKunde> {
     return kundeAusZeile(spalteJeFeld, await zeileLesen(tenantId, ohneAboSql));
   }
 
-  async function lesenMitAbo(tenantId: string): Promise<Kunde> {
+  async function lesenMitAbo(tenantId: string): Promise<KundeMitAbo> {
     const zeile = await zeileLesen(tenantId, mitAboSql);
     return {
       ...kundeAusZeile(spalteJeFeld, zeile),
@@ -176,7 +191,7 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
     };
   }
 
-  async function lesenOderRueckfall(tenantId: string): Promise<Kunde> {
+  async function lesenOderRueckfall(tenantId: string): Promise<GelesenerKunde> {
     try {
       return await lesen(tenantId);
     } catch (err) {
@@ -206,7 +221,7 @@ export async function onboardingSchreiben(
 
 function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, string>): {
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
-  identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
+  identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Identitaet | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
 } {
   function stammdatenSetzen(tenantId: string, patch: Zeile): Promise<Zeile> {
@@ -223,7 +238,7 @@ function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, strin
     });
   }
 
-  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Zeile | null> {
+  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Identitaet | null> {
     const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
     applyOwnerIdentity(neu, firstName, lastName);
     const ownerName = neu.ownerName ?? null;
@@ -249,7 +264,7 @@ function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, strin
 }
 
 function macheEinstellungsSchreiber(schreiben: Schreiben): {
-  einstellungenAendern: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Zeile; changed: string[] }>;
+  einstellungenAendern: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Kundeneinstellungen; changed: string[] }>;
   profilAendern: (tenantId: string, patch: Zeile) => Promise<{ profile: Zeile; changed: string[] }>;
   profilLoeschen: (tenantId: string) => Promise<boolean>;
 } {
@@ -257,7 +272,7 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(EINSTELLUNGEN_SPERREN_SQL, [tenantId]);
       const zeile = rows[0];
-      const aktuell: Zeile = zeile === undefined ? defaultSettings() : rowToSettings(zeile);
+      const aktuell: Kundeneinstellungen = zeile === undefined ? defaultSettings() : rowToSettings(zeile);
       const { settings, changed } = einstellungenPatch(aktuell, patch);
       if (changed.length === 0) return { settings: aktuell, changed };
       const gespeichert: unknown = await einstellungenUpsert(client, tenantId, { settings, schluessel: changed });
@@ -314,7 +329,7 @@ export function macheKundeSql({
 }: {
   runner: Runner;
   schreiber?: Runner;
-  spalteJeFeld: Record<string, string>;
+  spalteJeFeld: SpalteJeStammdatum;
   aboSpalten: readonly string[];
   aboLesungAus: AboLesungAus;
   fristMs?: number;

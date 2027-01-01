@@ -19,6 +19,14 @@ export interface BestaetigteZeitzone {
   calleeConfirmedTimezoneAt: string | null;
 }
 
+export interface Ortszeit {
+  timezone: string | null;
+}
+
+export interface Standort extends Ortszeit {
+  country: string | null;
+}
+
 export function resolveTimezone(timezone: unknown): string {
   if (typeof timezone !== "string" || !timezone.trim()) return DEFAULT_TIMEZONE;
   try {

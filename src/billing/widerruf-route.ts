@@ -1,6 +1,12 @@
 import { Router, type NextFunction, type RequestHandler, type Request, type Response } from "express";
 import { z } from "zod";
-import { WIDERRUF_ANGABEN_PATH, WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "../begriffe/eingang.ts";
+import {
+  type GespeicherterKunde,
+  type Kundenkontext,
+  WIDERRUF_ANGABEN_PATH,
+  WIDERRUF_PATH,
+  WIDERRUF_RUECKGAENGIG_PATH,
+} from "../begriffe/eingang.ts";
 import {
   createGeteilterRateLimiter,
   createRateLimiter,
@@ -23,9 +29,8 @@ import { eingangsZeit } from "./widerruf-mailtexte.ts";
 import { nimmZurueck } from "./widerruf-rueckgaengig.ts";
 import { bestaetigeEingang, meldeRueckgaengig, meldeUns, type ZustellDienste } from "./widerruf-zustellung.ts";
 
-export interface KundenAngaben {
-  ownerName: string;
-  planSlug: string | null;
+export interface KundenAngaben extends Pick<Kundenkontext, "ownerName"> {
+  planSlug: GespeicherterKunde["stripePlanSlug"];
 }
 
 const VERSUCHE_JE_FENSTER = 10;

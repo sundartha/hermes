@@ -5,6 +5,8 @@ import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
 import {
   normNum,
   type GespeicherterAnruf,
+  type GespeicherterKunde,
+  type Kundenkontext,
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
   ELEVENLABS_HOECHSTDAUER_S,
@@ -128,13 +130,15 @@ interface Konfiguration {
 
 type NummernBeleg = NonNullable<Parameters<typeof inboundPfadEntscheidung>[0]["numberRecord"]> & { tenantId: string };
 
+type Kundenname = Pick<Kundenkontext, "ownerName">;
+
 interface Speicher extends Endespeicher {
   getCall: (callId: unknown) => AnrufOderLeer;
   leseCall?: (callId: string) => Promise<AnrufOderLeer>;
   leseCallUngebunden?: (callId: string) => Promise<AnrufOderLeer>;
   anrufHierBewacht: (callId: string) => boolean;
-  tenantContext: (tenantId: string | undefined) => { ownerName: unknown } | Promise<{ ownerName: unknown }>;
-  tenantPrivateNumber: (tenantId: string) => unknown;
+  tenantContext: (tenantId: string | undefined) => Kundenname | Promise<Kundenname>;
+  tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
@@ -151,7 +155,7 @@ interface Bereiche {
   anrufe: {
     numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   };
-  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: unknown }> };
+  mandant: { tenantContext: (tenantId: string) => Promise<Kundenname> };
   konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
 }
 
@@ -512,7 +516,7 @@ async function vermerkeNachFehlerBestEffort(
   }
 }
 
-async function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): Promise<unknown> {
+async function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): Promise<Kundenname["ownerName"]> {
   if (!call) return "";
   try {
     return (await store.tenantContext(call.tenantId)).ownerName;

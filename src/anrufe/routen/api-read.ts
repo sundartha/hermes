@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, type GespeicherterAnruf, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf, type GespeicherterKunde, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
 import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
@@ -33,7 +33,7 @@ interface AboLesung {
 
 interface Speicher {
   imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
-  kundeMitAbo: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown; aboLesung: AboLesung }>;
+  kundeMitAbo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "ownerName"> & { settings: unknown; aboLesung: AboLesung }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
@@ -54,7 +54,7 @@ interface Bereiche {
   };
   nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
   konto: {
-    tenantPrivateNumber: (tenantId: string) => Promise<unknown>;
+    tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }

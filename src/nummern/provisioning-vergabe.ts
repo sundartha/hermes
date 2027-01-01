@@ -1,4 +1,4 @@
-import { PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
+import { type GespeicherterKunde, PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
@@ -161,7 +161,7 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
   };
   bereiche: {
     nummernkauf: AusloeserNummernkauf;
-    mandantProfil: { tenantGeo: (tenantId: string) => Promise<{ country: string | null | undefined }> };
+    mandantProfil: { tenantGeo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "country">> };
   };
   resolveProvisionRetry: (
     zustand: Zustand,

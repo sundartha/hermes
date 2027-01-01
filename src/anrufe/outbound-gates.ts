@@ -10,6 +10,7 @@ import {
   KUNDENZUSTAND,
   nummernsperre,
   type GespeicherterAnruf,
+  type GespeicherterKunde,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -58,11 +59,7 @@ interface Abonnement {
   currentPeriodEnd?: number | null | undefined;
 }
 
-export interface KundeLesung {
-  privateNumber?: string | null | undefined;
-  country?: string | null | undefined;
-  ownerName?: string | null | undefined;
-  firstName?: string | null | undefined;
+export interface KundeLesung extends Pick<GespeicherterKunde, "privateNumber" | "country" | "ownerName" | "firstName"> {
   profile?: Parameters<typeof resolveProfileFrom>[1];
 }
 
