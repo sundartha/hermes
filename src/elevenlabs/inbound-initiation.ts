@@ -78,7 +78,7 @@ export const SIP_HEADERS_FORM = Object.freeze({
 const HEADER_KLEIN = EL_CALL_BINDING_SIP_HEADER.toLowerCase();
 const KEIN_TOKEN = "";
 const FIRST_MESSAGE_PFAD = OVERRIDE_FIRST_MESSAGE_LEAF_PATHS[0];
-const OHNE_AUFTRAG = Object.freeze({});
+const OHNE_AUFTRAG = Object.freeze({ costProfile: null });
 const OHNE_GEGENSTELLE = "";
 
 const TOKEN_TEXT = z.string().catch(KEIN_TOKEN);

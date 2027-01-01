@@ -32,7 +32,9 @@ export function callLocaleFor({
   };
 }
 
-type Anruf = Partial<Pick<GespeicherterAnruf, "language">>;
+interface Anruf {
+  language?: GespeicherterAnruf["language"] | undefined;
+}
 
 export function callLocaleOf({ call }: { call: Anruf }): AnrufSprache {
   return callLocaleFor({
