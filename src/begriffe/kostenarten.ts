@@ -285,7 +285,7 @@ export const KOSTENARTEN = Object.freeze({
       "GEMESSEN 2026-08-31, oeffentliche Brevo-Preisliste: Transactional-Einstieg " +
       "\"Starter\" 9 USD/Monat fuer 5.000 E-Mails. Welcher Kanal in PRODUKTION aktiv " +
       "ist, konnte diese Session NICHT bestaetigen - der Render-Log-Abruf " +
-      "(mail-boot-probe.js-Boot-Zeile) braucht eine Workspace-Bestaetigung, die eine " +
+      "(mail-boot-probe.ts-Boot-Zeile) braucht eine Workspace-Bestaetigung, die eine " +
       "nicht-interaktive Session nicht einholen kann; benannter offener Punkt " +
       "Abschnitt 9, kein leeres Feld. Indiz aus dem Repo (.env.example: Render sperrt " +
       "SMTP auf dem kostenlosen Plan): Brevo ist der wahrscheinliche Live-Kanal. " +

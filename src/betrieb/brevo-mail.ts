@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { anfrage, fristSignal } from "../utils/eingang.ts";
+import type { Mailversand } from "./smtp-mail.ts";
 
 const MAIL_SENDEN_FRIST_MS = 10_000;
 const KONTO_PRUEFEN_FRIST_MS = 5_000;
@@ -7,7 +8,19 @@ const BREVO_ORIGIN = "https://api.brevo.com";
 const LASTTEST_DOMAIN = "@last.invalid";
 const VERSANDZUSAGE = z.object({ messageId: z.string() });
 
-export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
+interface BrevoZugang {
+  mail: { brevoApiBase: string; brevoApiKey: string };
+}
+
+interface BrevoKonfiguration {
+  mail: BrevoZugang["mail"] & { mailFrom: string };
+}
+
+interface Netzzugang {
+  _fetch?: typeof anfrage;
+}
+
+export function makeBrevoMailer(config: BrevoKonfiguration, { _fetch = anfrage }: Netzzugang = {}): Mailversand {
   return {
     async sendMail({ to, subject, text, html, anhang, idempotencyKey }) {
       if (config.mail.brevoApiBase === BREVO_ORIGIN && to.endsWith(LASTTEST_DOMAIN)) {
@@ -41,7 +54,7 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
   };
 }
 
-export async function verifyBrevoAccount(config, { _fetch = anfrage } = {}) {
+export async function verifyBrevoAccount(config: BrevoZugang, { _fetch = anfrage }: Netzzugang = {}): Promise<void> {
   const res = await _fetch(`${config.mail.brevoApiBase}/v3/account`, {
     headers: { "api-key": config.mail.brevoApiKey, accept: "application/json" },
     signal: fristSignal(KONTO_PRUEFEN_FRIST_MS),
