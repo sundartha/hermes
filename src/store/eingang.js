@@ -318,11 +318,6 @@ export {
   classifyCallTime,
   hasPrunedSomething,
 
-  aiCostCents,
-  convertProviderMicroToBucketCents,
-  inputTokensOf,
-  tokenCostMicroCents,
-
   takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   hasOpenInCallConsult,
 } from "./state-ops.js";
@@ -339,8 +334,6 @@ export {
   DEFAULT_GREETING,
   defaultSettings,
 
-  emptyUsage,
-
   demoCalendar,
 } from "./leerzustaende.js";
 
@@ -356,7 +349,8 @@ export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { anrufZaehlen, aufVerbindung, buchungVerloren } from "./nutzung-pg.js";
+export { anrufZaehlen, aufVerbindung, buchungVerloren } from "./nutzung-pg.ts";
+export { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./nutzung-regeln.ts";
 export { makePostgresPreisliste };
 
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, ladeGrenzen, makeLeitungsplaetze } from "./leitungsplaetze.js";

@@ -42,7 +42,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
     ledger: true,
     gate: true,
     preisquelle:
-      "tokenCostUsd (state-ops.js) ueber config.llm.modelPricesUsd; unbekannte Modell-ID " +
+      "tokenCostUsd (nutzung-regeln.ts) ueber config.llm.modelPricesUsd; unbekannte Modell-ID " +
       "faellt fail-closed auf die punktweise Obergrenze ueber alle Staffeln " +
       "(priceForModel/worstCasePrice, B4a); der Preis entsteht seit B4a je Token-Sorte " +
       "(vier Raten), bei Modellen mit Langprompt-Stufe nach der Laenge des ganzen Prompts " +
@@ -93,7 +93,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
     gate: false,
     preisquelle:
       "KEIN Preis-Parameter existiert repo-weit fuer die vom PLAY-TTS-PFAD selbst " +
-      "synthetisierten Zeichen (recordTtsCharacters in tts-zaehler-sql.js zaehlt NUR " +
+      "synthetisierten Zeichen (recordTtsCharacters in tts-zaehler-sql.ts zaehlt NUR " +
       "Zeichen, nie Cents) - unser Server erzeugt die Audiodatei selbst, Telnyx stellt " +
       "dafuer keinen Beleg aus. Weder Ledger noch Gate sind fuer DIESEN Pfad erreichbar; " +
       "gedeckt ist nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +
