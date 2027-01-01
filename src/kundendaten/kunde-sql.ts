@@ -1,4 +1,3 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   ownerIdentity,
@@ -10,12 +9,13 @@ import {
   type Kundenkontext,
   type Standort,
 } from "../begriffe/eingang.ts";
+import { defaultSettings, imMandantenArbeit } from "../store/eingang.js";
 import { innerhalbFrist } from "../utils/eingang.ts";
-import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.js";
-import { einstellungenPatch } from "./zustand/einstellungen.ts";
-import { defaultSettings } from "./leerzustaende.js";
+import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.ts";
+import { einstellungenPatch } from "./einstellungen.ts";
 import { ABO_SPALTEN, aboLesungAus } from "./mandant-sql.ts";
-import { STAMMDATEN_SPALTEN, standortAus, zeitzoneAus } from "./zustand/mandant.ts";
+import { STAMMDATEN_SPALTEN, standortAus, zeitzoneAus } from "./stammdaten.ts";
+import type { Laeufer, Verbindung } from "./verbindung.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
@@ -48,14 +48,6 @@ interface KundeMitAbo extends GelesenerKunde {
   aboLesung: AboLesung;
   handyFenster: HandyFenster | null;
   konten: unknown;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
 const text = (wert: unknown): string | null => (typeof wert === "string" ? wert : null);
@@ -125,7 +117,7 @@ const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
 interface Optionen {
-  runner: Runner;
+  runner: Laeufer;
   fristMs: number;
 }
 
@@ -139,7 +131,7 @@ interface KundeLeser {
   ensureTenant: (tenantId: string) => Promise<boolean>;
 }
 
-type Schreiben = <T>(tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
+type Schreiben = <T>(tenantId: string, arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
 
 const tenantSpalten = (spalten: readonly string[]): string[] => spalten.map((spalte) => `t.${spalte}`);
 const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
@@ -231,7 +223,7 @@ function macheSchreiber(schreiben: Schreiben): {
     if (neu.ownerName === null) return Promise.resolve(null);
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(NAME_SETZEN_SQL, [tenantId, neu.ownerName, neu.firstName]);
-      const zeile = rows[0];
+      const zeile = alsZeile(rows[0]);
       if (zeile === undefined) return null;
       return { ownerName: text(zeile["owner_name"]), firstName: text(zeile["first_name"]) };
     });
@@ -264,7 +256,7 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
     const sauber = alsZeile(sanitizeProfile(patch)) ?? {};
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(PROFIL_AENDERN_SQL, [tenantId, JSON.stringify(sauber)]);
-      return { profile: alsZeile(rows[0]?.["data"]) ?? {}, changed: Object.keys(sauber) };
+      return { profile: alsZeile(alsZeile(rows[0])?.["data"]) ?? {}, changed: Object.keys(sauber) };
     });
   }
 
@@ -278,11 +270,11 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
 
 export function macheKundeSql({
   runner,
-  schreiber = runner,
+  schreiber,
   fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
 }: {
-  runner: Runner;
-  schreiber?: Runner;
+  runner: Laeufer;
+  schreiber: Laeufer;
   fristMs?: number | undefined;
 }): KundeLeser & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
   const schreiben: Schreiben = (tenantId, arbeit) =>

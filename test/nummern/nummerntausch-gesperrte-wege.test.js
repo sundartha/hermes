@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { LOGIN_SUB, sqlWieHermes, starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
@@ -19,7 +20,7 @@ const STARTER_PREIS = "price_starter_tausch_wege";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 

@@ -6,6 +6,7 @@ import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const MANDANT = "t_kauf_takt";
 const MANDANT_AKTIV = "t_kauf_takt_aktiv";
@@ -89,9 +90,8 @@ await nachbau.bestelle({ ...NUMMER_BESTELLEN, ausbleibt: true, anzahl: "alle" })
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 const protokoll = protokollMitschreiben();
-store = await import("../../src/store/eingang.js");
+store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
-await store.oeffneSpeicher();
 await mandantMitAktiverNummer(store, db);
 await mandantMitOffenemAuftrag(store, db);
 const server = await serverImportieren();

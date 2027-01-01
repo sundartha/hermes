@@ -4,10 +4,9 @@ import { config } from "../../src/config.ts";
 import { neueCheckoutSitzung, stripeBilling } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { nummerZumKaufen } from "../nummern/kauf-hilfen.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
 

@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { sqlWieHermes, starteHermesImTestprozess } from "./server-mit-testdatenbank.js";
 import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const KAUFLAND = "US";
@@ -22,7 +23,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;

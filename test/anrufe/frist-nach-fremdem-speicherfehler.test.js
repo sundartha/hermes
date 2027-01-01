@@ -5,6 +5,7 @@ import pg from "pg";
 
 import { LOGIN_SUB, starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -21,7 +22,7 @@ process.env.ELEVENLABS_TOOL_TOKEN = GEHEIMNIS;
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const ANRUF_SQL = "SELECT id, tenant_id, status, call_control_id FROM call WHERE to_e164 = $1";

@@ -11,6 +11,7 @@ const meldungen = async (quelltext) => (await meldungenIn(DATEI, quelltext)).map
 
 for (const [fall, quelltext] of [
   ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
+  ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
   ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
@@ -24,6 +25,16 @@ for (const [fall, name, quelltext] of [
     "eine Funktion der Kundendaten am selbst importierten Speicher",
     "handyFensterOeffnen",
     `${SPEICHER_SELBST_IMPORTIERT}export const oeffne = (kunde) => store.handyFensterOeffnen(kunde);\n`,
+  ],
+  [
+    "das Lesen des Kunden am selbst importierten Speicher",
+    "tenantContext",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.tenantContext(kunde);\n`,
+  ],
+  [
+    "die Sperre des Kunden am selbst importierten Speicher",
+    "mandantSperreGelesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.mandantSperreGelesen(kunde);\n`,
   ],
   [
     "eine Funktion der Anrufdaten am selbst importierten Speicher",
