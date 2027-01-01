@@ -1,17 +1,39 @@
 import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { leseVerbindung } from "../store/eingang.js";
+import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { jetztDatum } from "../utils/eingang.ts";
+import type { GebuchterMonat } from "./nummernmonat.ts";
+import { gebuehrBuchen, nutzungGelesen, turnBuchen } from "./nutzung-ablage.ts";
+import { baueUsageEvent, type NeuesEreignis, type Nutzung, type Preise, type Tokens } from "./nutzung-regeln.ts";
+import { macheNutzungsereignisAblage } from "./nutzungsereignis-ablage.ts";
 import type { OffenerAnruf } from "./sprachminute-nachbuchen.ts";
 import { offeneSprachminuten } from "./ueber-alle-kunden.ts";
 
 interface Abrechnungsdaten {
   offeneSprachminuten: (seitIso: string) => Promise<OffenerAnruf<GespeicherterAnruf>[]>;
+  trackUsage: (tenantId: string, tokens: Tokens, cfg: Preise) => Promise<void>;
+  usageOf: (tenantId: string) => Promise<Nutzung>;
+  addResearchFeeCostCents: (tenantId: string, costCents: number) => Promise<void>;
+  recordUsageEventBestaetigt: (eingabe: NeuesEreignis) => Promise<void>;
+  recordUsageEventOhneVormerkung: (eingabe: NeuesEreignis) => Promise<void>;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
 }
 
-export function macheAbrechnungsdaten({ runner }: { runner: Laeufer }): Abrechnungsdaten {
+export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): Abrechnungsdaten {
+  const nutzungsereignisse = macheNutzungsereignisAblage({ runner, schreiber });
   return {
     offeneSprachminuten: (seitIso) => offeneSprachminuten(runner, seitIso),
+    trackUsage: (tenantId, tokens, cfg) =>
+      turnBuchen(schreiber, { tenantId, tokens, cfg, nowIso: jetztDatum().toISOString() }),
+    usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
+    addResearchFeeCostCents: (tenantId, costCents) =>
+      gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
+    recordUsageEventBestaetigt: (eingabe) => nutzungsereignisse.schreibenPflicht(baueUsageEvent(eingabe)),
+    recordUsageEventOhneVormerkung: async (eingabe) => nutzungsereignisse.schreibenEinmal(baueUsageEvent(eingabe)),
+    gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
+    gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
   };
 }
 
-export const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung });
+export const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung, schreiber: schreibVerbindung });

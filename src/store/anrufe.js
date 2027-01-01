@@ -3,10 +3,10 @@ import {
   USAGE_EVENT_KIND,
   AUSWERTUNG,
   KOSTENPROFIL,
+  MENGE_SQL,
   beendetMsAus,
   ersterAbrufMs,
 } from "../begriffe/eingang.ts";
-import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import {
   MS_PER_MINUTE,
   MS_PER_SECOND,

@@ -42,7 +42,7 @@ import {
   nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
-import { abrechnungsdaten, gemeldeteKostenUebernehmen, macheMinutenverbrauch } from "./billing/eingang.ts";
+import { abrechnungsdaten, anrufZaehlen, gemeldeteKostenUebernehmen, macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -84,7 +84,7 @@ const anrufAnlegen = macheAnrufAnlegen({
   schreibvorgaenge: speicher.schreibvorgaenge,
   schreibreihe: speicher.schreibreihe,
   wache: speicher.wache,
-  anrufZaehlen: speicher.anrufZaehlen,
+  anrufZaehlen,
 });
 const store = { ...speicher, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 

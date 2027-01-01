@@ -1,4 +1,5 @@
 export { abrechnungsdaten, macheAbrechnungsdaten } from "./abrechnungsdaten.ts";
+export { anrufZaehlen } from "./nutzung-ablage.ts";
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten, GeleseneAbos } from "./abo-abgleich.ts";
 export { aboAuftragAusfuehren } from "./abo-auftrag.ts";
