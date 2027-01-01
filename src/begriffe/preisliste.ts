@@ -9,7 +9,7 @@ export interface Preiszeile {
 }
 
 export interface BeschriebenePreiszeile extends Preiszeile {
-  beschreibung: string;
+  beschreibung: string | null;
 }
 
 interface Herkunft {

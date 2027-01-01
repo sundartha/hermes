@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 import {
+  DATENBANKZAHL,
   fehlerText,
   lastDayOfMonth,
   monthStart,
@@ -7,7 +10,9 @@ import {
   MS_PER_SECOND,
 } from "../utils/eingang.ts";
 import { NUTZUNG_DB_FRIST_MS, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import type { Runner } from "./schreibvorgaenge.ts";
 
 const TAGE_NACH_MONATSENDE = 2;
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
@@ -31,6 +36,9 @@ const SCHREIBEN_SQL = `INSERT INTO usage_event
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
   ON CONFLICT (id) DO UPDATE SET stripe_meter_sent = usage_event.stripe_meter_sent OR EXCLUDED.stripe_meter_sent`;
 
+const SUMME = z.tuple([z.object({ summe: DATENBANKZAHL })]);
+const MONATSBELEGE = z.array(z.object({ number_id: z.string(), occurred_at: z.string() }));
+
 export interface GebuchterMonat {
   numberId: string;
   occurredAt: string;
@@ -49,26 +57,11 @@ export interface Nutzungsereignis {
   stripeMeterSent: boolean;
 }
 
-interface Zeile {
-  id: string;
-  tenant_id: string;
-  call_id: string | null;
-  number_id: string | null;
-  kind: string;
-  quantity: string | number;
-  cost_cents: string | number;
-  cost_micro_cents: string | number | null;
-  occurred_at: string;
-  stripe_meter_sent: boolean;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
+type Laeufer = Runner<[client: Verbindung]>;
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
-  schreiber?: Abhaengigkeiten["runner"];
+  runner: Laeufer;
+  schreiber?: Laeufer;
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
@@ -99,7 +92,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
     protokoll.error(FEHLER, grund);
   };
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Verbindung) => Promise<T>): Promise<T | null> {
     try {
       return await schreiber.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, arbeit));
     } catch (fehler) {
@@ -130,7 +123,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
           verbunden.query(MINUTEN_SQL, [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso, MS_PER_MINUTE / MS_PER_SECOND]),
         ),
       );
-      return Number(Reflect.get(Object(ergebnis.rows[0]), "summe"));
+      return SUMME.parse(ergebnis.rows)[0].summe;
     },
     gebuchteNummernmonate: async (tenantId, monatsKey) => {
       const imMonat = new Date(`${monatsKey}-01T00:00:00.000Z`);
@@ -143,7 +136,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
           verbunden.query(MONATSBELEGE_SQL, [tenantId, USAGE_EVENT_KIND.NUMBER_MONTH, ...fenster]),
         ),
       );
-      return ergebnis.rows.map((zeile) => ({ numberId: String(Reflect.get(Object(zeile), "number_id")), occurredAt: String(Reflect.get(Object(zeile), "occurred_at")) }));
+      return MONATSBELEGE.parse(ergebnis.rows).map((zeile) => ({ numberId: zeile.number_id, occurredAt: zeile.occurred_at }));
     },
     schreibenPflicht: async (ereignis) => {
       if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
