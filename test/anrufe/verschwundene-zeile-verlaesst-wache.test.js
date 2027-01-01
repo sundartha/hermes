@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { billThunk, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
+import { fruehwarnung } from "../../src/routes/intern-anrufe-laufend.js";
+import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { andereInstanzSchreibtZuerst, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
+import { legeMandantAn, makePgStoreMitSperre, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const MANDANT = "tenant_zeile_verschwindet";
 const ANGENOMMEN = "2026-12-01T10:00:00.000Z";
+const EINE_STUNDE_SPAETER_MS = Date.parse("2026-12-01T11:00:00.000Z");
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 
 const zeileVerschwindetBeimSchreiben = (callId) => [
@@ -61,4 +69,51 @@ describe("Verschwindet die Zeile eines laufenden Anrufs beim Schreiben, verläss
       );
     });
   }
+});
+
+async function instanzMitAbgelaufenemAnruf(id) {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = makePgStoreMitSperre({ withClient: (fn) => fn(db) });
+  await store.init();
+  await legeMandantAn(db, MANDANT);
+  const call = store.createCall({
+    id,
+    direction: "outbound",
+    from: "+4915112345678",
+    to: "+4915199999999",
+    goal: "Test",
+    tenantId: MANDANT,
+    provider: "telnyx",
+  });
+  Object.assign(call, { answeredAt: ANGENOMMEN, twilioSid: "CA_geloescht_beim_beenden" });
+  await store.persistCall(id);
+  return { store, sql: (text) => db.query(text) };
+}
+
+const hoechstdauerWache = (store) =>
+  makeCallLifecycle({
+    store,
+    config: withConfigNamespaces({ billing: {} }),
+    finishCall: () => {},
+    auflegen: auflegenUeber(() => ({ async endCall() {} })),
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
+    hangUpAction,
+    billThunk,
+    cappedEndedAtMs,
+    classifyCallTime,
+  });
+
+test("Wird ein Anruf gelöscht, während Hermes ihn wegen der Höchstdauer beendet, meldet die Frühwarnung ihn nicht weiter als überfällig", async (t) => {
+  const id = "call_geloescht_beim_beenden";
+  const { store, sql } = await instanzMitAbgelaufenemAnruf(id);
+  const call = await store.attachActiveCall(id);
+  const ueberfaellig = () => fruehwarnung({ ...store, classifyCallTime }, EINE_STUNDE_SPAETER_MS).anrufeUeberHoechstdauer;
+  assert.equal(ueberfaellig(), 1, "Vorbedingung: der bewachte Anruf ist über der Höchstdauer");
+  const loeschung = await andereInstanzSchreibtZuerst(t, sql, { ...lesenDesAnrufs(id), schreibt: `DELETE FROM call WHERE id = '${id}'` });
+
+  await hoechstdauerWache(store).terminateExpiredCall(call);
+
+  assert.equal(await loeschung.treffer(), 1, "der Anruf wurde beim Beenden gelöscht");
+  await loeschung.beheben();
+  assert.equal(ueberfaellig(), 0);
 });

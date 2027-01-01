@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, makeTelnyxSigner, meldePfad, neueAnrufNummer, starteAnruf, starteAttrappe, verbindungen, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -45,6 +45,7 @@ const meldung = (callId, typ, { leitung, ...angaben }) => ({
 });
 const abgehoben = (callId) => meldung(callId, "call.answered", { leitung: calleeVon(callId) });
 const ansageZuEnde = (callId, status = "completed") => meldung(callId, "call.playback.ended", { leitung: calleeVon(callId), status });
+const aufgelegt = (callId) => meldung(callId, "call.hangup", { leitung: calleeVon(callId) });
 const elNimmtAb = (callId) => meldung(callId, "call.answered", { leitung: elVon(callId) });
 
 async function stelleZu({ pfad, rumpf }) {
@@ -256,4 +257,17 @@ for (const { fall, davor, melde, haelt, stoerung = OHNE_STOERUNG } of [
 test("9467: Eine Meldung zu einem unbekannten Anruf bekommt 200, damit Telnyx sie nicht wiederholt", GRENZE, async () => {
   for (const melde of [abgehoben, ansageZuEnde, elNimmtAb]) assert.equal(await stelleZu(melde("call_9467_gibt_es_nicht")), HTTP_OK);
   assert.deepEqual((await umgebung.srv.sql(STATUS_SQL, ["call_9467_gibt_es_nicht"])).rows, []);
+});
+
+test("10803: Wird der Anruf gelöscht, während Hermes das Auflegen verarbeitet, bekommt Telnyx 200 und wiederholt die Meldung nicht", GRENZE, async (t) => {
+  const callId = await neuerAnruf();
+  const loeschung = await andereInstanzSchreibtZuerst(t, umgebung.srv.sql, {
+    tabelle: "vorspann_zustand",
+    wenn: `gelesen.call_id = '${callId}'`,
+    schreibt: `DELETE FROM call WHERE id = '${callId}'`,
+  });
+
+  assert.equal(await stelleZu(aufgelegt(callId)), HTTP_OK);
+
+  assert.equal(await loeschung.treffer(), 1, "der Anruf wurde während der Verarbeitung gelöscht");
 });

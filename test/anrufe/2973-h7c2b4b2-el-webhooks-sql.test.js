@@ -357,26 +357,36 @@ test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 40
   assert.deepEqual(gefragt, []);
 });
 
-test("Beendet ein anderer Server den Anruf, während Hermes ihn liest, antworten Consult, Lookup und Init mit 404 und keine Frage geht durch", async (t) => {
-  const { store, sql } = await instanzOhneSuperuser();
-  const consult = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  const lookup = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION_FREMD });
-  const init = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN } });
-  const beendetBeimLesen = ({ id }) =>
-    andereInstanzSchreibtZuerst(t, sql, { ...lesenDesAnrufs(id), schreibt: `UPDATE call SET status = 'completed', ended_at = '2026-07-04T10:01:00.000Z' WHERE id = '${id}'` });
-  const enden = [await beendetBeimLesen(consult), await beendetBeimLesen(lookup), await beendetBeimLesen(init)];
-  const gefragt = [];
-  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
-    assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_NOT_FOUND, "Consult");
-    assert.equal((await werkzeugRuf(url, "lookup", { conversation_id: KONVERSATION_FREMD })).status, HTTP_NOT_FOUND, "Lookup");
+async function antwortVon(anfrage) {
+  const antwort = await anfrage;
+  return { status: antwort.status, rumpf: await antwort.json() };
+}
+
+const KEIN_LAUFENDER_ANRUF = { status: HTTP_NOT_FOUND, rumpf: { error: "kein_laufender_anruf" } };
+
+for (const { fall, schreibt } of [
+  { fall: "Beendet ein anderer Server den Anruf", schreibt: (id) => `UPDATE call SET status = 'completed', ended_at = '2026-07-04T10:01:00.000Z' WHERE id = '${id}'` },
+  { fall: "Löscht ein anderer Server den Anruf", schreibt: (id) => `DELETE FROM call WHERE id = '${id}'` },
+])
+  test(`${fall}, während Hermes ihn liest, antworten Consult, Lookup und Init mit 404 und keine Frage geht durch`, async (t) => {
+    const { store, sql } = await instanzOhneSuperuser();
+    const consult = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
+    const lookup = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION_FREMD });
+    const init = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN } });
+    const beimLesen = ({ id }) => andereInstanzSchreibtZuerst(t, sql, { ...lesenDesAnrufs(id), schreibt: schreibt(id) });
+    const eingriffe = [await beimLesen(consult), await beimLesen(lookup), await beimLesen(init)];
+    const gefragt = [];
+    await mitServer(werkzeugRouter(store, gefragt), async (url) => {
+      assert.deepEqual(await antwortVon(werkzeugRuf(url, "consult")), KEIN_LAUFENDER_ANRUF, "Consult");
+      assert.deepEqual(await antwortVon(werkzeugRuf(url, "lookup", { conversation_id: KONVERSATION_FREMD })), KEIN_LAUFENDER_ANRUF, "Lookup");
+    });
+    await mitServer(initRouter(store), async (url) => {
+      assert.deepEqual(await antwortVon(initRuf(url, BINDUNGS_TOKEN)), KEIN_LAUFENDER_ANRUF, "Init");
+    });
+    assert.deepEqual(gefragt, []);
+    assert.deepEqual(await Promise.all(eingriffe.map((eingriff) => eingriff.treffer())), [1, 1, 1], "der andere Server schrieb je Anruf genau einmal, beim Lesen");
+    for (const eingriff of eingriffe) await eingriff.beheben();
   });
-  await mitServer(initRouter(store), async (url) => {
-    assert.equal((await initRuf(url, BINDUNGS_TOKEN)).status, HTTP_NOT_FOUND, "Init");
-  });
-  assert.deepEqual(gefragt, []);
-  assert.deepEqual(await Promise.all(enden.map((ende) => ende.treffer())), [1, 1, 1], "jeder Anruf wurde genau beim Lesen beendet");
-  for (const ende of enden) await ende.beheben();
-});
 
 test("Init bindet kein Gespräch an einen Anruf, den noch niemand angenommen hat", async () => {
   const { a, runner } = await zweiInstanzen();

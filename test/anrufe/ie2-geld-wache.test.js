@@ -381,7 +381,7 @@ function hoechstdauerLauf(harness) {
   return makeFristenLauf({
     store: {
       faelligeFristen: async () => [{ callId: call.id, tenantId: call.tenantId, versuche: 1 }],
-      leseCallUngebunden: harness.store.leseCallUngebunden,
+      anrufHierBewacht: () => call.status === "active",
       attachActiveCall: harness.store.attachActiveCall,
     },
     beende: harness.lifecycle.terminateExpiredCall,
@@ -442,7 +442,7 @@ test("6579: hat ein anderer Prozess den Anruf schon beendet, wird nicht aufgeleg
   const gelesen = neuerAnruf("call_lf", "tenant_lf", LANGE_HER_MS);
   const harness = lesefehlerHarness({
     lese: () => async () => gelesen,
-    storeErgaenzung: { anrufHierBewacht: () => false, attachActiveCall: async () => null },
+    storeErgaenzung: { attachActiveCall: async () => null },
   });
   await harness.lifecycle.terminateExpiredCall(gelesen);
   assert.deepEqual(harness.order, []);
