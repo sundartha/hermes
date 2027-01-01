@@ -1,5 +1,4 @@
 import {
-  tenantHasLiveNumber,
   requestNumber,
   kaufAufgegebenFuer,
   findTenant,
@@ -12,6 +11,7 @@ import {
   NUMBER_STATUS,
   PROVISIONING_JOB_STATUS,
   kauflandFuer,
+  tenantHasLiveNumber,
   tenantMayRequestNumber,
   type GespeicherteNummer,
   type Nummernauftrag,

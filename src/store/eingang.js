@@ -456,19 +456,16 @@ export {
 
   requestNumber,
   kaufNummer,
-  findNumber,
   findTenant,
   numberBusyReason,
   kaufAufgegebenFuer,
   classifyQueuedProvisioningJobs,
-  tenantHasLiveNumber,
   tenantNumbersForErase,
 
   aiCostCents,
   convertProviderMicroToBucketCents,
   inputTokensOf,
   tokenCostMicroCents,
-  numbersDueForMonthMeter,
 
   takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   hasOpenInCallConsult,

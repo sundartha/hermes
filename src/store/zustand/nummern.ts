@@ -12,33 +12,29 @@ import {
   ANRUF_AKTIV,
   KUNDENZUSTAND,
   BOOTSTRAP_TENANT_ID,
+  findNumber,
   hatKaufbareVorwahl,
+  liveNumbers,
   normNum,
+  swapKey,
+  tenantHasLiveNumber,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
   type GespeicherteNummer,
   type GespeicherterAnruf,
   type KycStufe,
   type Mandant,
+  type MitNummern,
   type Freigabevermerk,
   type Nummernauftrag,
   type PlattformBindung,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
-import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
-export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
-import { spendMonthKeyOf } from "./nutzung.js";
 import { findTenant, type MandantZustand } from "./grundzugriffe.ts";
 
 type NummernAnruf = Pick<GespeicherterAnruf, "status" | "from" | "to">;
 
-interface GebuchterMonat {
-  numberId: string;
-  occurredAt: string;
-}
-
-export interface MitNummern { numbers: GespeicherteNummer[] }
 interface MitJobs { provisioningJobs: Nummernauftrag[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
@@ -49,22 +45,6 @@ export type NummernZustand = MandantUndNummern &
   MitAnrufen;
 
 type Kennung = string | null | undefined;
-
-export function findNumber(bild: MitNummern, id: string): GespeicherteNummer | null {
-  return bild.numbers.find((number) => number.id === id) ?? null;
-}
-
-function occupiesCapacity(number: GespeicherteNummer): boolean {
-  return number.status !== NUMBER_STATUS.RELEASED && number.status !== NUMBER_STATUS.FAILED;
-}
-
-function liveNumbers(bild: MitNummern, tenantId: string | null = null): GespeicherteNummer[] {
-  return bild.numbers.filter((number) => occupiesCapacity(number) && (tenantId == null || number.tenantId === tenantId));
-}
-
-export function tenantHasLiveNumber(bild: MitNummern, tenantId: string): boolean {
-  return liveNumbers(bild, tenantId).length > 0;
-}
 
 export function kaufNummer({ tenantId, provider, country }: { tenantId: string; provider: string; country: string }): GespeicherteNummer {
   return {
@@ -350,29 +330,4 @@ export function startnummer(
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
   };
-}
-
-export function numbersDueForMonthMeter(
-  bild: MitNummern & MitJobs,
-  { nowIso, tenantId = null, belege }: { nowIso: string; tenantId?: string | null; belege: readonly GebuchterMonat[] },
-): GespeicherteNummer[] {
-  const monthKey = spendMonthKeyOf(nowIso);
-  if (!monthKey) return [];
-  const ersatzZuAlt = ersatzZuAlterNummer(bild);
-  const platzOf = (numberId: string): string => ersatzZuAlt.get(numberId) ?? numberId;
-  const gebucht = new Set<string>();
-  for (const beleg of belege) {
-    if (spendMonthKeyOf(beleg.occurredAt) !== monthKey) continue;
-    gebucht.add(platzOf(beleg.numberId));
-  }
-  const aktiv = bild.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE);
-  const ersetzteMitAktivemErsatz = new Set(
-    aktiv.filter((number) => ersatzZuAlt.has(number.id)).map((number) => ersatzZuAlt.get(number.id)),
-  );
-  return aktiv.filter(
-    (number) =>
-      (tenantId === null || number.tenantId === tenantId) &&
-      !gebucht.has(platzOf(number.id)) &&
-      !ersetzteMitAktivemErsatz.has(number.id),
-  );
 }

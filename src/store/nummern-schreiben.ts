@@ -9,6 +9,7 @@ import {
   NUMBER_SWAP_JOB,
   PROVISION_NUMBER_JOB,
   normNum,
+  swapKey,
   tenantMayRequestNumber,
   type GespeicherteNummer,
   type GespeicherterKunde,
@@ -16,7 +17,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { fehler, fehlerText, jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
-import { startnummer, swapKey } from "./zustand/nummern.ts";
+import { startnummer } from "./zustand/nummern.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 import { zeileZuNummer } from "./nummern-lesen.ts";

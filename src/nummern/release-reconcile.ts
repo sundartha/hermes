@@ -1,5 +1,5 @@
-import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store/eingang.js";
-import { NUMBER_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
+import { numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store/eingang.js";
+import { NUMBER_STATUS, findNumber, type GespeicherteNummer } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 interface NummernFreigabeBereich {

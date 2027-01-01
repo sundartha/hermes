@@ -65,8 +65,6 @@ export {
 import {
 } from "./zustand/nummern.ts";
 export {
-  findNumber,
-  tenantHasLiveNumber,
   startnummer,
   requestNumber,
   kaufNummer,
@@ -81,8 +79,6 @@ export {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   platformHoldEscalationCandidates,
-  ersatzZuAlterNummer,
-  numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";
 
 export function makeDefaultState() {
