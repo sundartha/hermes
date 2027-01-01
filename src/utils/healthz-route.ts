@@ -21,8 +21,22 @@ const HEALTHZ_SCHWELLEN = Object.freeze({
 
 const MONOTONE_UHR = () => monotonMs();
 
-function macheFruehwarnungsFelder() {
-  let zuletztGeloggt = null;
+interface Fruehwarnung {
+  webhooksAbgewiesen: number;
+  anrufeUeberHoechstdauer: number;
+}
+
+interface Abhaengigkeiten {
+  config: { server: { deployedCommit: string }; telemetry?: { telemetryInstanceId: string } };
+  poolZustand?: Parameters<typeof macheStauPruefung>[0]["zustand"];
+  schwellen?: typeof HEALTHZ_SCHWELLEN;
+  uhr?: () => number;
+  zeitplaene?: () => Promise<string[]>;
+  fruehwarnung?: () => Fruehwarnung | Promise<Fruehwarnung>;
+}
+
+function macheFruehwarnungsFelder(): (stand: Fruehwarnung) => Partial<Fruehwarnung> {
+  let zuletztGeloggt: string | null = null;
   return ({ webhooksAbgewiesen, anrufeUeberHoechstdauer }) => {
     if (webhooksAbgewiesen === 0 && anrufeUeberHoechstdauer === 0) {
       zuletztGeloggt = null;
@@ -31,7 +45,7 @@ function macheFruehwarnungsFelder() {
     const zeile = `[fruehwarnung] webhooksAbgewiesen=${String(webhooksAbgewiesen)} anrufeUeberHoechstdauer=${String(anrufeUeberHoechstdauer)}`;
     if (zeile !== zuletztGeloggt) console.error(zeile);
     zuletztGeloggt = zeile;
-    const felder = {};
+    const felder: Partial<Fruehwarnung> = {};
     if (webhooksAbgewiesen > 0) felder.webhooksAbgewiesen = webhooksAbgewiesen;
     if (anrufeUeberHoechstdauer > 0) felder.anrufeUeberHoechstdauer = anrufeUeberHoechstdauer;
     return felder;
@@ -45,7 +59,7 @@ export function makeHealthzRoutes({
   uhr = MONOTONE_UHR,
   zeitplaene = () => Promise.resolve([]),
   fruehwarnung = () => ({ webhooksAbgewiesen: 0, anrufeUeberHoechstdauer: 0 }),
-}) {
+}: Abhaengigkeiten): Router {
   const router = Router();
   const fruehwarnungsFelder = macheFruehwarnungsFelder();
   const loopFestgefahren = starteLoopWache({
@@ -57,7 +71,7 @@ export function makeHealthzRoutes({
   });
   const poolGestaut = macheStauPruefung({ zustand: poolZustand, grenzeMs: schwellen.poolStauMs, uhr });
 
-  function schaden() {
+  function schaden(): string | null {
     const gemeldet = gemeldeterSchaden();
     if (gemeldet) return gemeldet;
     if (loopFestgefahren()) return SCHADEN_EVENT_LOOP;

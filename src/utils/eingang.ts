@@ -63,7 +63,7 @@ export { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 export { fehler, ok } from "./ergebnis.ts";
 export type { Ergebnis } from "./ergebnis.ts";
 export { fehlerKennung, fehlerText, istFristfehler } from "./fehler-text.ts";
-export { makeHealthzRoutes } from "./healthz-route.js";
+export { makeHealthzRoutes } from "./healthz-route.ts";
 export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
 export { hmacSignaturGueltig } from "./hmac-signatur.ts";
 export { hoechstensGleichzeitig } from "./hoechstens-gleichzeitig.ts";

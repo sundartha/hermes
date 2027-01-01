@@ -1,9 +1,15 @@
 import { Router } from "express";
 import { configFingerprint, operatorRoutes } from "../utils/eingang.ts";
+import type { config as Hermeskonfiguration } from "../config.ts";
 
 export const DEPLOY_INFO_PATH = "/api/admin/deploy-info";
 
-export function makeDeployInfoRoutes({ config, operatorAuth }) {
+interface Abhaengigkeiten {
+  config: typeof Hermeskonfiguration;
+  operatorAuth: Parameters<typeof operatorRoutes>[0]["operatorAuth"];
+}
+
+export function makeDeployInfoRoutes({ config, operatorAuth }: Abhaengigkeiten): Router {
   const router = Router();
   const operator = operatorRoutes({ router, operatorAuth });
 

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { STATUS_PATH } from "../begriffe/eingang.ts";
 import {
   AUTH_FAILED_GRUND,
@@ -9,8 +9,8 @@ import {
   innerhalbFrist,
   jetztMs,
 } from "../utils/eingang.ts";
-import { bearerAbgewiesen } from "./bearer-schluessel.js";
-import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
+import { bearerAbgewiesen } from "./bearer-schluessel.ts";
+import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.ts";
 import { AUSGEHEND_JE_KUNDE } from "../store/eingang.js";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -18,7 +18,41 @@ const STATUS_TOKEN_MIN_LENGTH = 32;
 const DATENBANK_FRIST_MS = 2000;
 const ABRUFE_PRO_MINUTE = 30;
 
-function statusSchluesselAbgewiesen(config, req, res) {
+interface Grenzkonfiguration {
+  safety: {
+    outboundFrozen: boolean;
+    maxCallsPerHour: number;
+    perTargetCallCap: number;
+    perTargetWindowMs: number;
+    rateLimitPerMin: number;
+  };
+  billing: { minutenJeTarif: Record<"starter" | "plus" | "business", { minuten: number }> };
+  store: {
+    elevenLabsPlaetze: number;
+    elevenLabsPlaetzeReserve: number;
+    telnyxPlaetze: number;
+    telnyxPlaetzeReserve: number;
+  };
+  auth: { statusToken: unknown; loginRateLimitPerMin: number };
+}
+
+interface Statuskonfiguration extends Grenzkonfiguration {
+  server: { deployedCommit: string };
+  telemetry: { telemetryInstanceId: string };
+  voice?: { elevenLabsOutbound?: { apiBase?: string } };
+  telephony?: { telnyxApiBase?: string; telnyxPublicKey?: string };
+}
+
+type Fruehwarnung = ReturnType<typeof spiegelFruehwarnung>;
+
+interface Abhaengigkeiten {
+  config: Statuskonfiguration;
+  store: Parameters<typeof spiegelFruehwarnung>[0] & { pruefeVerbindung: () => Promise<unknown> };
+  datenbankFristMs?: number;
+  fruehwarnung?: () => Fruehwarnung | Promise<Fruehwarnung>;
+}
+
+function statusSchluesselAbgewiesen(config: Statuskonfiguration, req: Request, res: Response): boolean {
   const schluessel = {
     erwartet: config.auth.statusToken,
     mindestLaenge: STATUS_TOKEN_MIN_LENGTH,
@@ -27,18 +61,18 @@ function statusSchluesselAbgewiesen(config, req, res) {
   return bearerAbgewiesen(schluessel, req, res);
 }
 
-function antwortet(versuch) {
+function antwortet(versuch: Promise<unknown>): Promise<boolean> {
   return versuch.then(
     () => true,
     () => false,
   );
 }
 
-function eigeneAdresse(adresse, standard) {
+function eigeneAdresse(adresse: string | undefined, standard: string): boolean {
   return adresse !== undefined && adresse !== standard;
 }
 
-async function anrufLage(config) {
+async function anrufLage(config: Statuskonfiguration): Promise<"gesperrt" | "attrappe" | "echt"> {
   const { ELEVENLABS_API_BASE_STANDARD, TELNYX_API_BASE_STANDARD } = await import("../config.ts");
   if (config.safety.outboundFrozen) return "gesperrt";
   const elevenLabs = config.voice?.elevenLabsOutbound?.apiBase;
@@ -47,7 +81,7 @@ async function anrufLage(config) {
   return attrappe ? "attrappe" : "echt";
 }
 
-async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }) {
+async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }: Grenzkonfiguration) {
   const { fristenEinstellungen } = await import("../config.ts");
   return {
     MAX_CALLS_PER_HOUR: safety.maxCallsPerHour,
@@ -72,7 +106,7 @@ export function makeInternStatusRoutes({
   store,
   datenbankFristMs = DATENBANK_FRIST_MS,
   fruehwarnung = () => spiegelFruehwarnung(store, jetztMs()),
-}) {
+}: Abhaengigkeiten): Router {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
   const probeDerDatenbank = makeKeyedSingleFlight(async () => store.pruefeVerbindung());

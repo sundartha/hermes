@@ -26,7 +26,7 @@ unter `/healthz` den Commit, der gerade laeuft.
 `HERMES_DEPLOY_TOKEN` ist das Token, mit dem der Workflow `notfall` die
 Anrufpause setzt und liest und laufende Anrufe meldet (`anrufpause` in
 `tools/deploy-weg/deploy.mjs`; die Produktion prueft es in
-`deployTokenAbgewiesen`, `src/routes/intern-anrufe-laufend.js`). Das Format
+`deployTokenAbgewiesen`, `src/routes/intern-anrufe-laufend.ts`). Das Format
 steht in `tools/deploy-weg/einstellungen.mjs` als Muster fuer `HERMES_DEPLOY_TOKEN`; es steht mit demselben Wert an
 zwei Stellen: als Secret im GitHub-Environment `produktion` und als
 Umgebungsvariable beim Render-Dienst `Hermes`. Fehlt es auf dem
