@@ -450,12 +450,11 @@ body:has(.rt) > .kopf {
 
 /* Kopf, Band, Bogen und Fuß füllen zusammen genau das Fenster. Die Seite selbst scrollt nicht, nur der Text im Bogen. Der Fuß ist
    dafür niedrig: die Tischkarten ohne die Gäste. Erst wenn der Bogen zu kurz würde, etwa neben der offenen Cookie-Frage,
-   wird die Seite länger als das Fenster. */
+   wird die Seite länger als das Fenster, und body wächst mit: Der Schleier der Karte „Schreib uns“ ist so hoch wie body. */
 @media screen and (min-width: 560px) and (min-height: 760px), screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
   body:has(.rt) {
     display: flex;
     flex-direction: column;
-    height: 100svh;
   }
 
   body:has(.rt) > * {
@@ -464,9 +463,9 @@ body:has(.rt) > .kopf {
 
   body:has(.rt) > .seite {
     display: flex;
-    flex: 1;
+    flex: 1 0 30rem;
     flex-direction: column;
-    min-height: 30rem;
+    min-height: 0;
   }
 
   body:has(.rt) > .borte,

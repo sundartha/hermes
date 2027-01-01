@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { CARD, CARD_OPEN, CONTACT, COPY, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, openCardWith } from "./kontakt-karte-im-browser.js";
+import { meanColorOnPage } from "./farbe-im-browser.js";
+import { CARD, CARD_OPEN, CONTACT, COPY, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, assertDimmedOnce, openCardWith } from "./kontakt-karte-im-browser.js";
 import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import { SKIP, account, json, notActivated, openWithNumber, startAccountSite, stopAccountSite, textIsShown, withTab } from "./neuer-kundenbereich-im-browser.js";
 
@@ -12,6 +13,10 @@ const HELP = `document.querySelector('footer a[href^="mailto:"]')`;
 const WRITE_TO_US = `[...document.querySelectorAll("a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Schreib uns")`;
 const SUBSCRIPTION_WINDOW = `[...document.querySelectorAll("dialog[open]")].find((dialog) => dialog.querySelector("h2").innerText.trim() === "Dein Abo")`;
 const ADDRESS_IN_WINDOW = `[...${SUBSCRIPTION_WINDOW}.querySelectorAll("a")].find((link) => link.checkVisibility() && link.innerText.trim() === "${CONTACT}")`;
+const LEFT_EDGE_OF_SUBSCRIPTION_WINDOW = `(() => {
+  const { left, top, height } = ${SUBSCRIPTION_WINDOW}.getBoundingClientRect();
+  return { left: left + scrollX, top: top + scrollY, width: 40, height };
+})()`;
 
 const SIZES = [
   { width: 402, height: 714 },
@@ -78,6 +83,16 @@ describe("Kundenbereich: Jeder Verweis auf unsere Mailadresse öffnet die Karte 
         assert.equal(await tab.evaluate(FOCUSED_LINK), CONTACT);
       }));
   }
+
+  test("Liegt die Karte über dem Fenster „Dein Abo“, ist auch dieses Fenster abgedunkelt", () =>
+    withSubscriptionWindow({}, async (tab) => {
+      await tab.settle();
+      const strip = await tab.evaluate(LEFT_EDGE_OF_SUBSCRIPTION_WINDOW);
+      const closed = await meanColorOnPage(tab, strip);
+      await openCardWith(tab, CONTACT, ADDRESS_IN_WINDOW);
+      await tab.settle();
+      assertDimmedOnce(await meanColorOnPage(tab, strip), closed, "Fenster „Dein Abo“");
+    }));
 
   test("„Adresse kopieren“ legt auch über dem Fenster „Dein Abo“ genau unsere Mailadresse in die Zwischenablage und sagt es", () =>
     withSubscriptionWindow({ beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {

@@ -12,8 +12,47 @@
   overflow: visible;
 }
 
+/* Der Schleier hinter der Karte. Im Kundenbereich ist es ::backdrop, denn dort liegt die Karte auch über anderen Fenstern. */
+body.neu::after,
 .kt::backdrop {
   background: rgba(28, 10, 15, 0.66);
+}
+
+/* Auf der Website liegt der Schleier in der Seite und reicht so am iPhone auch hinter die Uhr. Hat der Dialog einen
+   ::backdrop, färbt Safari die Ränder oben und unten beide nach ihm oder, wenn er durchsichtig ist, nach body. Der Schleier
+   ist absolute, weil Safari sich auch nach einer Fläche mit fixed richtet. */
+body.neu:has(.kt[open]) .kt::backdrop {
+  display: none;
+}
+
+body.neu:has(.kt[open]) {
+  position: relative;
+}
+
+body.neu:has(.kt[open])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+}
+
+/* Vor dem Seitenanfang und unter dem Seitenende zeigt Safari die Farbe von body (fuss.css), sie liegt nicht unter dem Schleier:
+   hier Aubergine #55222e, im Bild des Fußes das Tuch #efe7d8, jeweils so dunkel wie unter dem Schleier. */
+body.neu:has(.kt[open]) {
+  background: #2f121a;
+}
+
+body.neu[data-am-fuss]:has(.kt[open]) {
+  background: #645553;
+}
+
+/* In der Seite scheint body unter dem Schleier durch. Dort bleibt es bei der hellen Farbe, sonst wäre sie zweimal abgedunkelt. */
+body.neu:not([data-am-fuss]):has(.kt[open])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--aubergine);
 }
 
 .kt-innen {
