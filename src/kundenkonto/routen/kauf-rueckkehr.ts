@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { KUNDENZUSTAND, type KundenStripe } from "../../begriffe/eingang.ts";
-import { aboAbgleichen, profileAuditDetail, provisionAuditDetail, type stripeBilling } from "../../billing/eingang.ts";
+import { aboAbgleichen, type stripeBilling } from "../../billing/eingang.ts";
 import { fehlerText, pruefeAbfrage } from "../../utils/eingang.ts";
 import { BEKANNTER_PLAN, istEigenerKauf, istKaufOhneKonto, zielNachAbgleich, zielOhneErkanntesAbo } from "../kauf-entscheidung.ts";
 import type { KaufErgebnis } from "../kauf-konto.ts";
@@ -54,12 +54,7 @@ async function beendeRueckkehr(dienste: RueckkehrDienste, req: Request, res: Res
   if (!abfrage) return;
 
   const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
-  const { ergebnis, aktivierung } = abgleich;
-  const ausgang =
-    ergebnis === KUNDENZUSTAND.AKTIV
-      ? `ok ${profileAuditDetail(aktivierung?.profile)} ${provisionAuditDetail(aktivierung?.provisioned)}`
-      : (ergebnis ?? "stripe_error");
-  audit("self_service_subscribe", req, `tenant=${tenant} plan=${String(abfrage.plan)} outcome=${ausgang}`);
+  audit("self_service_subscribe", req, `tenant=${tenant} plan=${String(abfrage.plan)} outcome=${abgleich.ergebnis ?? "stripe_error"}`);
   const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(await eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
   res.redirect(rueckkehrZiel(ziel, abfrage.plan));
 }
