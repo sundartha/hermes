@@ -47,7 +47,7 @@ test("requestNumber: eine gescheiterte oder freigegebene Nummer belegt keinen Pl
   assert.equal(anfragen().fehler, "tenant_cap");
 });
 
-import { redriveAgeHoldReason } from "../../src/store/state-ops.js";
+import { redriveAgeHoldReason } from "../../src/nummern/nummernkauf-regeln.ts";
 import { platformHoldEscalationCandidates } from "../../src/nummern/nummern-regeln.ts";
 
 const MAX_AGE_MS = 120_000;

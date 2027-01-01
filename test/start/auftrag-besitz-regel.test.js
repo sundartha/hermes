@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { auftragHaltGrund } from "../../src/nummern/provisioning-abgleich.ts";
+import { auftragHaltGrund } from "../../src/nummern/nummernkauf-regeln.ts";
 
 const FREMD = "fremd-host:00000000-0000-4000-8000-000000000021";
 const EIGENE = "eigene-host:00000000-0000-4000-8000-000000000022";
