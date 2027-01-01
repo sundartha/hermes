@@ -24,7 +24,6 @@ const FREIE_PAARE = [
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
   ["src/store/pg.js", "raced"],
-  ["src/store/state-ops.js", "consult"],
   ["src/store/zustand/nummern.ts", "number"],
   ["src/store/zustand/nummern.ts", "job"],
 ].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
@@ -150,6 +149,12 @@ test("anruf-felder: jedes Listenpaar erlaubt Zuweisung und Object.assign fuer ge
 
 test("anruf-felder: ein Listenpaar gilt nicht in einer anderen Datei", async () => {
   for (const [, objekt] of FREIE_PAARE) await istRot(["src/anrufe/routen/voice.ts"], `alt.${objekt}.status = 1`);
+});
+
+test("anruf-felder: der Status einer Rueckfrage wird auch im Speicher nicht direkt gesetzt, eine Kopie mit neuem Status ist erlaubt", async () => {
+  const dateien = ["src/store/state-ops.js", "src/begriffe/rueckfrage.ts"];
+  await istRot(dateien, `alt.consult.status = "answered"`);
+  await istGruen(dateien, `const beantwortet = { ...alt.consult, status: "answered" }`);
 });
 
 test("anruf-felder: die Speicherdatei darf alle drei Felder schreiben", async () => {

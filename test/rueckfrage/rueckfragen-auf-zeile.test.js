@@ -254,6 +254,50 @@ test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile off
   assert.deepEqual(nochmal?.consults, erwartet, "ohne offene Rueckfrage aendert expireOpenConsults nichts und schreibt die Zeile nicht");
 });
 
+const FRIST_MS = 60_000;
+const GEFRAGT_MS = Date.parse(GEFRAGT_UM);
+const fristAblaufen = (store, callId, { nachMs }) =>
+  store.timeOutStagedConsult(callId, { consultId: "c1", reason: "not_acked", nowMs: GEFRAGT_MS + nachMs, stageMs: FRIST_MS });
+
+for (const { fall, rueckfrage, nachMs, erwartet } of [
+  {
+    fall: "Trifft die Antwort ein, kurz bevor die Frist der Rückfrage abläuft, bleibt die Rückfrage beantwortet",
+    rueckfrage: { ...OFFENE_RUECKFRAGE, status: "answered", answeredAt: BEANTWORTET_UM, answeredFacts: 1 },
+    nachMs: FRIST_MS,
+    erwartet: { ...OFFENE_RUECKFRAGE, status: "answered", answeredAt: BEANTWORTET_UM, answeredFacts: 1 },
+  },
+  {
+    fall: "Eine Millisekunde vor Ablauf der Frist bleibt eine Rückfrage offen",
+    rueckfrage: OFFENE_RUECKFRAGE,
+    nachMs: FRIST_MS - 1,
+    erwartet: OFFENE_RUECKFRAGE,
+  },
+  {
+    fall: "Mit Ablauf der Frist ist eine offene Rückfrage abgelaufen und nennt den Grund",
+    rueckfrage: OFFENE_RUECKFRAGE,
+    nachMs: FRIST_MS,
+    erwartet: { ...OFFENE_RUECKFRAGE, status: "timed_out", timeoutReason: "not_acked" },
+  },
+])
+  test(fall, async () => {
+    const { a, callId } = await mitAnruf();
+    await rueckfragenAufZeileSetzen(callId, [BEANTWORTETE_RUECKFRAGE, rueckfrage]);
+
+    await fristAblaufen(a, callId, { nachMs });
+
+    assert.deepEqual((await zeileVon(callId)).consults, [BEANTWORTETE_RUECKFRAGE, erwartet]);
+  });
+
+test("Hat der Agent auf eine Frage vom Klingeln schon gewartet, wartet er auch über eine andere Instanz nicht noch einmal auf sie", async () => {
+  const { a, callId } = await mitAnruf();
+  await rueckfragenAufZeileSetzen(callId, [OFFENE_RUECKFRAGE]);
+  await db.query(`UPDATE call SET el_bound_at = $2 WHERE id = $1`, [callId, BEANTWORTET_UM]);
+  const b = await neueInstanz();
+
+  assert.equal((await a.takeOpeningAnswerOrWait(callId)).waitFor, "c1", "beim ersten Mal wartet der Agent auf die offene Frage");
+  assert.equal((await b.takeOpeningAnswerOrWait(callId)).waitFor, null, "beim zweiten Mal wartet er nicht mehr");
+});
+
 test("6759 K12: traegt die Zeile einen defekten Rueckfragen-Wert, bekommt der Aufrufer einen Fehler und der Wert wird nicht durch eine Liste ersetzt", async () => {
   const { a, callId } = await mitAnruf();
   const DEFEKT = {};
