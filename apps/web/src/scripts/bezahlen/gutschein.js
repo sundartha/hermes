@@ -1,9 +1,9 @@
 import { fuelleText, t } from "../../lib/i18n.js";
+import { mitFrist } from "./frist.js";
 import { melde } from "./kaufformular.js";
 import { nimmGutscheinMit } from "./kontowechsel.js";
 import { gewaehlterGutschein, merkeGutschein } from "./seite.js";
 
-const FRIST_MS = 10_000;
 const CODE_GILT_NICHT = ["invalidCode", "promotionCodeAmountInsufficient"];
 const NICHT_EINGELOEST = {
   giltNicht: "buchen.gutscheinGiltNicht",
@@ -36,18 +36,6 @@ export function zeigeGutschein({ discountAmounts }) {
   element("gutscheinStand").textContent = "";
   const warEingeloest = !element("gutscheinEntfernen").hidden;
   if (warEingeloest) zeigeTeil("gutscheinOeffnen");
-}
-
-async function mitFrist(anfrage) {
-  let uhr = null;
-  const frist = new Promise((laeuftAb) => {
-    uhr = setTimeout(laeuftAb, FRIST_MS, "keineAntwort");
-  });
-  try {
-    return await Promise.race([anfrage, frist]);
-  } finally {
-    clearTimeout(uhr);
-  }
 }
 
 async function sendeAnStripe(anfrage) {

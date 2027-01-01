@@ -35,7 +35,16 @@
   position: relative;
 }
 
-/* Solange Angaben fehlen, fängt diese Schaltfläche den Klick ab. Zu sehen ist weiter Stripes Knopf darunter, von ihr nur der Fokusrahmen. */
+#applePayStatus {
+  font-size: max(0.9375rem, 12px);
+  font-weight: 600;
+}
+
+#applePayStatus:not(:empty) {
+  margin-top: 0.75rem;
+}
+
+/* Solange Angaben fehlen oder das Ja des Servers aussteht, fängt diese Schaltfläche den Klick ab. Zu sehen ist weiter Stripes Knopf darunter, von ihr nur der Fokusrahmen. */
 #applePayPruefung,
 #applePayPruefung:hover:enabled {
   position: absolute;

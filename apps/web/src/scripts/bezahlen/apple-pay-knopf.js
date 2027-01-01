@@ -5,6 +5,8 @@ const element = (id) => document.getElementById(id);
 
 const zeige = (verfuegbar) => element("applePay").classList.toggle("verfuegbar", verfuegbar);
 
+export const istApplePayVerfuegbar = () => element("applePay").classList.contains("verfuegbar");
+
 const hoeheWie = (nachbarknopf) => Math.min(Math.max(nachbarknopf.offsetHeight, NIEDRIGSTER_KNOPF_PX), HOECHSTER_KNOPF_BEI_STRIPE_PX);
 
 function offenesFenster(ereignis) {
@@ -34,7 +36,7 @@ function offenesFenster(ereignis) {
   };
 }
 
-export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntBei, beginne, fuehreAus, beiAbbruch, beiVeralteterBestaetigung }) {
+export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntBei, beginne, fuehreAus, beiAbbruch, beiVeralteterBestaetigung, beiVerfuegbar }) {
   let offen = null;
   let laufend = null;
   let verworfen = false;
@@ -44,7 +46,10 @@ export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntB
     buttonType: { applePay: art },
     buttonHeight: hoeheWie(nachbarknopf),
   });
-  knopf.on("availablepaymentmethodschange", ({ paymentMethods }) => zeige(paymentMethods?.applePay?.available === true));
+  knopf.on("availablepaymentmethodschange", ({ paymentMethods }) => {
+    zeige(paymentMethods?.applePay?.available === true);
+    if (istApplePayVerfuegbar()) beiVerfuegbar?.();
+  });
   knopf.on("loaderror", ({ error }) => {
     console.error("[bezahlen]", error);
     zeige(false);

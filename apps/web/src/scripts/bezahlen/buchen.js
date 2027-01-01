@@ -1,14 +1,17 @@
-import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
-import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
+import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, checkPurchase, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
+import { applyStaticTranslations, fuelleText, getLang, t } from "../../lib/i18n.js";
 import { ZAHLUNGSFELD_OPTIONEN, ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { landNamen, ordnungszahl, talkTimeSentence } from "../../lib/subscribe.js";
+import { istApplePayVerfuegbar } from "./apple-pay-knopf.js";
 import { zeigeApplePay } from "./apple-pay.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
+import { mitFrist } from "./frist.js";
 import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
-import { bereiteFormularVor, istGesperrt, kaufLaeuft, melde } from "./kaufformular.js";
+import { bereiteFormularVor, emailDerBestellung, gibApplePayFrei, istGesperrt, kaufLaeuft, melde, raeumeAblehnungAb, sindAngabenVollstaendig } from "./kaufformular.js";
 import { betraege } from "./preise.js";
 import { gewaehlterTarif, setzeAnmeldeVerweise, zeichneTarif } from "./seite.js";
+import { bereiteVorpruefungVor } from "./vorpruefung.js";
 
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
@@ -23,6 +26,11 @@ function trageEin({ danach, ...heutige }) {
   if (danach) fuelleText(danachZeile.querySelector("dt"), "buchen.abMonat", { monat: ordnungszahl(danach.abMonat) });
   document.getElementById("betragDanach").textContent = danach?.betrag ?? "";
   danachZeile.hidden = !danach;
+}
+
+function leereBestellung() {
+  trageEin(KEINE_BETRAEGE);
+  document.getElementById("tarifName").textContent = "";
 }
 
 function steuerZusatz({ tax, total }) {
@@ -46,7 +54,8 @@ function trageNummernlandEin(nummernlaender) {
   fuelleText(document.getElementById("nummernland"), "buchen.nummernland", { laender: landNamen(nummernlaender) });
 }
 
-function trageTarifEin(plan) {
+function trageTarifEin(plan, nummernlaender) {
+  trageNummernlandEin(nummernlaender);
   zeichneTarif(plan);
   document.getElementById("menge").textContent = talkTimeSentence(plan);
   setzeAnmeldeVerweise();
@@ -68,6 +77,37 @@ async function haltZustimmungFest(actions, angaben) {
   console.error("[bezahlen]", fehler);
   return fehler;
 }
+
+async function frageVorab(angaben) {
+  try {
+    const antwort = await mitFrist(checkPurchase(angaben));
+    if (!antwort.bereit) throw new Error(`checkout-pruefung ohne bereit: ${antwort}`);
+    return null;
+  } catch (fehler) {
+    console.error("[bezahlen]", fehler);
+    return fehler;
+  }
+}
+
+const legeVorpruefungAn = (kauf, { nurNachKlick }) =>
+  bereiteVorpruefungVor({
+    angaben: () => ({ kasse: kauf.kasse, email: emailDerBestellung(), fassung: kauf.fassung(), sprache: getLang() }),
+    istVollstaendig: sindAngabenVollstaendig,
+    darfVonSelbstFragen: () => istApplePayVerfuegbar() && !istGesperrt(),
+    istGesperrt,
+    frageServer: frageVorab,
+    gibFrei: gibApplePayFrei,
+    zeigeWarten: (wartet) => melde("applePayStatus", wartet ? t("buchen.applePayWirdGeprueft") : ""),
+    zeigeAblehnung: (ablehnung, { darfFokusSetzen }) =>
+      nachAblehnung(ablehnung, {
+        kauf,
+        ansicht: kauf.ansicht,
+        neueKasse: () => buchen(kauf.ansicht, { nurNachKlick: true, fokus: document.activeElement }),
+        darfFokusSetzen,
+      }),
+    raeumeAblehnungAb,
+    nurNachKlick,
+  });
 
 const meldeAktuell = (kauf, id, text) => !kauf.verworfen() && melde(id, text);
 
@@ -101,7 +141,10 @@ async function bezahle(kauf, auftrag) {
   if (pruefung.type === "error") return melde("zahlungsHinweis", pruefung.error.message);
   const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
   if (kauf.verworfen()) return false;
-  if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
+  if (ablehnung) {
+    kauf.vorpruefung.kaufAbgelehnt();
+    return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
+  }
   return bestaetige(kauf, auftrag);
 }
 
@@ -115,21 +158,37 @@ function stelleZahlungsfeldHin(zahlungsfeld, laedtNicht) {
   zahlungsfeld.mount(ort);
 }
 
-let verwerfeKasse = () => {};
-
-async function zeigeBestellung(plan, sitzung, ansicht) {
-  const { kasse, clientSecret, publishableKey, email, zustimmung, nummernlaender } = sitzung;
+async function oeffneKasse({ clientSecret, publishableKey }) {
   const Stripe = await ladeStripe();
   const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret, elementsOptions: stripeAussehen() });
   const geladen = await checkout.loadActions();
   if (geladen.type !== "success") throw new Error(geladen.error.message);
+  return { checkout, actions: geladen.actions };
+}
+
+let verwerfeKasse = () => {};
+
+function fokusWiederherstellen(stelle) {
+  let offen = stelle;
+  const istVerloren = () => document.activeElement === document.body;
+  return () => {
+    if (istVerloren()) offen?.focus();
+    if (!istVerloren()) offen = null;
+  };
+}
+
+async function zeigeBestellung(plan, sitzung, { ansicht, nurNachKlick, fokus }) {
+  const { kasse, clientSecret, publishableKey, email, zustimmung, nummernlaender } = sitzung;
+  const { checkout, actions } = await oeffneKasse({ clientSecret, publishableKey });
 
   let zahlungsfeld = null;
   let applePay = null;
+  let vorpruefung = null;
   let verworfen = false;
   let gezeigt = KEINE_BETRAEGE;
   verwerfeKasse = () => {
     verworfen = true;
+    vorpruefung?.verwirf();
     zahlungsfeld?.destroy();
     zahlungsfeld = null;
     applePay?.knopf.verwirf();
@@ -151,6 +210,10 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
         gezeigt: preis,
         bezahle: (auftrag) => bezahle(kauf, auftrag),
         beiVeralteterBestaetigung: () => !istGesperrt() && meldeAktuell(kauf, "kaufMeldung", t("buchen.betragGeaendert")),
+        beiVerfuegbar: () => {
+          stelleFokusHer();
+          vorpruefung.pruefe();
+        },
       });
       applePay = { knopf, preis };
     } catch (fehler) {
@@ -164,8 +227,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     if (verworfen) return false;
     const werte = betraege(stand);
     if (!werte) {
-      trageEin(KEINE_BETRAEGE);
-      document.getElementById("tarifName").textContent = "";
+      leereBestellung();
       gibAuf("nichtMoeglich");
       return false;
     }
@@ -177,7 +239,6 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     return true;
   };
   checkout.on("change", zeige);
-  const { actions } = geladen;
   const istVerworfen = () => verworfen;
   const neueKasse = () => buchen(ansicht);
   const gutschein = bereiteGutscheinVor({ actions, neueKasse, verworfen: istVerworfen });
@@ -199,6 +260,9 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       fassung = neue;
     },
   };
+  vorpruefung = legeVorpruefungAn(kauf, { nurNachKlick });
+  kauf.vorpruefung = vorpruefung;
+  const stelleFokusHer = fokusWiederherstellen(fokus);
   const formular = bereiteFormularVor({
     kontoEmail: email,
     aboBeendet: Boolean(email) && email === ansicht.kontoMitBeendetemAbo,
@@ -206,16 +270,17 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     bezahle: (angaben) => bezahle(kauf, { angaben, gezeigt: kauf.gezeigterPreis(), zahlungsmittel: ZAHLUNGSFELD }),
     nachKaufversuch: erneuereApplePayBeiNeuemBetrag,
     fokussiereApplePay: () => applePay?.knopf.fokussiere(),
+    vorpruefung,
   });
-  trageNummernlandEin(nummernlaender);
-  trageTarifEin(plan);
+  trageTarifEin(plan, nummernlaender);
   ansicht.zeige("bestellung");
+  stelleFokusHer();
   zahlungsfeld = checkout.createPaymentElement(ZAHLUNGSFELD_OPTIONEN);
   stelleZahlungsfeldHin(zahlungsfeld, () => gibAuf("zahlungLaedtNicht"));
   stelleApplePayHin();
 }
 
-export async function buchen(ansicht) {
+export async function buchen(ansicht, { nurNachKlick = false, fokus = null } = {}) {
   verwerfeKasse();
   ansicht.zeige("laden");
   const plan = gewaehlterTarif();
@@ -230,7 +295,7 @@ export async function buchen(ansicht) {
     return;
   }
   try {
-    await zeigeBestellung(plan, sitzung, ansicht);
+    await zeigeBestellung(plan, sitzung, { ansicht, nurNachKlick, fokus });
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
     ansicht.zeige("zahlungLaedtNicht");
