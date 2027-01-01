@@ -37,7 +37,7 @@ export interface Speicherzugang {
 type Abfragen = Pick<PlattformNutzung, "plattformBindungenLesen" | "eigenePlattformBindungenSchliessen"> &
   ErsatzAnfordern & { lesen: NummernLesen; schreiben: NummernSchreiben };
 
-type Startnummer = [e164: string, tenantId: string, provider?: string];
+type Startnummer = [e164: string, tenantId: string, provider: string];
 
 export interface NummernAblage
   extends Freigabespeicher,
@@ -75,7 +75,7 @@ export function macheNummernAblage({
   }
 
   const startnummerEintragen = async ([e164, tenantId, provider]: Startnummer, mandant?: Pick<Mandant, "id" | "status">) => {
-    await schreiben.startnummerAnlegen({ tenantId, number: startnummer(e164, { tenantId, provider }), mandant });
+    await schreiben.startnummerAnlegen({ tenantId, number: startnummer(e164, provider), mandant });
   };
 
   return {

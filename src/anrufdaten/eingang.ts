@@ -31,7 +31,7 @@ interface Anrufzugriffe {
   anrufFuerAnsicht: Anrufwege["ansichten"]["einzeln"];
   zaehleAnrufeSeit: Anrufwege["ansichten"]["zaehleSeit"];
   exportTenantDataGelesen: Anrufwege["ansichten"]["export"];
-  takeInboxEntries: Anrufwege["ansichten"]["posteingangAbrufen"];
+  posteingangGesehen: Anrufwege["ansichten"]["posteingangGesehen"];
   transkripteAufraeumen: Anrufwege["verwaltung"]["transkripteAufraeumen"];
   pruneOldData: Anrufwege["verwaltung"]["aufbewahren"];
   anrufeDesKundenLoeschen: Anrufwege["verwaltung"]["kundenLoeschen"];
@@ -129,7 +129,7 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     anrufFuerAnsicht: ansichten.einzeln,
     zaehleAnrufeSeit: ansichten.zaehleSeit,
     exportTenantDataGelesen: ansichten.export,
-    takeInboxEntries: ansichten.posteingangAbrufen,
+    posteingangGesehen: ansichten.posteingangGesehen,
     pruneOldData: verwaltung.aufbewahren,
     anrufeDesKundenLoeschen: verwaltung.kundenLoeschen,
   };

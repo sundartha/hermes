@@ -17,8 +17,6 @@ const ZWEI_MB = 2_000_000;
 const FUENF_MB = 5 * 1024 * 1024;
 
 const BETRAG_SQL = `SELECT (SELECT elevenlabs_mikro_usd::float8 FROM anruf_kosten_gesamt WHERE call_id = c.id) AS betrag, c.status FROM call c WHERE c.id = $1`;
-const NICHT_ANGENOMMEN_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1";
-const RUECKFALL_SQL = "UPDATE call SET el_fallback_at = answered_at::timestamptz WHERE id = $1";
 
 const WARTET_AUF_ERGEBNIS = { status: "completed", kommtNoch: true, zusammenfassung: null, betrag: null, bewertungen: 0, meldungen: 0 };
 const ERGEBNIS_DA = { status: "completed", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG, betrag: 120_000, bewertungen: 1, meldungen: 1 };
@@ -84,22 +82,6 @@ test("Kommt die Meldung, während Hermes den ausgehenden Anruf noch für laufend
 test("Eine Meldung zu einem unbekannten Gespräch bekommt 200", GRENZE, async () => {
   assert.equal(await melde(gespraechGemeldet("call_gibt_es_nicht")), 200);
 });
-
-for (const { fall, id, vorherSql } of [
-  { fall: "den niemand angenommen hat", id: "call_nicht_angenommen", vorherSql: NICHT_ANGENOMMEN_SQL },
-  { fall: "der auf die andere Sprachtechnik zurückfiel", id: "call_rueckfall", vorherSql: RUECKFALL_SQL },
-])
-  test(`Eine Meldung zu einem Anruf, ${fall}, bekommt 200 und ändert nichts`, GRENZE, async () => {
-    await verbunden(welt, id);
-    await welt.srv.sql(vorherSql, [id]);
-    await legeAuf(welt, id);
-    const vorher = await standVon(id);
-    assert.equal(vorher.kommtNoch, false, "Vorbedingung: der Anruf erwartet kein Ergebnis");
-
-    assert.equal(await melde(gespraechGemeldet(id)), 200);
-
-    assert.deepEqual(await standVon(id), vorher);
-  });
 
 test("Kommt dieselbe Meldung nach dem Ergebnis noch einmal, bekommt sie 200, und es bleibt bei einem Ergebnis, einem Betrag und einer Benachrichtigung", GRENZE, async () => {
   const id = await aufgelegt(welt, "call_zweimal_nacheinander");

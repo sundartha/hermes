@@ -50,6 +50,6 @@ export async function stammdatenErgaenzen(
   await client.query(ERGAENZEN_SQL, [tenantId, neu.ownerName, neu.firstName, country, timezone]);
 }
 
-export async function anmeldungSetzenFallsLeer(client: Verbindung, { tenantId, sub }: { tenantId: string; sub: string }): Promise<void> {
+export async function anmeldungSetzenFallsLeer(client: Verbindung, { tenantId, sub }: { tenantId: string; sub: string | null }): Promise<void> {
   await client.query(ANMELDUNG_FALLS_LEER_SQL, [tenantId, sub]);
 }

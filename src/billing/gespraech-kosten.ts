@@ -15,6 +15,10 @@ interface Anruf {
   callId: string;
 }
 
+interface GemeldeteKosten extends Anruf {
+  gespraech: { status?: unknown; metadata?: unknown };
+}
+
 export interface BetragFehlt {
   grund: string;
   nachholbar: boolean;
@@ -68,9 +72,7 @@ export function gespraechskosten(metadata: unknown): { mikroUsd: number; loesche
   };
 }
 
-export async function gespraechskostenErfassen({ tenantId, callId, gespraech }: Anruf & {
-  gespraech: { status?: unknown; metadata?: unknown };
-}): Promise<BetragFehlt | null> {
+export async function gespraechskostenErfassen({ tenantId, callId, gespraech }: GemeldeteKosten): Promise<BetragFehlt | null> {
   if (!fertigesAnbieterErgebnis(gespraech)) return { grund: "gespraech_nicht_fertig", nachholbar: true };
   const kosten = gespraechskosten(gespraech.metadata);
   if ("ablehnung" in kosten) return { grund: kosten.ablehnung, nachholbar: false };
@@ -89,4 +91,11 @@ export async function gespraechskostenFehlen({ tenantId, callId, grund }: Anruf 
   } catch (fehler) {
     meldeSpeicherfehler(fehler, callId);
   }
+}
+
+export async function gemeldeteKostenUebernehmen({ tenantId, callId, gespraech }: GemeldeteKosten): Promise<boolean> {
+  const betragFehlt = await gespraechskostenErfassen({ tenantId, callId, gespraech });
+  if (betragFehlt?.nachholbar) return false;
+  if (betragFehlt) await gespraechskostenFehlen({ tenantId, callId, grund: betragFehlt.grund });
+  return true;
 }

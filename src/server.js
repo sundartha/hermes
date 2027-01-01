@@ -6,7 +6,7 @@ import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten } from "./anrufdaten/eingang.ts";
 import { macheBetriebsdaten } from "./betrieb/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
-import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
+import { posteingangsdaten, qualifiesAsInboxEntry } from "./posteingang/eingang.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
@@ -42,7 +42,7 @@ import {
   nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
-import { abrechnungsdaten, macheMinutenverbrauch } from "./billing/eingang.ts";
+import { abrechnungsdaten, gemeldeteKostenUebernehmen, macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -78,7 +78,7 @@ const betriebsdaten = macheBetriebsdaten({
   schreibend: speicher.schreibVerbindung,
   eigeneKennung: speicher.eigeneKennung,
 });
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten, ...abrechnungsdaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 
@@ -221,7 +221,11 @@ const lifecycle = makeCallLifecycle({
 });
 
 const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
-const gespraechGemeldet = makeGespraechGemeldet({ store, uebernimmGespraech: elevenLabsOutbound.uebernimmGespraech });
+const gespraechGemeldet = makeGespraechGemeldet({
+  store,
+  uebernimmGespraech: elevenLabsOutbound.uebernimmGespraech,
+  uebernimmKosten: gemeldeteKostenUebernehmen,
+});
 
 const inboundBridges = makeInboundBridges({
   store,
