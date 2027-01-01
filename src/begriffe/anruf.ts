@@ -80,10 +80,6 @@ interface AnrufKern extends BestaetigteZeitzone {
   callerIsOwner: boolean;
   inboxEntryAt: string | null;
   inboxSeenAt: string | null;
-  actualCostMicroCents: number | null;
-  costTruedAt: string | null;
-  costTruedSource: string | null;
-  costTruingAttempts: number;
   telnyxConversationId: string | null;
   elevenlabsConversationId: string | null;
   sipCallId: string | null;

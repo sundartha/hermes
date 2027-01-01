@@ -107,10 +107,9 @@ test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", a
   assert.deepEqual(
     [
       danach.summarySmsSentAt, danach.summaryMailSentAt, danach.notPlacedMailSentAt, danach.billedAt, danach.inboxEntryAt,
-      danach.webhookAnchors,
-      danach.costTruingAttempts, danach.actualCostMicroCents, danach.costTruedSource, danach.costTruedAt, danach.elDetectorCounts,
+      danach.webhookAnchors, danach.elDetectorCounts,
     ].map((wert) => wert ?? null),
-    [null, null, null, null, null, [], 0, null, null, null, null],
+    [null, null, null, null, null, [], null],
   );
 });
 

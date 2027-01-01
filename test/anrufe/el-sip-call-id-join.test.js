@@ -173,17 +173,15 @@ test("der Schluessel ueberlebt den Neustart", async () => {
   );
 });
 
-test("publicCall zeigt den Join-Schluessel und streicht weiterhin die Kosten-Felder", () => {
+test("publicCall zeigt den Join-Schluessel, aber weder Zugangsgeheimnis noch Telnyx-Gespraechskennung", () => {
   const sicht = publicCall({
     id: "call_sichtbarkeit",
     sipCallId: OTB_JOINT,
     streamToken: "geheim",
-    actualCostMicroCents: 4200,
     telnyxConversationId: "conv-telnyx",
   });
 
   assert.equal(sicht.sipCallId, OTB_JOINT);
   assert.equal(sicht.streamToken, undefined, "das Zugangsgeheimnis darf die API nie verlassen");
-  assert.equal(sicht.actualCostMicroCents, undefined, "Kostenwerte bleiben gestrichen");
   assert.equal(sicht.telnyxConversationId, undefined, "Bestandsverhalten unveraendert");
 });

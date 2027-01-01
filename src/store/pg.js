@@ -1028,16 +1028,7 @@ function anrufStammWerte(call, tenantId) {
     call.billedAt ?? null,
     call.callControlId ?? null,
     call.assistantId ?? null,
-  ];
-}
-
-function anrufMandatKostenWerte(call) {
-  return [
     call.mandate ? JSON.stringify(call.mandate) : null,
-    call.actualCostMicroCents ?? null,
-    call.costTruedAt ?? null,
-    call.costTruedSource ?? null,
-    call.costTruingAttempts ?? 0,
   ];
 }
 
@@ -1079,7 +1070,6 @@ function anrufPosteingangWerte(call) {
 function callRowValues(call, tenantId) {
   return [
     ...anrufStammWerte(call, tenantId),
-    ...anrufMandatKostenWerte(call),
     ...anrufKennungenErgebnisWerte(call),
     ...anrufTerminWerte(call),
     ...anrufPosteingangWerte(call),
@@ -1138,8 +1128,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           status, started_at, answered_at, ended_at, summary, provider,
           context, failure_reason, billed_at,
           call_control_id, assistant_id, mandate,
-          actual_cost_micro_cents, cost_trued_at,
-          cost_trued_source, cost_truing_attempts, telnyx_conversation_id, caller_turns, result,
+          telnyx_conversation_id, caller_turns, result,
           consults,
           elevenlabs_conversation_id, answered_unclear_reason,
           appointment_date, appointment_time, amount, currency,
@@ -1151,7 +1140,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name, minutenfaktor)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );
