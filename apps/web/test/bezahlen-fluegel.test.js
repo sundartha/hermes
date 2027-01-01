@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
+import { BUY_WITH_APPLE_PAY, applePayIsShown, nextTabStop } from "./apple-pay-im-browser.js";
 import { DESKTOP, EMAIL, ENDED_SUBSCRIPTION, NAME, SKIP, VOUCHER, buy, checkoutReady, clickOnControl, confirmedPurchases, field, fill, paymentPage, shownOrder, visibleControl } from "./bezahlseite.js";
-import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertCentredBeside, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt } from "./fluegel-beim-bezahlen.js";
+import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertCentredBeside, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo } from "./fluegel-beim-bezahlen.js";
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
+import { applePayAtStripe } from "./stripe-attrappe.js";
 import { FIELDS, LANGUAGES, REFUSED_FIELDS, clickInto, enterIsRefused, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
 
 const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
@@ -111,6 +113,18 @@ describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { ski
       });
     });
   }
+
+  test("Geht der Kunde mit der Tabulatortaste vom Kaufknopf weiter zu Apple Pay, fliegt er nicht dorthin, sondern ins Logo zurück", { timeout: ZEITGRENZE_MS }, async () => {
+    await ordering({ testuhr: true }, async ({ tab }) => {
+      await applePayAtStripe(tab, { available: true });
+      await applePayIsShown(tab);
+      await focusOn(tab, "buy");
+      await untilAt(tab, "buy", FIELDS.buy);
+      assert.equal(await nextTabStop(tab), BUY_WITH_APPLE_PAY.de, "Halt nach dem Kaufknopf");
+      await uhrVorstellen(tab, LONGER_THAN_THE_WAY_BACK_MS);
+      await untilInLogo(tab);
+    });
+  });
 
   test("Im Logo bleibt der Flügel Teil des Verweises zur Startseite", async () => {
     await ordering({}, async ({ tab }) => {

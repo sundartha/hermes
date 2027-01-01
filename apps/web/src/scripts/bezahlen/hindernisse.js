@@ -25,10 +25,10 @@ const AM_KNOPF = {
     setzeZustimmung(text);
     melde("kaufMeldung", t("buchen.zustimmungNeu"));
   },
-  email_invalid() {
+  email_invalid({ darfFokusSetzen = true }) {
     if (element("angaben").hidden) return melde("kaufMeldung", t("buchen.nichtGeklappt"));
     markiere("email", true);
-    element("email").focus();
+    if (darfFokusSetzen) element("email").focus();
   },
   async checkout_expired({ neueKasse }) {
     await neueKasse();

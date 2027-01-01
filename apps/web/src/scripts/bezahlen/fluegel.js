@@ -1,6 +1,6 @@
 import { folgeBenutzung } from "./benutzung.js";
 
-const ZIELE = "#kauf :is(input, button, .knopf, #zahlungsfeld)";
+const ZIELE = "#kauf :is(input, button:not(#applePayPruefung), .knopf, #zahlungsfeld)";
 const RECHTS_IST_PLATZ = "#anderesKonto, #email, #zahlungsfeld, #gutscheinEinloesen, #gutscheinEntfernen";
 
 const NEIGUNG = { logo: -8, links: 6, rechts: 10, unterwegs: 24 };

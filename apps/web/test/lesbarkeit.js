@@ -8,6 +8,9 @@ const HALF = 2;
 const EDGE_PX = 10;
 export const OUTSIDE_PX = 4;
 export const MIN_SHAPE_CONTRAST = 3;
+const VISIBLE_CHANGE = 1.5;
+export const MIN_LOCKED_SHARE = 0.1;
+export const MAX_NOISE_SHARE = 0.02;
 export const MIN_TEXT_PX = 12;
 export const MIN_BADGE_PX = 11;
 const MIN_ORNAMENT_PX = 9;
@@ -104,6 +107,11 @@ export async function pictureOf(tab, element) {
 }
 
 export const contrastBetween = (one, other) => contrastOf({ color: hexOf(one), background: hexOf(other), backdrop: [] });
+
+export function changedShare(one, other) {
+  if (one.width !== other.width || one.height !== other.height) return 1;
+  return one.pixels.filter((pixel, index) => contrastBetween(pixel, other.pixels[index]) >= VISIBLE_CHANGE).length / one.pixels.length;
+}
 
 function edgeContrast({ pixels, width, height }) {
   const middle = Math.floor(height / HALF) * width;

@@ -17,18 +17,50 @@ import {
   json,
   minutesPass,
   openedManagement,
-  subscriptionWindow,
   pressWithKeyboard,
   runningSubscription,
   shownManagement,
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { STRIPE_JS, bankAsksForApproval, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { clickLanguage } from "./neuer-kundenbereich-im-browser.js";
+import { CARD_INCOMPLETE_IN, STRIPE_JS, bankAsksForApproval, cardAtStripe, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import {
+  ABORT,
+  ACTIVE,
+  AT_ONCE,
+  CHANGE,
+  DUE_CENTS,
+  FIRST_PAYMENT_DUE,
+  NEW_CARD,
+  NOT_SAVED,
+  OLD_CARD,
+  ORDER,
+  ORDER_FOR_OPEN_PAYMENT,
+  SAVE,
+  SAVED,
+  SETUP_ID,
+  SETUP_SECRET,
+  UNPAID,
+  WITH_NEW_CARD,
+  click,
+  confirmingLeadsTo,
+  fieldShown,
+  isUsable,
+  look,
+  newCardIsShown,
+  newClickChargesTheShownAmounts,
+  oldCardStays,
+  openField,
+  paymentMethod,
+  paymentMethodWindow,
+  saveNewCard,
+  serverChargesOnlyAnnounced,
+  showsCard,
+  textMatches,
+  tryAgain,
+} from "./zahlungsmittel-im-browser.js";
 
-const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
-const SETUP_ID = "seti_attrappe";
-const SETUP_SECRET = `${SETUP_ID}_secret_attrappe`;
 const PAYMENT_SECRET = "pi_attrappe_secret_attrappe";
 const SECOND_PAYMENT_SECRET = "pi_zweite_secret_attrappe";
 const BACK_FROM_STRIPE = `?setup_intent=${SETUP_ID}&setup_intent_client_secret=${SETUP_SECRET}&redirect_status=succeeded`;
@@ -36,83 +68,21 @@ const CONFIRM_REQUEST = /\/payment-method\/confirm$/;
 const SUBSCRIPTION_REQUEST = /\/billing\/subscription$/;
 const BOTH_APPROVALS = 2;
 
-const CHANGE = Object.freeze({ de: /^(?:Zahlungsmittel )?(?:ändern|hinterlegen)$/i, en: /^(?:change|update|add)(?: payment method)?$/i });
-const SAVE = Object.freeze({ de: /^(?:(?:Neues )?Zahlungsmittel )?speichern(?:\s|$)/i, en: /^save(?:\s|$)/i });
-const ABORT = /^Abbrechen$/i;
-const AT_ONCE = Object.freeze({ de: /\bsofort\b/i, en: /immediately|right away|straight away/i });
-const ACTIVE = Object.freeze({ de: /\baktiv\b/i, en: /\bactive\b/i });
-const SAVED = Object.freeze({ de: /Zahlungsmittel ist (?:jetzt )?gespeichert/i, en: /payment method (?:is|has been|was) (?:now )?saved/i });
 const PAYMENT_FAILED = Object.freeze({ de: /Zahlung hat nicht geklappt/i, en: /payment (?:did not|didn[’']t) (?:go through|work)/i });
-const NOT_SAVED = /nicht gespeichert|nicht geklappt|bisherige\w* Zahlungsmittel/i;
 const PAYMENT_RUNNING = /Zahlung läuft noch/i;
 const DECLINED = "Deine Karte wurde abgelehnt.";
 
-const OLD_CARD = "4242";
-const NEW_CARD = "5555";
-const paymentMethod = Object.freeze({ id: "pm_neu", type: "card", last4: NEW_CARD });
-const WITH_NEW_CARD = runningSubscription({ paymentMethod });
-const UNPAID = runningSubscription(PAYMENT_OPEN);
 const [OPEN_INVOICE, EARLIER_INVOICE] = PAYMENT_OPEN.invoices;
-const DUE_CENTS = OPEN_INVOICE.dueCents;
 const UNPAID_TWICE = runningSubscription({ ...PAYMENT_OPEN, invoices: [OPEN_INVOICE, { ...EARLIER_INVOICE, status: "open", dueCents: EARLIER_INVOICE.amountCents }] });
 const UNPAID_WITH_NEW_CARD = runningSubscription({ ...PAYMENT_OPEN, paymentMethod });
-const SETUP = json(HTTP.ok, { clientSecret: SETUP_SECRET });
 const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 const PAYMENT_REFUSED = json(HTTP.paymentRequired, { error: "payment_failed" });
 const needsApproval = (clientSecret) => json(HTTP.ok, { status: "requires_action", clientSecret });
 
-const visitWindow = subscriptionWindow();
-const visit = ({ lang = "de", ...given }, check) =>
-  visitWindow(
-    { subscription: RUNNING_SUBSCRIPTION, setup: SETUP, browserLanguage: BROWSER_LANGUAGE[lang], ...given },
-    check,
-  );
+const visit = paymentMethodWindow();
 
-function confirmingLeadsTo(after, { before = RUNNING_SUBSCRIPTION, answers = [DONE] } = {}) {
-  let current = before;
-  let times = 0;
-  return {
-    subscription: () => current,
-    confirmMethod() {
-      const answer = answers[Math.min(times, answers.length - 1)];
-      times += 1;
-      current = Array.isArray(after) ? after[Math.min(times, after.length) - 1] : after;
-      return answer;
-    },
-  };
-}
-
-const orderAnnouncing = (announcedCents) => ({ method: "POST", body: { setupIntentId: SETUP_ID, announcedCents } });
-const ORDER = orderAnnouncing(0);
-const ORDER_FOR_OPEN_PAYMENT = orderAnnouncing(DUE_CENTS);
-const isUsable = (pattern) => `${visibleControl(pattern)}?.disabled === false`;
-const textMatches = (pattern) => `${pattern}.test(${SHOWN}.text)`;
 const messageMatches = (...patterns) => `((text) => ${patterns.map((pattern) => `${pattern}.test(text)`).join(" && ")})(${SHOWN}.messages.join(" "))`;
-const showsCard = (last4) => `${SHOWN}.text.includes(${JSON.stringify(last4)})`;
 const doubleClick = (tab, pattern) => tab.evaluate(`((button) => { button.click(); button.click(); })(${visibleControl(pattern)})`);
-
-async function click(tab, pattern) {
-  await tab.until(`${pattern} lässt sich drücken`, isUsable(pattern));
-  await tab.evaluate(`${visibleControl(pattern)}.click()`);
-}
-
-async function openField(tab, lang = "de", press = click) {
-  await tab.until(`Der Knopf ${CHANGE[lang]} steht da`, isUsable(CHANGE[lang]));
-  await tab.settle();
-  await press(tab, CHANGE[lang]);
-  return fieldShown(tab, lang);
-}
-
-async function fieldShown(tab, lang = "de") {
-  await tab.until(`Das Zahlungsfeld von Stripe und der Knopf ${SAVE[lang]} stehen da`, `${SHOWN}.paymentFields === 1 && ${isUsable(SAVE[lang])}`);
-  await tab.settle();
-  return tab.evaluate(SHOWN);
-}
-
-async function saveNewCard(tab, lang = "de") {
-  await openField(tab, lang);
-  await click(tab, SAVE[lang]);
-}
 
 async function saveAndReturnFromStripe(tab) {
   await openField(tab);
@@ -120,66 +90,19 @@ async function saveAndReturnFromStripe(tab) {
   await click(tab, SAVE.de);
 }
 
-async function look(tab, what, condition) {
-  await tab.until(what, `${SHOWN}.paymentFields === 0 && ${condition}`);
-  return shownManagement(tab);
-}
-
-async function newCardIsShown(tab) {
-  const seen = await look(tab, "Das neue Zahlungsmittel steht da", showsCard(NEW_CARD));
-  assert.ok(!seen.text.includes(OLD_CARD), "Das alte Zahlungsmittel steht noch da");
-  assert.doesNotMatch(seen.text, NOT_SAVED, "Die Seite sagt, es habe nicht geklappt, obwohl das neue Zahlungsmittel gilt");
-  return seen;
-}
-
-async function oldCardStays(tab) {
-  await tab.until("Eine Meldung mit Kontakt oder dem Grund steht da", `${SHOWN}.messages.length > 0`);
+async function chooseLanguage(tab, lang) {
   await tab.settle();
-  const seen = await tab.evaluate(SHOWN);
-  assert.ok(seen.text.includes(OLD_CARD), `Das bisherige Zahlungsmittel gilt weiter und steht nicht da (gesehen: ${seen.text})`);
-  assert.ok(!seen.text.includes(NEW_CARD));
-  assert.doesNotMatch(seen.text, SAVED.de, "Die Seite sagt, das neue Zahlungsmittel sei gespeichert");
-  return seen;
+  assert.ok(await tab.evaluate(clickLanguage(lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
+  await tab.until(`Der Kundenbereich steht auf „${lang}“`, `document.documentElement.lang === "${lang}"`);
 }
 
-function serverChargesOnlyAnnounced({ before, due }) {
-  const charged = [];
-  let current = before;
-  let dueCents = 0;
-  return {
-    charged,
-    paymentBecomesDue() {
-      current = due.subscription;
-      dueCents = due.cents;
-    },
-    answers: {
-      subscription: () => current,
-      confirmMethod({ announcedCents = 0 }) {
-        if (dueCents > announcedCents) return json(HTTP.conflict, { error: "amount_not_announced" });
-        if (dueCents > 0) charged.push(dueCents);
-        dueCents = 0;
-        current = WITH_NEW_CARD;
-        return DONE;
-      },
-    },
-  };
+async function openFieldInLanguage(tab, lang) {
+  await chooseLanguage(tab, lang);
+  await openedManagement(tab);
+  await openField(tab, lang);
 }
 
-async function newClickChargesTheShownAmounts(tab, { charged, amounts, cents }) {
-  const everythingShown = `${amounts.map((amount) => textMatches(new RegExp(amount))).join(" && ")} && ${textMatches(AT_ONCE.de)}`;
-  const buttonShown = `(${isUsable(SAVE.de)} || ${isUsable(CHANGE.de)})`;
-  await tab.until(`Die fälligen Beträge ${amounts.join(" und ")}, „sofort“ und ein Knopf stehen da`, `${everythingShown} && ${buttonShown}`);
-  await oldCardStays(tab);
-  assert.deepEqual(charged, [], "Es wird abgebucht, bevor der Kunde den Betrag gesehen und noch einmal geklickt hat");
-  await tryAgain(tab);
-  assert.match((await newCardIsShown(tab)).text, ACTIVE.de);
-  assert.deepEqual(charged, [cents]);
-}
-
-async function tryAgain(tab) {
-  if (await tab.evaluate(isUsable(SAVE.de))) await click(tab, SAVE.de);
-  else await saveNewCard(tab);
-}
+const languageOfField = async (tab) => (await seenByStripe(tab)).setupElements.at(-1).language;
 
 const addressAfterReturn = (tab) => tab.evaluate("location.search");
 
@@ -271,6 +194,41 @@ describe("/app, Fenster „Dein Abo“: Der Kunde ändert sein Zahlungsmittel", 
       assert.deepEqual(methodRequests, []);
       await saveNewCard(tab);
       await newCardIsShown(tab);
+    });
+  });
+});
+
+describe("/app, Fenster „Dein Abo“: Das Zahlungsfeld von Stripe spricht die Sprache des Kundenbereichs", { skip: SKIP }, () => {
+  for (const { browser, chosen } of [
+    { browser: "de", chosen: "en" },
+    { browser: "en", chosen: "de" },
+  ]) {
+    test(`Browser „${browser}“, Kundenbereich „${chosen}“: Das Feld ist „${chosen}“`, async () => {
+      await visit({ lang: browser, search: "" }, async ({ tab }) => {
+        await openFieldInLanguage(tab, chosen);
+        assert.equal(await languageOfField(tab), chosen, "Das Zahlungsfeld hat nicht die Sprache des Kundenbereichs");
+      });
+    });
+
+    test(`Browser „${browser}“, Kundenbereich „${chosen}“: Bei unvollständiger Kartennummer steht der Hinweis von Stripe auf „${chosen}“ da`, async () => {
+      await visit({ lang: browser, search: "" }, async ({ tab }) => {
+        await openFieldInLanguage(tab, chosen);
+        await cardAtStripe(tab, { complete: false });
+        await click(tab, SAVE[chosen]);
+        await tab.until("Ein Hinweis steht da", `${SHOWN}.messages.length > 0`);
+        assert.deepEqual((await tab.evaluate(SHOWN)).messages, [CARD_INCOMPLETE_IN[chosen]]);
+      });
+    });
+  }
+
+  test("Der Kunde schließt das Fenster mit deutschem Feld und stellt auf Englisch um: Beim nächsten Öffnen ist das Feld englisch", async () => {
+    await visit({ lang: "de" }, async ({ tab }) => {
+      await openField(tab, "de");
+      assert.equal(await languageOfField(tab), "de");
+      await tab.press("Escape");
+      await tab.until("Das Fenster ist zu", `!${SHOWN}.inWindow`);
+      await openFieldInLanguage(tab, "en");
+      assert.equal(await languageOfField(tab), "en", "Das neu geöffnete Zahlungsfeld hat noch die alte Sprache");
     });
   });
 });
@@ -453,7 +411,6 @@ describe("/app, Fenster „Dein Abo“: Ein neues Zahlungsmittel begleicht die o
   });
 });
 
-const FIRST_PAYMENT_DUE = Object.freeze({ subscription: UNPAID, cents: DUE_CENTS });
 const SECOND_PAYMENT_DUE = Object.freeze({ subscription: UNPAID_TWICE, cents: DUE_CENTS + EARLIER_INVOICE.amountCents });
 
 describe("/app, Fenster „Dein Abo“: Nach dem Laden der Seite wird mehr fällig, als sie dem Kunden genannt hat", { skip: SKIP }, () => {
