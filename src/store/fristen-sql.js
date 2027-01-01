@@ -24,8 +24,6 @@ const SETZEN_ABFRAGE_SQL = setzenSql("abfrage", "faellig_um = EXCLUDED.faellig_u
 const SETZEN_UEBERGABE_SQL = setzenSql("uebergabe", "faellig_um = LEAST(anruf_frist.faellig_um, EXCLUDED.faellig_um), versuche = 0");
 const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
 DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
-const FEHLERSERIE_SQL =
-  "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
 
 const GRUND = "Beansprucht faellige Fristen mehrerer Kunden in einem Zug";
 const ohneArtSql = (art) =>
@@ -88,10 +86,6 @@ export function macheFristenSql({ runner, besitzLage }) {
       runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
       runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
-    fortschreibeFehlerserie: async ({ callId, tenantId, permanent }) => {
-      const zeilen = await runner.withClient((client) => imMandanten(client, tenantId, [FEHLERSERIE_SQL, [tenantId, callId, permanent]]));
-      return zeilen[0]?.permanent_fehler_serie;
-    },
     setzeUebergabe: ({ callId, tenantId, faelligAt }) =>
       runner.withClient((client) =>
         imMandanten(

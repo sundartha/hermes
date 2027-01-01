@@ -41,7 +41,7 @@ test("Die Mandanten-Loeschung entfernt Benachrichtigungen, die nur eine andere I
   );
   await a.addNotification("Zusammenfassung", "+4915112345678: Geheim", callId);
   await meldungEinfuegen(db, "nt_ohne_anruf", new Date().toISOString());
-  await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  await b.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(await meldungen(db), []);
   assert.deepEqual(await meldungen(db, FREMDER_MANDANT), ["nt_fremd"]);
 });

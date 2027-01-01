@@ -462,10 +462,10 @@ test("AL-P13-29: der Export des Kunden traegt die Rueckfrage-Kette seines Anrufs
 
 test("AL-P13-31: das Loeschen eines fremden Kunden laesst die Kette stehen, das Loeschen des eigenen entfernt sie mit dem Anruf", async () => {
   const { store, callId } = await speicherMitBeendeterRueckfrage();
-  await store.eraseTenantData(FOREIGN_TENANT);
+  await store.anrufeDesKundenLoeschen(FOREIGN_TENANT);
   assert.ok((await anrufZeilen(callId))[0]?.kette.includes("Wie heisst der Hund?"), "fremdes Loeschen beruehrt den Anruf nicht");
 
-  const removed = await store.eraseTenantData(defaults.BOOTSTRAP_TENANT_ID);
+  const removed = await store.anrufeDesKundenLoeschen(defaults.BOOTSTRAP_TENANT_ID);
 
   assert.ok(removed.calls >= 1, "das Loeschen zaehlt den Anruf");
   assert.deepEqual(await anrufZeilen(callId), [], "Anruf und Rueckfrage-Kette sind aus der Datenbank verschwunden");

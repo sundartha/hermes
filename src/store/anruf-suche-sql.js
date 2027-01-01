@@ -1,30 +1,47 @@
+import { fehlerText } from "../utils/eingang.ts";
+
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
 
 export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
   const stapel = new Map();
-  const belegteKennungen = (callId, kennungen) =>
-    anrufFinden.konversationenAndererAnrufe(callId, kennungen).catch((err) => {
-      console.error(FEHLER, err.message);
+
+  async function belegteKennungen(callId, kennungen) {
+    try {
+      return await anrufFinden.konversationenAndererAnrufe(callId, kennungen);
+    } catch (err) {
+      console.error(FEHLER, fehlerText(err));
       throw err;
-    });
-  const arbeiteStapelAb = (callId) => {
-    const wartende = stapel.get(callId);
+    }
+  }
+
+  function arbeiteStapelAb(callId, wartende) {
     stapel.delete(callId);
     geschrieben(callId)
-      .then(() => belegteKennungen(callId, wartende.map((eintrag) => eintrag.konversationId)))
+      .then(() => belegteKennungen(callId, wartende.map(({ konversationId }) => konversationId)))
       .then(
-        (belegt) => wartende.forEach((eintrag) => eintrag.ok(belegt.has(eintrag.konversationId))),
-        (err) => wartende.forEach((eintrag) => eintrag.fehl(err)),
+        (belegt) => {
+          for (const { konversationId, ok } of wartende) ok(belegt.has(konversationId));
+        },
+        (err) => {
+          for (const { fehl } of wartende) fehl(err);
+        },
       );
-  };
-  const einreihenInStapel = (callId, konversationId) =>
-    new Promise((ok, fehl) => {
-      const eintrag = { konversationId, ok, fehl };
-      if (stapel.has(callId)) return stapel.get(callId).push(eintrag);
-      stapel.set(callId, [eintrag]);
-      queueMicrotask(() => arbeiteStapelAb(callId));
-    });
+  }
+
   return {
-    anderesMitKonversation: (callId, konversationId) => einreihenInStapel(callId, konversationId),
+    anderesMitKonversation: (callId, konversationId) =>
+      new Promise((ok, fehl) => {
+        const eintrag = { konversationId, ok, fehl };
+        const offen = stapel.get(callId);
+        if (offen) {
+          offen.push(eintrag);
+          return;
+        }
+        const wartende = [eintrag];
+        stapel.set(callId, wartende);
+        queueMicrotask(() => {
+          arbeiteStapelAb(callId, wartende);
+        });
+      }),
   };
 }

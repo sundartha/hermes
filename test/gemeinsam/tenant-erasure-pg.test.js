@@ -47,7 +47,7 @@ const countWhereTenant = async (db, table, tenantId) =>
     (await db.query(`SELECT count(*) AS n FROM ${table} WHERE tenant_id=$1`, [tenantId])).rows[0].n,
   );
 
-test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant bleibt unberuehrt", async () => {
+test("R3-Kern: anrufeDesKundenLoeschen(owner) loescht alle Owner-Zeilen; fremder Tenant bleibt unberuehrt", async () => {
   const { store, db } = await setup();
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Owner", tenantId: BOOTSTRAP_TENANT_ID });
   await store.addTranscript(c.id, "agent", "Hallo Owner");
@@ -55,7 +55,7 @@ test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant 
   await store.addActionItem(c.id, "Owner-Rueckruf");
   await store.addNotification("Owner-Notif", "", c.id);
 
-  await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
 
   assert.equal(await countWhereTenant(db, "call", BOOTSTRAP_TENANT_ID), 0, "Owner-Calls weg");
   assert.equal(
@@ -94,7 +94,7 @@ test("Re-Hydrierung nach Erase: Owner-Calls leer, settings/usage/calendar ueberl
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.addTranscript(c.id, "agent", "weg");
 
-  await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
 
   const reopened = await reopen(db);
   const ownerCalls = await db.query(`SELECT count(*) AS n FROM call WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID]);

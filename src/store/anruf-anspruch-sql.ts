@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import {
   type AnspruchAnfrage,
   type AnspruchErgebnis,
@@ -16,7 +14,7 @@ import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
-import { ZAEHLEN_SQL } from "./anrufe.js";
+import { zaehleAusgehendMitVerbindung } from "./ausgehende-zaehlen-sql.ts";
 import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.js";
 import type { NeuerAnruf } from "./neuer-anruf.ts";
@@ -29,8 +27,6 @@ const ZURUECK_SQL = "ROLLBACK TO SAVEPOINT platz";
 const PLATZ_FEHLER = "[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:";
 const EINGEHEND_FEHLER = "[leitungsplaetze] Eingehend nicht gezaehlt:";
 const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
-
-const ANZAHL = z.tuple([z.object({ anzahl: z.coerce.number() })]);
 
 interface Abhaengigkeiten {
   runner: Runner<[client: Verbindung]>;
@@ -64,10 +60,7 @@ function macheLeser({ client, tenantId, zeilenZuAnrufen }: { client: Verbindung;
         throw fehler;
       }
     },
-    async zaehleAusgehend(sinceIso, { tenantId: mandant, requestedBy = null, to = null }) {
-      const { rows } = await client.query(ZAEHLEN_SQL, [mandant, sinceIso, requestedBy, to]);
-      return ANZAHL.parse(rows)[0].anzahl;
-    },
+    zaehleAusgehend: zaehleAusgehendMitVerbindung(client),
   };
 }
 

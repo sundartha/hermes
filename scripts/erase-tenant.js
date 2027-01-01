@@ -12,7 +12,8 @@ if (!tenantId || !confirmed) {
 }
 
 await store.oeffneSpeicher();
-const removed = await kundendaten.eraseTenantData(tenantId);
+const privateNumber = await kundendaten.privateNummerLoeschen(tenantId);
+const removed = await store.anrufeDesKundenLoeschen(tenantId);
 if ((await kundendaten.kunde(tenantId)).privateNumber !== null) {
   console.error(`[erase] Tenant ${tenantId}: eigene Nummer steht noch in der Datenbank, Loeschung unvollstaendig.`);
   process.exit(1);
@@ -21,5 +22,5 @@ console.log(
   `[erase] Tenant ${tenantId}${tenantId === BOOTSTRAP_TENANT_ID ? " (Owner)" : ""} geloescht:`,
   `calls=${removed.calls} transcriptSegments=${removed.transcriptSegments}`,
   `actionItems=${removed.actionItems} notifications=${removed.notifications}`,
-  `privateNumber=${removed.privateNumber}`,
+  `privateNumber=${privateNumber}`,
 );

@@ -67,6 +67,7 @@ const transkriptVon = (lage, callId) => spalte(lage, "SELECT text AS wert FROM t
 const statusVon = (lage, callId) => spalte(lage, "SELECT status AS wert FROM call WHERE id = $1", callId);
 const reihenfolgeVon = (lage, callId) => spalte(lage, "SELECT schritt AS wert FROM test_reihenfolge WHERE call_id = $1 ORDER BY nr", callId);
 const fristenVon = (lage, callId) => spalte(lage, "SELECT art AS wert FROM anruf_frist WHERE call_id = $1 ORDER BY art", callId);
+const fehlerserieVon = (lage, callId) => spalte(lage, "SELECT permanent_fehler_serie::int AS wert FROM call WHERE id = $1", callId);
 const fehlergrundVon = (lage, callId) => spalte(lage, "SELECT failure_reason AS wert FROM call WHERE id = $1", callId);
 
 const abgehobenVon = (lage, callId) => spalte(lage, "SELECT answered_at AS wert FROM call WHERE id = $1", callId);
@@ -200,6 +201,18 @@ async function anlegenUndHoechstdauer(t, lage) {
     halt.weiter();
     await Promise.all([angelegt, frist]);
     assert.ok((await fristenVon(lage, callId)).includes("hoechstdauer"), "die Höchstdauer ist verloren gegangen, das Gespräch liefe unbegrenzt");
+  });
+
+  await t.test("Ist das Gespräch bei ElevenLabs nicht auffindbar, während das Anlegen des Anrufs noch läuft, zählt dieser Fehler mit", FALL_GRENZE, async () => {
+    const halt = halteAn(ANRUF_ANLEGEN, { betrifft: MANDANT });
+    const callId = legeAn(lage);
+    const angelegt = store.persistCall(callId);
+    await bisAngehalten(halt, angelegt);
+    const gezaehlt = store.fortschreibeFehlerserie({ callId, tenantId: MANDANT, permanent: true });
+    await datenbankAntwortetWeiter(lage);
+    halt.weiter();
+    await Promise.all([angelegt, gezaehlt]);
+    assert.deepEqual(await fehlerserieVon(lage, callId), [1]);
   });
 
   await t.test("Scheitert das Anlegen, bekommt jeder den Fehler, der darauf gewartet hat, auch die Bestätigung vor der Wahl, und es bleibt keine Zeile", FALL_GRENZE, async () => {
