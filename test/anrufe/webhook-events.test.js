@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { SPEAK_OUTCOME } from "../../src/telephony/adapters/telnyx/speak-events.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
+
+const telnyxWebhookEvents = webhookEvents(PROVIDER.TELNYX);
 
 test("Telnyx parseLifecycleEvent: CallDuration + Hangup-Diagnose PII-frei, sanitisiert", () => {
   assert.deepEqual(
@@ -44,8 +45,8 @@ test("Telnyx parseSpeakOutcome: Delegation an parseSpeakEvent (call.speak.failed
   assert.deepEqual(telnyxWebhookEvents.parseSpeakOutcome(ev), { outcome: SPEAK_OUTCOME.FAILED, reason: "failed" });
 });
 
-test("webhookEvents('telnyx') -> telnyxWebhookEvents; unbekannter Provider wirft fail-closed", () => {
-  assert.equal(webhookEvents(PROVIDER.TELNYX), telnyxWebhookEvents);
+test("Ohne Angabe eines Anbieters gelten die Leser von Telnyx; unbekannter Provider wirft fail-closed", () => {
+  assert.equal(webhookEvents(), telnyxWebhookEvents);
   assert.throws(() => webhookEvents("twilio"), /nicht unterstuetzt/);
 });
 

@@ -1,5 +1,5 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
-import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf } from "../begriffe/eingang.ts";
+import { MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imHintergrund, jetztMs, messeFristenRunde } from "../utils/eingang.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
@@ -43,14 +43,10 @@ interface VorspannAbhaengigkeiten {
   bei: (treffer: Treffer) => Promise<unknown>;
 }
 
-async function nochBewacht(store: FristenLaufAbhaengigkeiten["store"], callId: string): Promise<boolean> {
-  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await store.leseCallUngebunden(callId))?.status === ANRUF_AKTIV;
-}
-
 interface FristenLaufAbhaengigkeiten {
   store: {
     faelligeFristen: (anfrage: { art: string; limitJeMandant: number; leaseMs: number }) => Promise<Treffer[]>;
-    anrufHierBewacht?: (callId: string) => boolean;
+    anrufHierBewacht: (callId: string) => boolean;
     leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
@@ -150,7 +146,7 @@ export function makeFristenLauf({
       const call = await uebernehmeOhneArmierung(callId, store.attachActiveCall);
       if (!call) return "weg";
       await beendeAnruf(call);
-      if (await nochBewacht(store, callId)) return offen(callId, versuche);
+      if (store.anrufHierBewacht(callId)) return offen(callId, versuche);
     } catch (fehler) {
       console.error(`[fristen] Beenden fehlgeschlagen: ${callId}`, String(fehler));
       return offen(callId, versuche);

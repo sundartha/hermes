@@ -1,45 +1,9 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import {
-  CENTS_PER_EUR,
-  isBookableCents,
-  MICRO_CENTS_PER_CENT,
-  NUTZUNG_DB_FRIST_MS,
-  USAGE_CORRUPT_REASON,
-} from "../begriffe/eingang.ts";
+import { CENTS_PER_EUR, isBookableCents, MICRO_CENTS_PER_CENT, NUTZUNG_DB_FRIST_MS, USAGE_CORRUPT_REASON } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
-import {
-  discardCorruptWrite,
-  emptyUsage,
-  inputTokensOf,
-  type Nutzung,
-  type Preise,
-  spendMonthKeyOf,
-  tokenCostMicroCents,
-  type Tokens,
-  turnIncrementsBookable,
-} from "./nutzung-regeln.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
-
-type Laeufer = Runner<[client: Verbindung]>;
-
-interface Zuwachs {
-  inputTokens?: number;
-  outputTokens?: number;
-  calls?: number;
-  mikroCents?: number;
-  cents?: number;
-  nowIso?: string;
-}
-
-interface Verlust {
-  tenantId: string;
-  callId?: string | null;
-  kante: string;
-  betrag: number;
-}
+import { discardCorruptWrite, emptyUsage, inputTokensOf, spendMonthKeyOf, tokenCostMicroCents, turnIncrementsBookable } from "./nutzung-regeln.ts";
 
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
 
@@ -58,14 +22,14 @@ const ZEILEN = z.array(
 );
 const GEBUCHT = z.tuple([z.object({ gesperrt: z.boolean() })]);
 
-function kostenCentAusZeile(costEur: unknown, tenantId: string): number {
+function kostenCentAusZeile(costEur, tenantId) {
   const euro = Number(costEur);
   if (Number.isFinite(euro) && euro >= 0) return Math.round(euro * CENTS_PER_EUR);
   console.error(`[pg] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} cost_eur=${String(costEur)} -> gesperrt`);
   return NaN;
 }
 
-function ausZeile(zeile: z.infer<typeof ZEILEN>[number], tenantId: string): Nutzung {
+function ausZeile(zeile, tenantId) {
   return {
     inputTokens: zeile.input_tokens,
     outputTokens: zeile.output_tokens,
@@ -105,36 +69,27 @@ const BUCHEN_SQL = `INSERT INTO usage
       ELSE usage.spend_month_cost_cents + (usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint END
   RETURNING (cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')) AS gesperrt`;
 
-function buchungsWerte(
-  tenantId: string,
-  { inputTokens = 0, outputTokens = 0, calls = 0, mikroCents = 0, cents = 0, nowIso }: Zuwachs,
-): unknown[] {
+function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0, mikroCents = 0, cents = 0, nowIso }) {
   const monat = nowIso ? spendMonthKeyOf(nowIso) : null;
   return [tenantId, inputTokens, outputTokens, calls, mikroCents, cents, MICRO_CENTS_PER_CENT, monat ?? "", CENTS_PER_EUR];
 }
 
-async function nutzungBuchen(runner: Laeufer, tenantId: string, zuwachs: Zuwachs): Promise<void> {
+async function nutzungBuchen(runner, tenantId, zuwachs) {
   const gesperrt = await runner.withClient((client) =>
     imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
       const { rows } = await client.query(BUCHEN_SQL, buchungsWerte(tenantId, zuwachs));
       return GEBUCHT.parse(rows)[0].gesperrt;
     }),
   );
-  if (gesperrt)
-    console.error(
-      `[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
-    );
+  if (gesperrt) console.error(`[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`);
 }
 
-export function buchungVerloren({ tenantId, callId, kante, betrag }: Verlust, fehler: unknown): void {
+export function buchungVerloren({ tenantId, callId, kante, betrag }, fehler) {
   const anruf = callId === undefined ? "" : ` anruf=${String(callId)}`;
   console.error(`[nutzung] buchung verloren mandant=${tenantId}${anruf} kante=${kante} betrag=${String(betrag)}: ${fehlerText(fehler)}`);
 }
 
-export async function turnBuchen(
-  runner: Laeufer,
-  { tenantId, tokens, cfg, nowIso }: { tenantId: string; tokens: Tokens; cfg: Preise; nowIso: string },
-): Promise<void> {
+export async function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
   const mikroCents = tokenCostMicroCents(tokens, cfg);
   if (!turnIncrementsBookable(tokens, mikroCents)) {
     discardCorruptWrite(`trackUsage tenant:${tenantId}`, mikroCents);
@@ -148,10 +103,7 @@ export async function turnBuchen(
   });
 }
 
-export async function gebuehrBuchen(
-  runner: Laeufer,
-  { tenantId, costCents, nowIso, quelle }: { tenantId: string; costCents: number; nowIso: string; quelle: string },
-): Promise<void> {
+export async function gebuehrBuchen(runner, { tenantId, costCents, nowIso, quelle }) {
   if (!isBookableCents(costCents)) {
     discardCorruptWrite(`${quelle} tenant:${tenantId}`, costCents);
     return;
@@ -159,7 +111,7 @@ export async function gebuehrBuchen(
   await nutzungBuchen(runner, tenantId, { cents: costCents, nowIso });
 }
 
-export async function anrufZaehlen(runner: Laeufer, tenantId: string): Promise<void> {
+export async function anrufZaehlen(runner, tenantId) {
   try {
     await nutzungBuchen(runner, tenantId, { calls: 1 });
   } catch (fehler) {
@@ -167,9 +119,9 @@ export async function anrufZaehlen(runner: Laeufer, tenantId: string): Promise<v
   }
 }
 
-export const aufVerbindung = (client: Verbindung): Laeufer => ({ withClient: (arbeit) => arbeit(client) });
+export const aufVerbindung = (client) => ({ withClient: (arbeit) => arbeit(client) });
 
-export function nutzungGelesen(runner: Laeufer, tenantId: string): Promise<Nutzung> {
+export function nutzungGelesen(runner, tenantId) {
   return runner.withClient((client) =>
     imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
       const [zeile] = ZEILEN.parse((await client.query(LESEN_SQL, [tenantId])).rows);

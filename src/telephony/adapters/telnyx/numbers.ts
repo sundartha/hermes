@@ -30,6 +30,27 @@ const NUMMERN_LESEN_FRIST_MS = 10_000;
 const NUMMER_FREIGEBEN_FRIST_MS = 15_000;
 const NUMMER_KAUFEN_FRIST_MS = 30_000;
 
+type Antwort = Awaited<ReturnType<typeof anfrage>>;
+
+interface Preis {
+  upfrontMicroCents: number;
+  monthlyMicroCents: number;
+  currency: string;
+}
+
+interface Suche {
+  countryCode: string | undefined;
+  type?: string | undefined;
+  limit?: number;
+}
+
+interface Kauf {
+  e164: string;
+  connectionId?: string | undefined;
+  customerReference: string;
+  freigabe?: string;
+}
+
 const TEXT = z.unknown().transform((wert) => {
   const text = String(wert);
   return wert ? text : "";
@@ -51,16 +72,16 @@ const BESTANDSNUMMER = felder({
   created_at: z.unknown(),
 });
 
-const sleep = (ms) => new Promise((resolve) => stelleWecker(resolve, ms));
+const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => stelleWecker(resolve, ms));
 
-const ersteNummer = ([erste]) => NUMMER.parse(erste ?? {}).phone_number;
+const ersteNummer = ([erste]: unknown[]): string => NUMMER.parse(erste ?? {}).phone_number;
 
-async function trefferListe(res) {
+async function trefferListe(res: Antwort): Promise<unknown[]> {
   const { data } = ANTWORT.parse(await antwortJson(res));
   return data ? EINTRAEGE.parse(data) : [];
 }
 
-async function resolveNumberId(e164) {
+async function resolveNumberId(e164: string): Promise<string> {
   for (let attempt = 0; attempt < RESOURCE_POLL_ATTEMPTS; attempt++) {
     const query = new URLSearchParams();
     query.set("filter[phone_number]", e164);
@@ -78,15 +99,15 @@ async function resolveNumberId(e164) {
   throw new Error("Telnyx orderNumber: phone_number-Ressource nicht aufloesbar (Order async pending)");
 }
 
-const alsFehler = (err) => (err instanceof Error ? err : new Error(String(err)));
+const alsFehler = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
-function markiereOffen(err) {
+function markiereOffen(err: unknown): Error & { bestellungOffen: boolean } {
   return Object.assign(alsFehler(err), { bestellungOffen: true });
 }
 
-const vorlaeufig = (status) => status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR;
+const vorlaeufig = (status: number): boolean => status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR;
 
-function providerPriceOf(costInformation) {
+function providerPriceOf(costInformation: unknown): Preis | null {
   if (!costInformation) return null;
   const preis = PREIS.parse(costInformation);
   const currency = preis.currency.trim().toUpperCase();
@@ -96,7 +117,7 @@ function providerPriceOf(costInformation) {
   return { upfrontMicroCents, monthlyMicroCents, currency };
 }
 
-function alsNummer(eintrag) {
+function alsNummer(eintrag: unknown): { id: unknown; e164: unknown; connectionId: unknown; gekauftAm: unknown } {
   const nummer = BESTANDSNUMMER.parse(eintrag);
   return {
     id: nummer.id,
@@ -106,7 +127,7 @@ function alsNummer(eintrag) {
   };
 }
 
-async function nummernSeiteLesen(seite) {
+async function nummernSeiteLesen(seite: number): Promise<{ eintraege: unknown[]; seiten: number }> {
   const query = new URLSearchParams();
   query.set("page[size]", String(NUMMERN_SEITENGROESSE));
   query.set("page[number]", String(seite));
@@ -121,7 +142,7 @@ async function nummernSeiteLesen(seite) {
 }
 
 export const telnyxNumberProvisioning = {
-  async searchNumbers({ countryCode, type, limit = DEFAULT_SEARCH_LIMIT }) {
+  async searchNumbers({ countryCode, type, limit = DEFAULT_SEARCH_LIMIT }: Suche): Promise<{ e164: string; price?: Preis }[]> {
     assertKaufbaresLand(countryCode, "Telnyx searchNumbers");
     const query = new URLSearchParams();
     query.set("filter[country_code]", String(countryCode));
@@ -140,7 +161,7 @@ export const telnyxNumberProvisioning = {
     });
   },
 
-  async orderNumber({ e164, connectionId, customerReference, freigabe }) {
+  async orderNumber({ e164, connectionId, customerReference, freigabe }: Kauf): Promise<{ e164: string; providerNumberId: string }> {
     assertKaufbareRufnummer(e164, "Telnyx orderNumber");
     if (!customerReference) throw new Error("Telnyx orderNumber: customerReference fehlt");
     const body = {
@@ -153,10 +174,10 @@ export const telnyxNumberProvisioning = {
       headers: authHeaders(),
       body: JSON.stringify(body),
       fristMs: NUMMER_KAUFEN_FRIST_MS,
-    }).catch((err) => {
+    }).catch((err: unknown) => {
       throw markiereOffen(err);
     });
-    await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL).catch((err) => {
+    await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL).catch((err: unknown) => {
       throw vorlaeufig(res.status) ? markiereOffen(err) : err;
     });
     const { data } = ANTWORT.parse(await antwortJson(res));
@@ -164,13 +185,15 @@ export const telnyxNumberProvisioning = {
     if (bestellung.status === BESTELLSTATUS.GESCHEITERT)
       throw new Error("Telnyx orderNumber: Bestellung mit Status failure");
     const orderedE164 = ersteNummer(bestellung.phone_numbers) || e164;
-    const providerNumberId = await resolveNumberId(orderedE164).catch((err) => {
+    const providerNumberId = await resolveNumberId(orderedE164).catch((err: unknown) => {
       throw markiereOffen(err);
     });
     return { e164: orderedE164, providerNumberId };
   },
 
-  async bestellungenZurReferenz(customerReference) {
+  async bestellungenZurReferenz(
+    customerReference: string,
+  ): Promise<{ status: string; e164: string | null; providerNumberId?: string }[]> {
     const query = new URLSearchParams();
     query.set("filter[customer_reference]", customerReference);
     const res = await anfrage(`${url(ORDERS_PATH)}?${query.toString()}`, {
@@ -191,8 +214,8 @@ export const telnyxNumberProvisioning = {
     );
   },
 
-  async alleNummern() {
-    const nummern = [];
+  async alleNummern(): Promise<ReturnType<typeof alsNummer>[]> {
+    const nummern: ReturnType<typeof alsNummer>[] = [];
     for (let seite = 1; seite <= NUMMERN_SEITEN_HOECHSTENS; seite++) {
       const { eintraege, seiten } = await nummernSeiteLesen(seite);
       nummern.push(...eintraege.map(alsNummer));
@@ -201,7 +224,7 @@ export const telnyxNumberProvisioning = {
     throw new Error("Telnyx alleNummern: zu viele Seiten");
   },
 
-  async releaseNumber(providerNumberId) {
+  async releaseNumber(providerNumberId: string | null | undefined): Promise<void> {
     const res = await anfrage(`${url(NUMBERS_PATH)}/${String(providerNumberId)}`, {
       method: "DELETE",
       headers: authHeaders(),

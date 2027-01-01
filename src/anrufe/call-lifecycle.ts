@@ -78,7 +78,6 @@ interface FristEintrag {
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
 interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
-  anrufHierBewacht?: (callId: string) => boolean;
   bewachteAnrufe: () => Call[];
   leseCall: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
@@ -242,14 +241,7 @@ export function makeCallLifecycle({
       if (call?.status !== ANRUF_AKTIV) return;
       const grenzeUm = endeAnDerGrenze(call);
       const frueheresEnde = await endeLautElevenLabs(call, grenzeUm);
-      const hierBewacht = store.anrufHierBewacht?.(callId);
-      if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (hierBewacht) {
-          const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: jetztDatum().toISOString() };
-          await beendeAnruf({ id: callId }, { ende }, { store });
-        }
-        return;
-      }
+      if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) return;
       const ende = frueheresEnde ?? { endstatus: status, fehlergrund: failureReason, zeitpunkt: grenzeUm, grundVorAnspruch: true };
       await beendeAnruf(
         { id: callId },

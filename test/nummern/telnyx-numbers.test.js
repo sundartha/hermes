@@ -6,10 +6,11 @@ const API_KEY = "KEYtest-secret-do-not-leak";
 process.env.TELNYX_API_BASE = API_BASE;
 process.env.TELNYX_API_KEY = API_KEY;
 
-const { telnyxNumberProvisioning: prov } =
-  await import("../../src/telephony/adapters/telnyx/numbers.js");
+const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { CENTS_PER_EUR, MICRO_CENTS_PER_CENT } = await import("../../src/begriffe/abrechnung.ts");
 const { config } = await import("../../src/config.ts");
+
+const prov = numberProvisioning();
 
 function stubFetch(response) {
   const calls = [];

@@ -108,8 +108,7 @@ Verifikation:
 
 Der exakte Telnyx-AI-Assistant-REST-Schema-Slot ist bislang **live
 unbestätigt** und wird beim ersten echten Lauf mit dem Owner an der echten
-API fixiert (Muster: `src/telephony/adapters/telnyx/voice.js`, Kommentar
-Z. 6-12, dieselbe Ehrlichkeits-Konvention):
+API fixiert:
 
 - Exakter Create/Update-Endpunkt (`/v2/ai/assistants`) + `external_llm`-
   Sub-Schema (Append-Verhalten der Custom-LLM-URL).

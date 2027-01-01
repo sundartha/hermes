@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { telnyxMessaging } from "../../src/telephony/adapters/telnyx/messaging.js";
+import { messaging } from "../../src/telephony/registry.ts";
 
 function withMockFetch(impl, fn) {
   const original = global.fetch;
@@ -20,7 +20,7 @@ test("sendSms: POST /v2/messages, Bearer + JSON, body->text-Mapping", async () =
       captured = { url, opts };
       return { ok: true, status: 200 };
     },
-    () => telnyxMessaging.sendSms({ from: "+15005550006", to: "+4915112345678", body: "Hallo" }),
+    () => messaging().sendSms({ from: "+15005550006", to: "+4915112345678", body: "Hallo" }),
   );
   assert.ok(captured.url.endsWith("/v2/messages"), "URL endet auf /v2/messages");
   assert.equal(captured.opts.method, "POST");
@@ -44,7 +44,7 @@ test("sendSms: Nicht-2xx mit Telnyx-Errors-Envelope -> Meldung um code/title ang
     }),
     async () => {
       await assert.rejects(
-        () => telnyxMessaging.sendSms({ from: "+1", to: "+2", body: "x" }),
+        () => messaging().sendSms({ from: "+1", to: "+2", body: "x" }),
         (err) => {
           assert.match(err.message, /HTTP 422/);
           assert.match(err.message, /10008/);
@@ -70,7 +70,7 @@ test("sendSms: fehlender API-Key -> wirft (fail-closed, kein Netz-Call)", async 
     },
     async () => {
       await assert.rejects(
-        () => telnyxMessaging.sendSms({ from: "+1", to: "+2", body: "x" }),
+        () => messaging().sendSms({ from: "+1", to: "+2", body: "x" }),
         /TELNYX_API_KEY fehlt/,
       );
     },

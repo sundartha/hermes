@@ -22,10 +22,10 @@ import {
   gebuehrBuchen,
   nutzungGelesen,
   turnBuchen,
-} from "./nutzung-pg.ts";
+} from "./nutzung-pg.js";
 import { baueUsageEvent } from "./nutzung-regeln.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
-import { macheTtsZaehlerSql } from "./tts-zaehler-sql.ts";
+import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";

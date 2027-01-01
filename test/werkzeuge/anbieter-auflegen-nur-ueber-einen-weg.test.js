@@ -10,7 +10,7 @@ const FRISTEN = "src/anrufe/call-lifecycle.ts";
 const START = "src/server.js";
 const UNBETEILIGT = "src/billing/metering.ts";
 const EINGANG = "src/anrufe/call-termination.ts";
-const TELNYX_ADAPTER = "src/telephony/adapters/telnyx/voice.js";
+const TELNYX_ADAPTER = "src/telephony/adapters/telnyx/voice.ts";
 const GESPERRTE_DATEIEN = [ROUTE, VORSPANN, FRISTEN, START, UNBETEILIGT];
 const VERBOTEN = "export const a = (steuerung) => steuerung.endCallViaCallControl(1);\n";
 const MELDUNG = /^anbieter-auflegen: .*legeAnrufAuf/;

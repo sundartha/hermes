@@ -7,7 +7,7 @@ import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
+import { webhookEvents } from "../../src/telephony/registry.ts";
 import { makeCallLifecycle, billThunk, elevenLabsHangUpAction, hangUpAction, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND, jetztDatum, offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
@@ -112,7 +112,7 @@ function baueVoiceRoutes({ harness, lifecycle }) {
     config: withConfigNamespaces({ skipTwilioSignatureCheck: true }),
     lifecycle,
     finishCall: harness.callFinish.finishCall,
-    webhookEvents: () => telnyxWebhookEvents,
+    webhookEvents,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
   });
