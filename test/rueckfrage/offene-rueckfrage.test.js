@@ -24,10 +24,16 @@ for (const { lage, nachKennung, erwartet } of [
   { lage: "ist die Nummer seiner Kennung negativ, bekommt er die älteste offene", nachKennung: "c-1", erwartet: "c1" },
   { lage: "ist die Nummer seiner Kennung ein Buchstabe, bekommt er die älteste offene", nachKennung: "cX", erwartet: "c1" },
   { lage: "fehlt seiner Kennung das c, bekommt er die älteste offene", nachKennung: "9", erwartet: "c1" },
+  { lage: "steht vor seiner Kennung noch etwas, bekommt er die älteste offene", nachKennung: "xc1", erwartet: "c1" },
 ])
   test(`Offene Rückfrage nach ${JSON.stringify(nachKennung)}: ${lage}`, () => {
     assert.equal(offeneRueckfrage(C0_BEANTWORTET_C1_UND_C2_OFFEN, nachKennung)?.id ?? null, erwartet);
   });
+
+test("Kennt der Auftraggeber die elfte Rückfrage eines Anrufs, bekommt er die zwölfte und nicht noch einmal die elfte", () => {
+  const elfteUndZwoelfteOffen = [gestellt("c10", 10, "open"), gestellt("c11", 11, "open")];
+  assert.equal(offeneRueckfrage(elfteUndZwoelfteOffen, "c10")?.id, "c11");
+});
 
 test("Hat der Sprachagent in einem Anruf nie etwas gefragt, gibt es keine offene Rückfrage", () => {
   assert.equal(offeneRueckfrage(null, null), null);
