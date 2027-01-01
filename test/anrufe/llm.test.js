@@ -164,6 +164,18 @@ for (const { abstandMs, grund, anfragenBeimModell, folge } of [
   });
 }
 
+test("Lehnt das Modell eine Anfrage mit 400 ab, sperrt das die nächste Anfrage nicht, auch wenn schon ein Fehler zum Sperren reicht", async () => {
+  const antworten = [() => Promise.reject(apiError(400)), () => Promise.resolve(okResponse())];
+  const { client } = clientWith({
+    config: llmConfig({ llmBreakerThreshold: 1, llmMaxRetries: 0 }),
+    create: () => antworten.shift()(),
+  });
+  await assert.rejects(() => client.complete({}), { status: 400 });
+
+  const naechste = await client.complete({});
+  assert.equal(naechste.text, "ok");
+});
+
 test("T-CP2-10: Breaker open -> nach Cooldown half-open eine Probe -> Erfolg schliesst ihn", async () => {
   let attempt = 0;
   const config = llmConfig({ llmBreakerThreshold: 1, llmMaxRetries: 0, llmBreakerCooldownMs: 0 });

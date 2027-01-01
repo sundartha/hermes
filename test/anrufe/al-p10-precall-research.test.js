@@ -147,13 +147,16 @@ test("AL-P10-2 Flag AN + Tenant AN: web_search-Werkzeug zusaetzlich, tool_choice
   assert.deepEqual(lastRequest.tool_choice, { type: "any" });
 });
 
-test("AL-P10-3 Egress-Whitelist (O3): die Zielrufnummer erreicht den Request nicht, der Rest schon", async () => {
+test("AL-P10-3: mit Websuche bekommt das Modell Auftrag, Notizen und Grenzen beschriftet, die Rufnummer des Angerufenen aber nirgends", async () => {
   await fetchPrecallBriefing(briefingArgs());
+  assert.equal(
+    lastRequest.messages[0].content,
+    "AUFTRAG DES NUTZERS: Termin verschieben\n" +
+      "ZUSATZANGABEN DES NUTZERS: Stammkunde, bitte hoeflich\n" +
+      "HARTE GRENZEN DES NUTZERS: nur vormittags",
+  );
   const raw = JSON.stringify(lastRequest);
   assert.ok(!raw.includes(PEER_NUMBER), "die Rufnummer des Angerufenen darf nicht im Request stehen");
-  assert.ok(raw.includes("Termin verschieben"), "objective bleibt drin");
-  assert.ok(raw.includes("Stammkunde, bitte hoeflich"), "ownerNotes bleibt drin");
-  assert.ok(raw.includes("nur vormittags"), "constraints bleibt drin");
 });
 
 test("AL-P10-4: aus dem Auftrag bekommt die Suche nur Anliegen, Notizen und Vorgaben, nie die Rufnummer", () => {

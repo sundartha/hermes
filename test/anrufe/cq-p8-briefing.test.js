@@ -203,15 +203,36 @@ test("B8 Kosten fallen auch bei unbrauchbarer Antwort an (D4)", async () => {
   assert.ok(after > before, "Kosten steigen trotzdem (Regel 1: kein Loch im Budget-Gate)");
 });
 
-test("B9: Auftrag, Notizen und Grenzen des Nutzers stehen nur in der Nutzer-Nachricht, nie im Systemteil", async () => {
+test("B9: Auftrag, Notizen, Rufnummer und Grenzen stehen beschriftet in der einen Nutzer-Nachricht, nie im Systemteil", async () => {
   const angaben = { objective: "Sonderwunsch klaeren", ownerNotes: "Stammkunde, bitte hoeflich", constraints: "nur vormittags" };
-  await fetchPrecallBriefing(briefingArgs(angaben));
-  const [nachricht, ...weitere] = lastRequest.messages;
+  await fetchPrecallBriefing(briefingArgs({ ...angaben, to: "+4915112345678" }));
+  assert.deepEqual(lastRequest.messages, [
+    {
+      role: "user",
+      content:
+        "AUFTRAG DES NUTZERS: Sonderwunsch klaeren\n" +
+        "ZUSATZANGABEN DES NUTZERS: Stammkunde, bitte hoeflich\n" +
+        "ANGERUFENER: +4915112345678\n" +
+        "HARTE GRENZEN DES NUTZERS: nur vormittags",
+    },
+  ]);
   const systemteil = JSON.stringify(lastRequest.system);
-  assert.equal(nachricht.role, "user");
-  assert.deepEqual(weitere, []);
-  assert.deepEqual(Object.values(angaben).filter((text) => !nachricht.content.includes(text)), [], "Angaben, die dem Modell fehlen");
   assert.deepEqual(Object.values(angaben).filter((text) => systemteil.includes(text)), [], "Angaben, die im Systemteil stehen");
+});
+
+test("Hat der Nutzer keine Notizen und keine Grenzen angegeben, bleiben die Zusatzangaben leer und die Zeile mit den Grenzen entfällt", async () => {
+  await fetchPrecallBriefing(
+    briefingArgs({ objective: "Sonderwunsch klaeren", ownerNotes: undefined, constraints: undefined, to: "+4915112345678" }),
+  );
+  assert.deepEqual(lastRequest.messages, [
+    {
+      role: "user",
+      content:
+        "AUFTRAG DES NUTZERS: Sonderwunsch klaeren\n" +
+        "ZUSATZANGABEN DES NUTZERS: \n" +
+        "ANGERUFENER: +4915112345678",
+    },
+  ]);
 });
 
 test("B10 Flag PRECALL_BRIEFING_ENABLED aus -> null, kein Request", async () => {
