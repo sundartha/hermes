@@ -138,6 +138,20 @@ test("Ein angemeldeter Kunde kauft und kommt zurück: Er sieht den Erfolg und be
   assert.deepEqual(angemeldetWurde(await kehrtZurueck({ browser, kasse })), NICHT_ANGEMELDET);
 });
 
+test("Der Käufer hat sich vor der Rückkehr im selben Browser mit einem anderen Konto angemeldet: Die Rückkehr meldet ihn in dem Konto an, für das er bezahlt hat", async () => {
+  const kauf = await kauft("bezahlt_neben_anderem");
+  kauf.browser.setze((await angemeldeterBesucher("anderes_offenes_konto")).cookie);
+
+  await siehtSeinAbo(meldetAn(await kehrtZurueck(kauf)), "bezahlt_neben_anderem");
+});
+
+test("Stripe kennt die Kasse aus dem Kauf-Cookie nicht: Die Rückkehr antwortet 401 ohne Sitzung, statt auf einen Kauf zu vertrösten, den es nicht gibt", async () => {
+  const browser = neuerBrowser();
+  browser.setze(kaufCookieFuer("cs_gibt_es_nicht"));
+
+  assert.deepEqual(angemeldetWurde(await browser.folge(rueckkehrAdresse("cs_gibt_es_nicht"))), NICHT_ANGEMELDET);
+});
+
 test("Das Abo ist schon beendet, wenn der Käufer zum ersten Mal zurückkommt: Er erfährt, dass der Kauf fehlschlug, und es entsteht kein Konto", async () => {
   const kauf = await kauft("gleich_beendet");
   await aboWird(kauf.kasse, { status: "canceled", ended_at: PERIODE.beginn });
