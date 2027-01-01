@@ -33,6 +33,7 @@ import {
   RECIPIENT_NAME_MAX_LENGTH,
   openingSentenceSchema,
   ANRUF_AKTIV,
+  type GespeicherterAnruf,
   CONSULT_ANSWER,
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
@@ -114,28 +115,28 @@ const vorabBriefing: (args: {
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  from: string;
-  to: string;
-  goal?: string | null;
-  direction: string;
-  status: string;
-  answeredAt?: string | null;
-  queued?: boolean;
-  startedAt: string;
-  twilioSid?: string;
-  callControlId: string;
-  elCallControlId: string;
-  provider?: string;
-  elevenlabsConversationId?: string | null;
-  maxDurationS?: number | null;
-  costProfile?: unknown;
-  minutenfaktor: number;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "from"
+  | "to"
+  | "goal"
+  | "direction"
+  | "status"
+  | "answeredAt"
+  | "startedAt"
+  | "twilioSid"
+  | "callControlId"
+  | "elCallControlId"
+  | "provider"
+  | "elevenlabsConversationId"
+  | "maxDurationS"
+  | "costProfile"
+  | "minutenfaktor"
+> & { queued?: boolean };
 
-type AnrufKern = Pick<Anruf, "id" | "tenantId">;
+type AnrufKern = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
 interface Ablehnung {
   status: number;
@@ -224,7 +225,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: {
-    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string; an: string; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
+    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string | null; an: string | null; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
     nimmAusZuordnung: (callId: string) => Promise<void>;
   };
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
@@ -296,7 +297,7 @@ interface Abhaengigkeiten {
   };
   anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
-  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | null | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
   billThunk: typeof billThunk;

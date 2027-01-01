@@ -27,13 +27,13 @@ interface WegConfig {
 type WegNummer = { providerAgentPhoneNumberId?: string | null } | null | undefined;
 
 interface WegStore {
-  numberRecordByE164: (e164: string, nurUnter: { mandant: unknown }) => Promise<WegNummer>;
+  numberRecordByE164: (e164: string | null, nurUnter: { mandant: unknown }) => Promise<WegNummer>;
 }
 
 interface WegAnruf {
   id: string;
   tenantId: unknown;
-  from: string;
+  from: string | null;
 }
 
 type WegArt = keyof typeof KOSTENPROFIL_FUER_WEG;

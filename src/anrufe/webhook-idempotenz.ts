@@ -72,7 +72,7 @@ interface Ablage {
 
 interface Anruf {
   webhookAnchors?: string[];
-  costProfile?: unknown;
+  costProfile?: string | null;
 }
 
 interface WebhookStore {

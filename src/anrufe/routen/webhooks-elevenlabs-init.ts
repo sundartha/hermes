@@ -7,6 +7,7 @@ import {
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
   normNum,
+  type GespeicherterAnruf,
 } from "../../begriffe/eingang.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
@@ -40,19 +41,22 @@ import {
   stelleWecker,
 } from "../../utils/eingang.ts";
 
-interface Anruf {
-  id: string;
-  to: string;
-  from: string;
-  tenantId: string;
-  status?: string;
-  streamToken?: string;
-  costProfile?: unknown;
-  answeredAt?: string;
-  elFallbackAt?: unknown;
-  elBoundAt: string;
-  elevenlabsConversationId?: unknown;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "to"
+  | "from"
+  | "tenantId"
+  | "status"
+  | "language"
+  | "callerIsOwner"
+  | "streamToken"
+  | "costProfile"
+  | "answeredAt"
+  | "elFallbackAt"
+  | "elBoundAt"
+  | "elevenlabsConversationId"
+>;
 
 interface InitKoerper extends Bindungskoerper {
   agent_id?: unknown;
@@ -231,7 +235,7 @@ function istWiederholung({ call, conversationId, nowMs }: Bindbar): boolean {
   return (
     bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN &&
     call.elevenlabsConversationId === conversationId &&
-    nowMs - Date.parse(call.elBoundAt) < EL_INIT_WIEDERHOLUNG_FRIST_MS
+    nowMs - Date.parse(String(call.elBoundAt)) < EL_INIT_WIEDERHOLUNG_FRIST_MS
   );
 }
 

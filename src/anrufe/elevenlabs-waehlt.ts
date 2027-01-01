@@ -17,11 +17,11 @@ export interface Leitungsmeldung {
 export interface Anruf {
   id: string;
   tenantId: string;
-  provider?: string;
+  provider?: string | null;
   status?: string | undefined;
   startedAt?: string | undefined;
-  answeredAt?: string | undefined;
-  maxDurationS?: number;
+  answeredAt?: string | null | undefined;
+  maxDurationS?: number | null;
   minutenfaktor: number;
 }
 

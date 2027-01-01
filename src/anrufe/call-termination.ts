@@ -9,9 +9,9 @@ interface CallRef {
 
 interface Call extends CallRef {
   tenantId: string;
-  provider?: string;
-  callControlId: string;
-  elCallControlId: string;
+  provider?: string | null;
+  callControlId: string | null;
+  elCallControlId: string | null;
 }
 
 export type HangUp = ((beendet?: BeendetesErgebnis) => Promise<unknown>) | null | undefined;

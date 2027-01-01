@@ -4,6 +4,7 @@ import { z } from "zod";
 import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
 import {
   normNum,
+  type GespeicherterAnruf,
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
   ELEVENLABS_HOECHSTDAUER_S,
@@ -82,23 +83,24 @@ type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
 type Diagnose = NonNullable<Parameters<typeof callFailureReason>[0]>["diagnostics"];
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  to: string;
-  provider: string;
-  status?: string;
-  language?: string;
-  answeredAt?: string | undefined;
-  startedAt?: string | undefined;
-  elBoundAt?: string;
-  maxDurationS?: number;
-  minutenfaktor: number;
-  costProfile?: unknown;
-  elFallbackAt?: unknown;
-  elevenlabsConversationId?: string | null;
-  streamToken?: string;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "to"
+  | "provider"
+  | "status"
+  | "language"
+  | "answeredAt"
+  | "startedAt"
+  | "elBoundAt"
+  | "maxDurationS"
+  | "minutenfaktor"
+  | "costProfile"
+  | "elFallbackAt"
+  | "elevenlabsConversationId"
+  | "streamToken"
+>;
 
 type AnrufOderLeer = Anruf | null | undefined;
 type AnrufTeil = Partial<Anruf>;
@@ -180,7 +182,7 @@ interface Zugang {
   password: string;
 }
 
-type Render = (directives: unknown[], provider: string | undefined) => string;
+type Render = (directives: unknown[], provider: string | null | undefined) => string;
 type SendeXml = (res: Antwort, call: Anruf, directives: unknown[]) => Promise<void>;
 interface Aufruf {
   query: { callId?: unknown; quelle?: unknown; bein?: unknown };
@@ -195,7 +197,7 @@ interface VoiceDeps {
   bereiche: Bereiche;
   config: Konfiguration;
   lifecycle: Lebenszyklus;
-  webhookEvents: (provider: string | undefined) => Ereignisse;
+  webhookEvents: (provider: string | null | undefined) => Ereignisse;
   inboundBridges: Bruecken;
   directiveSynth: Synthese;
   render: Render;
@@ -321,7 +323,7 @@ const elZugangVon = (config: Konfiguration): Zugang => ({
 });
 
 async function sendElDial(
-  { res, call, did, wartetonUrl }: { res: Antwort; call: Anruf; did: string; wartetonUrl: string | undefined },
+  { res, call, did, wartetonUrl }: { res: Antwort; call: Anruf; did: string | null; wartetonUrl: string | undefined },
   { config, inboundBridges, sendVoiceXml }: VoiceDeps,
 ): Promise<void> {
   inboundBridges.armDeadlines(call.id);
@@ -950,7 +952,7 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
     meldeErledigt(!fehlgeschlagen);
     return;
   }
-  const provider = call.provider || DEFAULT_PROVIDER;
+  const provider = call.provider ?? DEFAULT_PROVIDER;
   const ereignisse = webhookEvents(provider);
 
   const speak = ereignisse.parseSpeakOutcome(req.body);

@@ -28,7 +28,7 @@ interface Vermerk {
 export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId"> & { endeUm: string; status?: string | undefined };
 
 interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
+  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
   verschiebeAuflegen: (anfrage: { leitung: string; tenantId: string; wartenMs: number }) => Promise<void>;
   auflegenErledigt: (anfrage: { leitung: string; tenantId: string }) => Promise<void>;
@@ -38,7 +38,7 @@ interface LeitungAuflegenSpeicher {
 export class AuflegenNichtVermerkt extends Error {}
 
 export interface LeitungAuflegen {
-  legeAuf: (auftrag: { call: { id: string; tenantId: string; provider?: string | undefined }; leitung: string; weg: "callControl" | "texml"; meldetSichNoch?: boolean }) => Promise<void>;
+  legeAuf: (auftrag: { call: { id: string; tenantId: string; provider?: string | null | undefined }; leitung: string; weg: "callControl" | "texml"; meldetSichNoch?: boolean }) => Promise<void>;
   legeUnbekannteAuf: (leitung: string) => Promise<void>;
   bestaetige: (leitung: string) => Promise<void>;
   beiLeitungsende: (empfaenger: (ende: Leitungsende) => Promise<void>) => void;

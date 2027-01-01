@@ -16,12 +16,12 @@ import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 interface Anruf {
   id: string;
-  to: string;
-  streamToken?: string;
+  to: string | null;
+  streamToken?: string | undefined;
   status?: unknown;
-  elBoundAt?: string;
-  answeredAt?: string | undefined;
-  maxDurationS?: number;
+  elBoundAt?: string | null;
+  answeredAt?: string | null | undefined;
+  maxDurationS?: number | null;
 }
 
 type AnrufOderLeer = Anruf | null | undefined;
@@ -59,7 +59,7 @@ export function elBeinUrl(callId: string): string {
   return `${EL_BEIN_PFAD}?${new URLSearchParams({ callId }).toString()}`;
 }
 
-function msSeitIso(iso: string | undefined, nowMs: number): number | null {
+function msSeitIso(iso: string | null | undefined, nowMs: number): number | null {
   const zeitpunktMs = Date.parse(String(iso));
   return Number.isNaN(zeitpunktMs) ? null : nowMs - zeitpunktMs;
 }
@@ -106,7 +106,7 @@ export function elUebergabeDirektiven({
   begruessungslautUrl,
 }: {
   call: Anruf;
-  did?: string;
+  did?: string | null;
   zugang: Zugang;
   publicUrl: string;
   begruessungslautUrl?: string | undefined;
