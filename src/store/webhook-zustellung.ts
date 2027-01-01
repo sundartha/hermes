@@ -2,7 +2,9 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { z } from "zod";
 
 import { ohneZeitpunkt } from "../db/antwortfrist.ts";
-import { MS_PER_SECOND, imHintergrund, istFristfehler } from "../utils/eingang.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
+import { MS_PER_SECOND, imHintergrund, istFristfehler, type Zeitplaner } from "../utils/eingang.ts";
+import type { macheLaufendeVerbindung } from "./verbindung.ts";
 import { mitZeitgrenze } from "./zeitgrenze.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
@@ -28,16 +30,90 @@ const ZEILE = z.object({
 const ZEILEN = z.array(ZEILE);
 const ANNAHMEN = z.array(ZEILE.extend({ alter_ms: z.number() }));
 
-export function leiteSchluesselAb(secret) {
+type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
+type Zeile = z.infer<typeof ZEILE>;
+
+interface Schluessel {
+  anker: Buffer;
+  koerper: Buffer;
+}
+
+interface Bindung {
+  anker: string[];
+  callSid: string;
+}
+
+interface Hashbindung {
+  hashes: string[];
+  callSid: string;
+}
+
+interface Zusatz {
+  ankerHash: string;
+  kennung: string;
+  status: number | null;
+  contentType: string | null | undefined;
+  callSid: string;
+}
+
+interface Verschluesselt {
+  iv: Buffer;
+  koerper: Buffer;
+  tag: Buffer;
+}
+
+interface Antwort {
+  status: number;
+  contentType?: string | null | undefined;
+  body: string | Buffer;
+}
+
+interface GespeicherteAntwort {
+  status: number;
+  contentType: string | null;
+  body: Buffer;
+}
+
+type Annahme =
+  | { eigen: true; kennung: string }
+  | { eigen: false; kennung: null; antwort: null }
+  | { eigen: false; kennung: string; alterMs: number; antwort: GespeicherteAntwort | null };
+
+interface Gelesen {
+  antwort: GespeicherteAntwort | null;
+  offen: boolean;
+}
+
+interface Rueckrufe {
+  beiSpaeterFreigabe?: () => void;
+  beiSpaeterFehler?: (err: unknown) => void;
+}
+
+interface Loeschtakt {
+  runner: Laeufer;
+  taktMs: number;
+  mitAblage: boolean;
+  zeitplan: Zeitplaner;
+}
+
+interface WebhookZustellung {
+  freigeben: (kennung: string, bindung: Bindung) => Promise<unknown>;
+  lies: (kennung: string, bindung: Bindung) => Promise<Gelesen>;
+  annehmen: (bindung: Bindung, rueckrufe?: Rueckrufe) => Promise<Annahme>;
+  uebernehmen: (kennung: string, bindung: Bindung, rueckrufe?: Rueckrufe) => Promise<Annahme>;
+  beantworten: (kennung: string, bindung: Bindung, antwort: Antwort) => Promise<void>;
+}
+
+export function leiteSchluesselAb(secret: unknown): Schluessel | null {
   if (typeof secret !== "string" || secret.length < WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH) return null;
-  const ableiten = (info) => Buffer.from(hkdfSync("sha256", secret, "", info, HKDF_KEY_LENGTH));
+  const ableiten = (info: Buffer): Buffer => Buffer.from(hkdfSync("sha256", secret, "", info, HKDF_KEY_LENGTH));
   return { anker: ableiten(HKDF_INFO_ANKER), koerper: ableiten(HKDF_INFO_KOERPER) };
 }
 
-const zusatzdaten = ({ ankerHash, kennung, status, contentType, callSid }) =>
+const zusatzdaten = ({ ankerHash, kennung, status, contentType, callSid }: Zusatz): Buffer =>
   Buffer.from(JSON.stringify([ankerHash, kennung, status, contentType ?? "", callSid]), "utf8");
 
-function verschluesseln(schluessel, { bindung, inhalt }) {
+function verschluesseln(schluessel: Buffer, { bindung, inhalt }: { bindung: Zusatz; inhalt: Buffer }): Verschluesselt {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(CIPHER, schluessel, iv, { authTagLength: TAG_BYTES });
   cipher.setAAD(zusatzdaten(bindung));
@@ -45,7 +121,10 @@ function verschluesseln(schluessel, { bindung, inhalt }) {
   return { iv, koerper, tag: cipher.getAuthTag() };
 }
 
-function entschluesseln(schluessel, { ankerHash, zeile, callSid }) {
+function entschluesseln(
+  schluessel: Buffer,
+  { ankerHash, zeile, callSid }: { ankerHash: string; zeile: Zeile; callSid: string },
+): Buffer | null {
   if (!zeile.koerper || !zeile.iv || !zeile.tag) return null;
   try {
     const decipher = createDecipheriv(CIPHER, schluessel, zeile.iv, { authTagLength: TAG_BYTES });
@@ -58,11 +137,11 @@ function entschluesseln(schluessel, { ankerHash, zeile, callSid }) {
   }
 }
 
-const wirfWeiter = (err) => {
+const wirfWeiter = (err: unknown): never => {
   throw err;
 };
 
-const nurEigeneAnnahme = (ergebnis) => ergebnis.eigen;
+const nurEigeneAnnahme = (ergebnis: Annahme): boolean => ergebnis.eigen;
 
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
   WHERE anker = ANY($1::text[]) AND angenommen_um <= now() - make_interval(secs => $2)`;
@@ -83,15 +162,15 @@ const ALLE_ABGELAUFENEN_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
 const FEHLERCODE_UNBEKANNT = "unbekannt";
 const FEHLERCODE_FRIST = "frist";
 
-const loeschFehlercode = (err) =>
+const loeschFehlercode = (err: unknown): string =>
   String(Reflect.get(Object(err), "code") ?? (istFristfehler(err) ? FEHLERCODE_FRIST : FEHLERCODE_UNBEKANNT));
 
-export function loescheAbgelaufene(runner) {
+export function loescheAbgelaufene(runner: Laeufer): Promise<unknown> {
   return mitZeitgrenze(runner, { arbeit: (client) => client.query(ALLE_ABGELAUFENEN_LOESCHEN_SQL, [GUELTIGKEIT_S]) });
 }
 
-export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
-  const meldeFehler = (err) => {
+export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }: Loeschtakt): Promise<void> {
+  const meldeFehler = (err: unknown): void => {
     console.error(`[webhook-zustellung] loeschen_fehlgeschlagen code=${loeschFehlercode(err)}`);
   };
   console.log(
@@ -100,18 +179,18 @@ export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
   await zeitplan.plane("webhook-zustellung", taktMs, { lauf: () => loescheAbgelaufene(runner), beiFehler: meldeFehler });
 }
 
-export function makeWebhookZustellung({ runner, schluessel }) {
-  const ankerHash = (anker) => createHmac("sha256", schluessel.anker).update(anker).digest("hex");
-  const hashesVon = (anker) => [...new Set(anker.map(ankerHash))].sort();
+export function makeWebhookZustellung({ runner, schluessel }: { runner: Laeufer; schluessel: Schluessel }): WebhookZustellung {
+  const ankerHash = (anker: string): string => createHmac("sha256", schluessel.anker).update(anker).digest("hex");
+  const hashesVon = (anker: string[]): string[] => [...new Set(anker.map(ankerHash))].sort();
 
-  function antwortAus(zeile, { hashes, callSid }) {
+  function antwortAus(zeile: Zeile, { hashes, callSid }: Hashbindung): GespeicherteAntwort | null {
     if (!hashes.includes(zeile.anker)) return null;
     const inhalt = entschluesseln(schluessel.koerper, { ankerHash: zeile.anker, zeile, callSid });
     if (!inhalt || zeile.status === null) return null;
     return { status: zeile.status, contentType: zeile.content_type, body: inhalt };
   }
 
-  async function annehmenIn(client, { hashes, callSid }) {
+  async function annehmenIn(client: Verbindung, { hashes, callSid }: Hashbindung): Promise<Annahme> {
     const kennung = randomBytes(KENNUNG_BYTES).toString("hex");
     await client.query(ABGELAUFENE_LOESCHEN_SQL, [hashes, GUELTIGKEIT_S]);
     const { rowCount } = await client.query(ANNEHMEN_SQL, [hashes, kennung]);
@@ -127,12 +206,15 @@ export function makeWebhookZustellung({ runner, schluessel }) {
     };
   }
 
-  async function uebernehmenIn(client, { kennung, hashes, callSid }) {
+  async function uebernehmenIn(
+    client: Verbindung,
+    { kennung, hashes, callSid }: Hashbindung & { kennung: string },
+  ): Promise<Annahme> {
     await client.query(FREIGEBEN_SQL, [kennung, hashes]);
     return annehmenIn(client, { hashes, callSid });
   }
 
-  async function liesIn(client, { kennung, bindung }) {
+  async function liesIn(client: Verbindung, { kennung, bindung }: { kennung: string; bindung: Bindung }): Promise<Gelesen> {
     const hashes = hashesVon(bindung.anker);
     const { rows } = await client.query(LIES_SQL, [kennung, hashes]);
     const zeilen = ZEILEN.parse(rows);
@@ -141,7 +223,10 @@ export function makeWebhookZustellung({ runner, schluessel }) {
     return { antwort, offen: !antwort && zeilen.length > 0 && zeilen.every((zeile) => !zeile.koerper) };
   }
 
-  async function beantwortenIn(client, { kennung, bindung: { anker, callSid }, antwort }) {
+  async function beantwortenIn(
+    client: Verbindung,
+    { kennung, bindung: { anker, callSid }, antwort }: { kennung: string; bindung: Bindung; antwort: Antwort },
+  ): Promise<void> {
     const inhalt = Buffer.from(antwort.body);
     for (const hash of hashesVon(anker)) {
       const zusatz = { ankerHash: hash, kennung, status: antwort.status, contentType: antwort.contentType, callSid };
@@ -158,10 +243,10 @@ export function makeWebhookZustellung({ runner, schluessel }) {
     }
   }
 
-  const freigebenHashes = (kennung, hashes) =>
+  const freigebenHashes = (kennung: string, hashes: string[]): Promise<unknown> =>
     ohneZeitpunkt(() => mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) }));
 
-  const spaetFreigeben = (hashes, { beiSpaeterFreigabe, beiSpaeterFehler = wirfWeiter }) => (ergebnis) => {
+  const spaetFreigeben = (hashes: string[], { beiSpaeterFreigabe, beiSpaeterFehler = wirfWeiter }: Rueckrufe) => (ergebnis: Annahme): void => {
     if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe), beiSpaeterFehler);
   };
 
@@ -176,14 +261,14 @@ export function makeWebhookZustellung({ runner, schluessel }) {
 
     annehmen({ anker, callSid }, rueckrufe = {}) {
       const hashes = hashesVon(anker);
-      const arbeit = (client) => annehmenIn(client, { hashes, callSid });
+      const arbeit = (client: Verbindung): Promise<Annahme> => annehmenIn(client, { hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);
       return mitZeitgrenze(runner, { arbeit, speichern: nurEigeneAnnahme }, spaet);
     },
 
     uebernehmen(kennung, { anker, callSid }, rueckrufe = {}) {
       const hashes = hashesVon(anker);
-      const arbeit = (client) => uebernehmenIn(client, { kennung, hashes, callSid });
+      const arbeit = (client: Verbindung): Promise<Annahme> => uebernehmenIn(client, { kennung, hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);
       return mitZeitgrenze(runner, { arbeit, speichern: nurEigeneAnnahme }, spaet);
     },

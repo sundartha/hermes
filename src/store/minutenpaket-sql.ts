@@ -1,5 +1,5 @@
-import type { BestelltesPaket, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
-import { inMandantTransaktion } from "./nutzung-pg.js";
+import { NUTZUNG_DB_FRIST_MS, type BestelltesPaket, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 
 interface Zeile {
   tenant_id: string;
@@ -47,9 +47,6 @@ const REST_MITNEHMEN_SQL = `INSERT INTO minutenpaket_rest (tenant_id, zeitraum_a
   WHERE gekauft.minuten > 0
   ON CONFLICT (tenant_id, zeitraum_ab) DO UPDATE SET minuten = excluded.minuten`;
 
-type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise<T>) => Promise<T>;
-const inTransaktion: InTransaktion = inMandantTransaktion;
-
 const alsPaket = (zeile: Zeile): BestelltesPaket => ({
   rechnung: zeile.rechnung,
   auftrag: zeile.auftrag,
@@ -65,11 +62,11 @@ const alsPaket = (zeile: Zeile): BestelltesPaket => ({
 export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): MinutenpaketSpeicher {
   const frage = (sql: string, [tenantId, ...werte]: [string, ...unknown[]]) =>
     runner.withClient((client) =>
-      inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId, ...werte])).rows),
+      imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => (await client.query(sql, [tenantId, ...werte])).rows),
     );
   const schreibe = (sql: string, tenantId: string, werte: unknown[]) =>
     schreiber.withClient((client) =>
-      inTransaktion(client, tenantId, async () => {
+      imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
         const { rows } = await client.query(sql, werte);
         await client.query(OFFEN_VERMERKEN_SQL, [tenantId]);
         return rows;

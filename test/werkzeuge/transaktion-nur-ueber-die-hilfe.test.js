@@ -12,11 +12,12 @@ async function meldungen(datei, anweisung) {
 }
 
 for (const [datei, anweisung] of [
-  ["src/store/webhook-zustellung.js", '"BEGIN"'],
+  ["src/store/webhook-zustellung.ts", '"BEGIN"'],
   ["src/anrufdaten/anruf-anspruch-sql.ts", '"BEGIN"'],
   ["src/store/zustand/grundzugriffe.ts", '"BEGIN"'],
   ["src/kundendaten/handy-verbinden.ts", '"BEGIN"'],
   ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
+  ["src/consult/rueckfrage-lesen.ts", '"BEGIN"'],
   ["src/nummern/plattform-nutzung.ts", '"BEGIN"'],
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
   ["src/kundenkonto/web-auth.ts", '"BEGIN"'],

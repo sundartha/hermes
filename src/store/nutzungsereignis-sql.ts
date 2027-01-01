@@ -6,8 +6,8 @@ import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
 } from "../utils/eingang.ts";
-import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
-import { inMandantTransaktion } from "./nutzung-pg.js";
+import { NUTZUNG_DB_FRIST_MS, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 
 const TAGE_NACH_MONATSENDE = 2;
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
@@ -79,10 +79,6 @@ export interface NutzungsereignisSql {
   gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
 }
 
-type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
-
-const inTransaktion: InTransaktion = inMandantTransaktion;
-
 function werte(ereignis: Nutzungsereignis): unknown[] {
   return [
     ereignis.id,
@@ -105,7 +101,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
 
   async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
     try {
-      return await schreiber.withClient((client) => inTransaktion(client, tenantId, arbeit));
+      return await schreiber.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, arbeit));
     } catch (fehler) {
       fehlerMelden(fehlerText(fehler));
       return null;
@@ -130,7 +126,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
   return {
     gebuchteMinuten: async (tenantId, abIso) => {
       const ergebnis = await runner.withClient((client) =>
-        inTransaktion(client, tenantId, (verbunden) =>
+        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, (verbunden) =>
           verbunden.query(MINUTEN_SQL, [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso, MS_PER_MINUTE / MS_PER_SECOND]),
         ),
       );
@@ -143,7 +139,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
         new Date(lastDayOfMonth(imMonat).getTime() + TAGE_NACH_MONATSENDE * MS_PER_DAY).toISOString(),
       ];
       const ergebnis = await runner.withClient((client) =>
-        inTransaktion(client, tenantId, (verbunden) =>
+        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, (verbunden) =>
           verbunden.query(MONATSBELEGE_SQL, [tenantId, USAGE_EVENT_KIND.NUMBER_MONTH, ...fenster]),
         ),
       );
@@ -153,7 +149,7 @@ export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll
       if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
     },
     schreibenEinmal: async (ereignis) => {
-      await schreiber.withClient((client) => inTransaktion(client, ereignis.tenantId, (verbunden) => verbunden.query(SCHREIBEN_SQL, werte(ereignis))));
+      await schreiber.withClient((client) => imMandantenArbeit(client, { tenantId: ereignis.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, (verbunden) => verbunden.query(SCHREIBEN_SQL, werte(ereignis))));
     },
   };
 }

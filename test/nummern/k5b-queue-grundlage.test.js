@@ -25,7 +25,7 @@ const naechsterZug = () => new Promise((fertig) => setImmediate(fertig));
 function provisionAuftrag() {
   return {
     kind: PROVISION,
-    payload: { numberId: NUMBER_ID },
+    payload: { numberId: NUMBER_ID, tenantId: TENANT },
     idempotencyKey: `provision_${NUMBER_ID}`,
   };
 }

@@ -1,4 +1,5 @@
 import type { schreibVerbindung } from "../../store/eingang.js";
+import { fehlerText } from "../../utils/eingang.ts";
 
 interface Zeichenzaehler {
   buchen: (zeichen: number) => Promise<void>;
@@ -14,7 +15,7 @@ export function macheZeichenzaehler({ schreibend }: { schreibend: typeof schreib
       try {
         await schreibend.withClient((client) => client.query(BUCHEN_SQL, [zeichen]));
       } catch (fehler) {
-        console.error(FEHLER, fehler instanceof Error ? fehler.message : fehler);
+        console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
     },

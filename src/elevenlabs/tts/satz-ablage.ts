@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { TTS_ABLAGE_DB_FRIST_MS, TTS_ABLAGE_TAKT_MS } from "../../begriffe/eingang.ts";
 import { inEigenerTransaktion, type leseVerbindung } from "../../store/eingang.js";
-import { MS_PER_SECOND, imHintergrund, stelleWecker } from "../../utils/eingang.ts";
+import { MS_PER_SECOND, fehlerText, imHintergrund, stelleWecker } from "../../utils/eingang.ts";
 
 type Laeufer = typeof leseVerbindung;
 type Client = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
@@ -39,9 +39,8 @@ const ENTNEHMEN_SQL = `DELETE FROM tts_ablage WHERE token_hash = $1 AND expires_
 const LESEN_SQL = `SELECT bytes, content_type AS "contentType" FROM tts_ablage WHERE token_hash = $1 AND expires_at > now() AND bytes IS NOT NULL`;
 const NOCH_GUELTIG_SQL = `SELECT 1 FROM tts_ablage WHERE token_hash = $1 AND expires_at > now()`;
 
-const textVon = (fehler: unknown): unknown => (fehler instanceof Error ? fehler.message : fehler);
 const meldeNichtAbgelegt = (fehler: unknown): void => {
-  console.error("[tts-ablage] Satz nicht abgelegt:", textVon(fehler));
+  console.error("[tts-ablage] Satz nicht abgelegt:", fehlerText(fehler));
 };
 const warte = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -66,7 +65,7 @@ export function macheTtsAblage({ lesend, ttlMs }: { lesend: Laeufer; ttlMs: numb
     try {
       await inTransaktion((client) => client.query(VERWERFEN_SQL, [hashVon(token)]));
     } catch (fehler) {
-      console.error("[tts-ablage] Zeile nicht verworfen, bleibt bis zum Ablauf:", textVon(fehler));
+      console.error("[tts-ablage] Zeile nicht verworfen, bleibt bis zum Ablauf:", fehlerText(fehler));
     }
   }
 
@@ -113,7 +112,7 @@ export function macheTtsAblage({ lesend, ttlMs }: { lesend: Laeufer; ttlMs: numb
         await warte(TTS_ABLAGE_TAKT_MS);
       }
     } catch (fehler) {
-      console.error("[tts-ablage] Abruf nicht moeglich, wird abgelehnt:", textVon(fehler));
+      console.error("[tts-ablage] Abruf nicht moeglich, wird abgelehnt:", fehlerText(fehler));
       return null;
     }
   }

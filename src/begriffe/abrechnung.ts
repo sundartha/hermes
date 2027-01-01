@@ -34,7 +34,7 @@ export function isBookableCents(cents: unknown): boolean {
   );
 }
 
-export const PROVIDER_RATE_SCALE = 1_000_000;
+const PROVIDER_RATE_SCALE = 1_000_000;
 
 export function isCorrectionCents(cents: unknown): boolean {
   return Number.isFinite(cents) && Number.isInteger(cents);

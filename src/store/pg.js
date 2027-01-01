@@ -23,6 +23,7 @@ import {
   nutzungGelesen,
   turnBuchen,
 } from "./nutzung-pg.js";
+import { baueUsageEvent } from "./nutzung-regeln.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
@@ -32,7 +33,7 @@ import { macheKalenderSql } from "./kalender-sql.js";
 
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 
-import { macheAnrufpauseSql } from "./anrufpause-sql.js";
+import { macheAnrufpauseSql } from "./anrufpause-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
@@ -146,11 +147,11 @@ function minutenpaketMethoden({ runner, schreiber }) {
 }
 
 function nutzungsereignisMethoden({ nutzungsereignisse }) {
-  const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
+  const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(baueUsageEvent(eingabe));
   return {
     recordUsageEventBestaetigt: schreiben,
     async recordUsageEventOhneVormerkung(eingabe) {
-      await nutzungsereignisse.schreibenEinmal(ops.baueUsageEvent(eingabe));
+      await nutzungsereignisse.schreibenEinmal(baueUsageEvent(eingabe));
     },
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),

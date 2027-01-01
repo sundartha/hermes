@@ -115,16 +115,17 @@
             "src/store/",
             "src/db/",
             "src/nummern/ueber-alle-kunden.ts",
-            "src/betrieb/anrufstaende.ts",
+            "src/consult/ueber-alle-kunden.ts",
             "src/betrieb/kundenkennzahlen-sql.ts",
             "src/betrieb/tagessummen-sql.ts",
             "src/billing/ueber-alle-kunden.ts"
           ],
-          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, im Betrieb anrufstaende.ts, kundenkennzahlen-sql.ts und tagessummen-sql.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, bei der Rückfrage src/consult/ueber-alle-kunden.ts, im Betrieb kundenkennzahlen-sql.ts und tagessummen-sql.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
       "fachlogik": [
+        "^src/store/nutzung-regeln\\.[jt]s$",
         "^src/store/stripe-ereignis-regeln\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
@@ -184,7 +185,7 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen, Tagessummen und Anrufstände. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen und Tagessummen. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
       "quellen": [
         "src/betrieb/",
         "src/routes/api-deploy-info.js",
@@ -201,7 +202,7 @@
     },
     {
       "baustein": "rueckfrage",
-      "zweck": "Rückfragen während des Anrufs.",
+      "zweck": "Rückfragen während des Anrufs. Liest ihren Stand selbst; über alle Kunden liest nur `src/consult/ueber-alle-kunden.ts`. Was den Anruf ändert, schreibt `src/anrufdaten`. Beide Lesewege stehen in `macheRueckfragedaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/consult/eingang.ts`.",
       "quellen": ["src/consult/"],
       "eingaenge": ["src/consult/eingang.ts"],
       "nutzt": [],
@@ -403,7 +404,6 @@
     "src/routes/intern-status.js",
     "src/server.js",
     "src/store/anrufe.js",
-    "src/store/anrufpause-sql.js",
     "src/store/anrufstart-marker.js",
     "src/store/bereiche.js",
     "src/store/eingang.js",
@@ -423,10 +423,8 @@
     "src/store/stripe-ereignis-register.js",
     "src/store/vorspann-fristen-sql.js",
     "src/store/vorspann-zustand.js",
-    "src/store/webhook-zustellung.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
-    "src/store/zustand/nutzung.js",
     "src/utils/brand-icon-data.js",
     "src/utils/config-fingerprint.js",
     "src/utils/healthz-route.js",
