@@ -11,7 +11,6 @@ import {
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
-import { makePostgresPreisliste } from "./preisliste-sql.ts";
 
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.ts";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
@@ -40,7 +39,6 @@ async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const { makePgStore } = await import("./pg.js");
   const startSperre = await import("./start-sperre.js");
-  const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.ts");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -63,9 +61,7 @@ async function createPgBackend() {
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
 
-    stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     anrufkosten: makePostgresAnrufkosten(runner, schreiber),
-    preisliste: makePostgresPreisliste(runner),
 
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
@@ -79,16 +75,10 @@ async function createPgBackend() {
 let offenesBackend = null;
 let oeffnung = null;
 
-function setzeBackend(neu) {
-  offenesBackend = neu;
-
-  stripeEreignisRegister = neu.stripeEreignisRegister;
-}
-
 async function pgOeffnen() {
   let ursache = null;
   try {
-    setzeBackend(await createPgBackend());
+    offenesBackend = await createPgBackend();
   } catch (err) {
     ursache = err && err.message ? err.message : String(err);
   }
@@ -124,34 +114,7 @@ export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBacken
 
 export const withStoreLock = macheSpeicherSperre();
 
-const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
-
-export const stripeAbgleich = {
-  melde: (kunde) => aktiverStripeAbgleich().melde(kunde),
-  uhr: () => aktiverStripeAbgleich().uhr(),
-  ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
-  erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
-  lage: (kunde) => aktiverStripeAbgleich().lage(kunde),
-  vermerkeFehlversuch: (kunde, versuch) => aktiverStripeAbgleich().vermerkeFehlversuch(kunde, versuch),
-  faellige: (jetzt) => aktiverStripeAbgleich().faellige(jetzt),
-  zuAlarmieren: (abVersuchen) => aktiverStripeAbgleich().zuAlarmieren(abVersuchen),
-  vermerkeAlarm: (kunden, jetzt) => aktiverStripeAbgleich().vermerkeAlarm(kunden, jetzt),
-  loescheErledigte: (vor) => aktiverStripeAbgleich().loescheErledigte(vor),
-};
-
 export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
-
-const aktivePreisliste = () => geoeffnetesBackend().preisliste;
-
-export const preisliste = {
-  stand: () => aktivePreisliste().stand(),
-  hatPreise: () => aktivePreisliste().hatPreise(),
-  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
-  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
-  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
-};
-
-export let stripeEreignisRegister = null;
 
 const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 
@@ -253,7 +216,6 @@ export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { makePostgresPreisliste };
 
 export {
   ANBIETER,

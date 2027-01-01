@@ -4,8 +4,11 @@ import { after, before, test } from "node:test";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { EL_OUTBOUND_BOOT_ENV, mcpPost, readRpcMessage, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+
+const ZEITGRENZE = { timeout: 20_000 };
 
 const TENANT_A = "t_sg_a";
 const TENANT_B = "t_sg_b";
@@ -35,6 +38,8 @@ before(async () => {
       OAUTH_ISSUER_URL: hermes.idp.issuer,
       MULTI_TENANT: "true",
       MCP_UI_ENABLED: "true",
+      ...EL_OUTBOUND_BOOT_ENV,
+      ...vorspannMandantenUmgebung([TENANT_A]),
     },
     seed: seedState({
       tenants: [customer(TENANT_A, SUB_A), customer(TENANT_B, SUB_B)],
@@ -42,6 +47,17 @@ before(async () => {
       calls: [
         seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A, result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin bestaetigt" }, nextSteps: [] } }),
         seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B, result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin bestaetigt" }, nextSteps: [] } }),
+      ],
+      numbers: [
+        {
+          id: "num_sg_a",
+          e164: "+4915110000098",
+          tenantId: TENANT_A,
+          provider: "telnyx",
+          status: "active",
+          providerNumberId: null,
+          providerAgentPhoneNumberId: "phnum_sg_a",
+        },
       ],
     }),
   });
@@ -66,3 +82,55 @@ test("SG-02 Anruf eines anderen Mandanten ist per Kennung nicht abrufbar", async
   assert.notEqual(own.isError, true);
   assert.equal(JSON.stringify(own).includes(SUMMARY_A), true);
 });
+
+for (const [fall, angaben, ziel, auftraggeber] of [
+  ["mit E-Mail im Token steht die E-Mail", { sub: SUB_A, email: "kundin@team.test" }, "+4915112340201", "kundin@team.test"],
+  ["mit leerer E-Mail im Token steht die Kennung der Anmeldung", { sub: SUB_A, email: "" }, "+4915112340202", "sub-sg-a"],
+]) {
+  test(`Startet eine Kundin über ihren Assistenten einen Anruf, ${fall} als Auftraggeber am Anruf`, async () => {
+    const ergebnis = await useTool(await hermes.idp.sign(angaben), "place_call", {
+      to: ziel,
+      objective: "Termin",
+      opening_sentence: "Es geht um Folgendes: Termin.",
+      language: "de",
+    });
+
+    assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
+    const { calls } = await hermes.srv.leseSpeicher();
+    const anruf = calls.find(({ id }) => id === ergebnis.structuredContent.call_id);
+    assert.deepEqual({ tenantId: anruf.tenantId, requestedBy: anruf.requestedBy }, { tenantId: TENANT_A, requestedBy: auftraggeber });
+  });
+}
+
+test("Ein Assistent, der seine Anfragen als Liste schickt, bekommt die Antwort wie bei einer einzelnen Anfrage", ZEITGRENZE, async () => {
+  const antwort = await toMcp(await hermes.idp.sign({ sub: SUB_A }), [{ jsonrpc: "2.0", id: 1, method: "tools/list" }]);
+
+  assert.equal(antwort.status, 200);
+  const { tools } = await readToolResult(antwort);
+  assert.ok(tools.some(({ name }) => name === "place_call"), `place_call fehlt in der Liste: ${JSON.stringify(tools)}`);
+});
+
+for (const [fall, params] of [
+  ["ohne Angaben", undefined],
+  ["mit einer Zahl als Werkzeugname", { name: 5 }],
+]) {
+  test(`Ein Werkzeugaufruf ${fall} bekommt eine Fehlermeldung zu genau dieser Anfrage`, ZEITGRENZE, async () => {
+    const antwort = await toMcp(await hermes.idp.sign({ sub: SUB_A }), { jsonrpc: "2.0", id: 7, method: "tools/call", params });
+
+    assert.equal(antwort.status, 200);
+    const meldung = await readRpcMessage(antwort);
+    assert.deepEqual({ id: meldung.id, mitFehler: "error" in meldung, mitErgebnis: "result" in meldung }, { id: 7, mitFehler: true, mitErgebnis: false });
+  });
+}
+
+for (const [fall, inhalt] of [
+  ["leerem Inhalt", {}],
+  ["einer Zahl als Methode", { jsonrpc: "2.0", id: 1, method: 5 }],
+]) {
+  test(`Eine angemeldete Anfrage mit ${fall} bekommt 400 als ungültige Meldung`, ZEITGRENZE, async () => {
+    const antwort = await toMcp(await hermes.idp.sign({ sub: SUB_A }), inhalt);
+
+    assert.equal(antwort.status, 400);
+    assert.equal((await antwort.json()).error.code, -32700);
+  });
+}

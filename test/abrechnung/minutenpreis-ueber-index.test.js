@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresPreisliste } from "../../src/store/eingang.js";
+import { macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
@@ -17,7 +17,7 @@ test("Bei 200.000 Preisen findet Hermes den Minutenpreis über den Index, ohne d
   await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   await mitVerbindung(db.adresse, async (verbindung) => {
     const { runner, gesendeteAbfragen } = mitschreibenderRunner(verbindung);
-    const preisliste = makePostgresPreisliste(runner);
+    const { preisliste } = macheAbrechnungsdaten({ runner, schreiber: runner });
     await verbindung.query(VIELE_PREISE_SQL);
     await verbindung.query("ANALYZE telnyx_preis");
 

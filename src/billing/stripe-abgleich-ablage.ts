@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { GESPEICHERTES_ABGLEICH_ERGEBNIS, STRIPE_EREIGNIS_ABFRAGE_FRIST_MS, type StripeAbgleichSpeicher } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import { STRIPE_EREIGNIS_ABFRAGE_FRIST_MS } from "../begriffe/eingang.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
+import { GESPEICHERTES_ABGLEICH_ERGEBNIS, type StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 
 const MELDEN_GRUND = "Stripe bekommt die Zusage erst, wenn die Meldung gespeichert ist";
 const MELDEN_SQL = `INSERT INTO stripe_kunde_abgleich AS a (kunde, gemeldet_am) VALUES ($1, clock_timestamp())
@@ -34,15 +34,13 @@ const ERGEBNIS = GESPEICHERTES_ABGLEICH_ERGEBNIS.nullable();
 const ERGEBNISSE = z.array(z.object({ ergebnis: ERGEBNIS }));
 const LAGEN = z.array(
   z.discriminatedUnion("offen", [
-    z.object({ offen: z.literal(true), zeit: z.string(), ergebnis: ERGEBNIS }),
+    z.object({ offen: z.literal(true), zeit: z.string() }),
     z.object({ offen: z.literal(false), zeit: z.string().nullable(), ergebnis: ERGEBNIS }),
   ]),
 );
 const FEHLVERSUCHE = z.array(z.object({ versuche: z.number() }));
 const FAELLIGE = z.array(z.object({ kunde: z.string() }));
 const ZU_ALARMIERENDE = z.array(z.object({ kunde: z.string(), zeit: z.string() }));
-
-type Laeufer = Runner<[client: Verbindung]>;
 
 const zeitpunkt = ({ rows }: { rows: unknown[] }): string => ZEITPUNKT.parse(rows)[0].zeit;
 
@@ -66,8 +64,9 @@ export function makeStripeAbgleich({ runner, schreiber }: Record<"runner" | "sch
       const { rows } = await runner.withClient((client) => client.query(LAGE_SQL, [kunde]));
       const [zeile] = LAGEN.parse(rows);
       if (!zeile) return null;
-      const { ergebnis } = zeile;
-      return zeile.offen ? { gemeldetAm: zeile.zeit, offen: true, ergebnis } : { gemeldetAm: zeile.zeit, offen: false, ergebnis };
+      return zeile.offen
+        ? { gemeldetAm: zeile.zeit, offen: true }
+        : { gemeldetAm: zeile.zeit, offen: false, ergebnis: zeile.ergebnis };
     },
     async vermerkeFehlversuch(kunde, { seit, naechster }) {
       await schreiber.withClient(async (client) => {

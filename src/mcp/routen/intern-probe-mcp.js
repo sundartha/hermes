@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { feld } from "../fehler.ts";
+import { alsWerkzeugServer } from "../kontext.ts";
 import { registerTools } from "../mcp-tools.js";
 import { HERMES_SERVER_INFO, MCP_BASE_INSTRUCTIONS } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
+import { beantworteZustandslos } from "../zustandslos.ts";
 import { AUTH_FAILED_GRUND, createRateLimiter, pruefeKoerper } from "../../utils/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, PROBE_MANGEL, PROBE_VORAB_METHODE } from "../../begriffe/eingang.ts";
 import { elevenlabsConvai } from "../../elevenlabs/registry.ts";
@@ -36,6 +38,7 @@ function nurProbeWerkzeuge(server) {
     registerTool: (name, ...rest) => {
       if (PROBE_WERKZEUGE.includes(name)) server.registerTool(name, ...rest);
     },
+    registerResource: (...args) => server.registerResource(...args),
   };
 }
 
@@ -71,26 +74,20 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, text
 
   async function bediene(req, res) {
     const server = new McpServer(HERMES_SERVER_INFO, { instructions: MCP_BASE_INSTRUCTIONS });
-    registerTools(nurProbeWerkzeuge(server), {
+    registerTools(nurProbeWerkzeuge(alsWerkzeugServer(server)), {
       texte,
       identity: PROBE_IDENTITAET,
       scopedTenant: BOOTSTRAP_TENANT_ID,
       consultAllowed: false,
     });
     applyToolSecuritySchemes(server);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on("close", () => {
-      transport.close();
-      server.close();
-    });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
+    await beantworteZustandslos(server, req, res);
   }
 
   router.post(PROBE_MCP_PATH, begrenzer, (req, res, next) => {
-    if (bearerAbgewiesen(schluessel(), req, res)) return undefined;
-    if (req.body.method === PROBE_VORAB_METHODE) return vorabBeantworten({ store, config }, req, res).catch(next);
-    return bediene(req, res).catch(next);
+    if (bearerAbgewiesen(schluessel(), req, res)) return;
+    const beantworte = feld(req.body, "method") === PROBE_VORAB_METHODE ? vorabBeantworten({ store, config }, req, res) : bediene(req, res);
+    beantworte.catch(next);
   });
 
   return router;
