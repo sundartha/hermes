@@ -3,7 +3,7 @@ import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as speicher from "./store/eingang.js";
 import { kundendaten } from "./kundendaten/eingang.ts";
-import { anrufdaten } from "./anrufdaten/eingang.ts";
+import { anrufdaten, macheAnrufAnlegen } from "./anrufdaten/eingang.ts";
 import { macheBetriebsdaten } from "./betrieb/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { posteingangsdaten, qualifiesAsInboxEntry } from "./posteingang/eingang.ts";
@@ -78,7 +78,15 @@ const betriebsdaten = macheBetriebsdaten({
   schreibend: speicher.schreibVerbindung,
   eigeneKennung: speicher.eigeneKennung,
 });
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
+const anrufAnlegen = macheAnrufAnlegen({
+  runner: speicher.leseVerbindung,
+  schreiber: speicher.schreibVerbindung,
+  schreibvorgaenge: speicher.schreibvorgaenge,
+  schreibreihe: speicher.schreibreihe,
+  wache: speicher.wache,
+  anrufZaehlen: speicher.anrufZaehlen,
+});
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall, ttsAblage, zeichenzaehler } = await ladeSprachdienste();
 
