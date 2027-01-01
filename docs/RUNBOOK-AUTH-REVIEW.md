@@ -46,6 +46,9 @@ Zusaetzlich bei jedem Durchgang:
 
 ## Nach jedem Deploy: die Live-Probe fahren
 
+Der Workflow `ausrollen` faehrt diese Probe nach jedem Ausrollen selbst und meldet
+Abweichungen in Slack. Von Hand ist sie nach einem Handstart bei Render noetig.
+
 `test/anmeldung/route-auth-inventory.test.js` prueft den Quellstand. Ob die **laufende Instanz**
 tatsaechlich so antwortet, sagt nur `scripts/probe-auth.sh` (PLAN-AUTH-GATE P2):
 
@@ -63,7 +66,7 @@ Rollback-Fall: einen Lauf gegen einen Deploy VOR AUTH-P7, wo das Basic-Auth-Gate
 lebt und die Tabellenspalte `ANTWORTET` noch den Wert `gate` traegt.
 
 Der Commit ist ein Pflichtargument und kommt aus `GET /healthz` der Live-Instanz, nicht
-aus `git rev-parse` — der Live-Dienst wird von Hand aus `sundartha/hermes`, Zweig `master`, deployt (README.md, Abschnitt „Deploy-Realität (Repo-Split)“), der lokale `master` ist
+aus `git rev-parse` — der Live-Dienst bekommt einen Commit von `master` erst, wenn jemand ausrollt (`docs/RUNBOOK-LAB-LIVE.md`, „Ablauf“, Schritt 4), der lokale `master` ist
 nicht der Live-Stand. Exit 0 = alles wie erwartet · 1 = Abweichung · 2 = Abbruch vor der
 Messung (falscher Commit, Rate-Limit, `/healthz` nicht erreichbar).
 

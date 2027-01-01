@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { COMMIT_MUSTER, DEPLOY_ID, zeileBauen } from "./ausgabe.mjs";
-import { deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten } from "./deploy.mjs";
+import { ABGELOEST, deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten, ROLLBACK } from "./deploy.mjs";
 import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
@@ -35,9 +35,8 @@ const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_NICHT_ANGEMELDET = 401;
 const EXIT_OK = 0;
+const EXIT_ABWEICHUNG = 1;
 const LIVE = "live";
-const ABGELOEST = "deactivated";
-const ROLLBACK = "rollback";
 export const VORHER = "vorher";
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
 const ALTES_AUSLIEFERN = new Map([
@@ -195,13 +194,17 @@ export async function produktionPruefen({ hermes, ausgabe, uhr, einstellungen, p
   });
   if (exit === null) {
     ausgabe.melde("rot_probe_auth_fehlt");
-    return { inOrdnung: false, abweichungen };
+    return { inOrdnung: false, abgeschlossen: false, abweichungen };
   }
   ausgabe.melde("probe_auth_produktion", { exit });
   const http = await hermes.mcpOhneAnmeldung();
   ausgabe.melde("mcp_ohne_anmeldung", { http });
   const mcp = http === HTTP_NICHT_ANGEMELDET ? [] : [zeileBauen("mcp_ohne_anmeldung", { http })];
-  return { inOrdnung: exit === EXIT_OK && mcp.length === 0, abweichungen: [...abweichungen, ...mcp] };
+  return {
+    inOrdnung: exit === EXIT_OK && mcp.length === 0,
+    abgeschlossen: exit === EXIT_OK || exit === EXIT_ABWEICHUNG,
+    abweichungen: [...abweichungen, ...mcp],
+  };
 }
 
 async function rollbackDurchfuehren(kontext, { vorher, gewaehlt, bekannt }) {

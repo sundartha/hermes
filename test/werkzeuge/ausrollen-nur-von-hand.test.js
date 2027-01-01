@@ -98,6 +98,13 @@ test("Der Ablauf rollt den eingegebenen Commit in die echte Produktion aus und h
   assert.equal(einstellungen.produktionUrl, "https://app.sundartha.com", zeilen.join("\n"));
 });
 
+test("Das Feld für den Commit darf leer bleiben und kommt dann leer an", async (t) => {
+  const { inputs } = ablauf().datei.on.workflow_dispatch;
+  const { argumente } = await schrittMitEingaben(t, { commit: "", loeschen_bestaetigt: false });
+  assert.deepEqual(argumente, ["tools/deploy-weg.mjs", "ausrollen", "--commit", ""]);
+  assert.equal(inputs.commit.required ?? false, false, "GitHub verlangt einen Commit, bevor der Ablauf starten kann");
+});
+
 for (const angekreuzt of [true, false]) {
   test(`Die Löschung gilt ${angekreuzt ? "als bestätigt, wenn das Feld angekreuzt ist" : "nicht als bestätigt, wenn das Feld leer bleibt"}`, async (t) => {
     const { umgebung } = await schrittMitEingaben(t, { commit: COMMIT, loeschen_bestaetigt: angekreuzt });

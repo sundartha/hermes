@@ -6,7 +6,7 @@ Willkommen beim **Hermes** – ein autonomer Telefon-Assistent (Telnyx + Claude)
 
 | Komponente               | Ort                                                                                      |
 | ------------------------ | ---------------------------------------------------------------------------------------- |
-| Produktion (24/7)        | https://vodafone-agent.onrender.com – Deploy nur per Handstart in Render                 |
+| Produktion (24/7)        | https://vodafone-agent.onrender.com – Deploy nur von Hand, Workflow `ausrollen`           |
 | Dashboard                | https://vodafone-agent.onrender.com (User `admin`, Passwort bekommst du von Jonas)       |
 | MCP-Connector für Claude | `https://vodafone-agent.onrender.com/mcp` (Settings → Connectors → Add custom connector) |
 | Hosting                  | Render.com, Plan `0.5c-512mb`, Region Frankfurt, Service `Hermes` (Account: Jonas)       |
@@ -30,7 +30,7 @@ Für lokale Telefonie-Tests brauchst du einen eigenen Tunnel (ngrok) ODER du tes
 1. **Niemals Secrets committen.** `.env`, `data/` sind gitignored – so lassen. Keine Keys in Code, Logs oder Markdown. Vor jedem Commit: `git diff --staged` auf Keys prüfen.
 2. **Outbound-Freigabe**: per-Tenant-Verifikation (aktives Abo + KYC). Globaler Not-Aus: `OUTBOUND_FROZEN`.
 3. **Budget-Guard**: Kunden sind durch ihre Restminuten begrenzt. Modell ist Haiku – bitte nicht ohne Absprache auf teurere Modelle wechseln.
-4. `git push` liefert die Produktion nicht aus: Sie bekommt einen Commit nur per Handstart im Render-Dashboard (`docs/RUNBOOK-LAB-LIVE.md`, Abschnitt „Ablauf“).
+4. `git push` liefert die Produktion nicht aus: Sie bekommt einen Commit nur über den Workflow `ausrollen`, den Antonio oder Jonas startet (`docs/RUNBOOK-LAB-LIVE.md`, Abschnitt „Ablauf“).
 
 ## Code-Landkarte
 

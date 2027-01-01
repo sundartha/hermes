@@ -13,7 +13,7 @@
   geschaedigte Instanz bleibt fuer Forensik stehen (Ursache, Umfang, Zeitpunkt). Erst nach
   bestaetigter Verifikation (Abschnitt 7) wird produktiv umgeschaltet.
 - **Repo-Split beachten.** Der Live-Dienst Hermes deployt `sundartha/hermes`, Zweig `master`, Auto-Deploy aus
-  (Antonio deployt von Hand). Ein "Redeploy" nach dem Umhaengen der DB muss auf diesem Service laufen. Details: `README.md`, Abschnitt „Deploy-Realität (Repo-Split)".
+  (Antonio oder Jonas startet den Workflow `ausrollen`). Ein "Redeploy" nach dem Umhaengen der DB muss auf diesem Service laufen. Details: `README.md`, Abschnitt „Deploy-Realität (Repo-Split)".
 - **Secret-frei arbeiten.** `DATABASE_URL` ist ein Secret (Internal Connection String).
   Nie in Logs, Tickets, Chat oder Commits kopieren. Nur ueber das Render-Dashboard / die
   Env-Var setzen.
