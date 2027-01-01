@@ -78,13 +78,14 @@ async function haltZustimmungFest(actions, angaben) {
   return fehler;
 }
 
-async function frageVorab(angaben) {
+async function frageVorab(kauf, angaben) {
   try {
     const antwort = await mitFrist(checkPurchase(angaben));
     if (!antwort.bereit) throw new Error(`checkout-pruefung ohne bereit: ${antwort}`);
     return null;
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
+    await kauf.gutschein.fertig();
     return fehler;
   }
 }
@@ -95,7 +96,7 @@ const legeVorpruefungAn = (kauf, { nurNachKlick }) =>
     istVollstaendig: sindAngabenVollstaendig,
     darfVonSelbstFragen: () => istApplePayVerfuegbar() && !istGesperrt(),
     istGesperrt,
-    frageServer: frageVorab,
+    frageServer: (angaben) => frageVorab(kauf, angaben),
     gibFrei: gibApplePayFrei,
     zeigeWarten: (wartet) => melde("applePayStatus", wartet ? t("buchen.applePayWirdGeprueft") : ""),
     zeigeAblehnung: (ablehnung, { darfFokusSetzen }) =>
