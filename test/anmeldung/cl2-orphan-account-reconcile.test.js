@@ -198,7 +198,7 @@ async function kundeOhneHinterlegteAnmeldung() {
     const kunde = await db.query("SELECT idp_subject FROM tenant WHERE id = 't_anna'");
     return { konten: konten.rows.map(({ sub }) => sub), anmeldung: kunde.rows[0].idp_subject };
   };
-  return { anbieter, lebend, abgleichen, gespeichert };
+  return { store, db, anbieter, lebend, abgleichen, gespeichert };
 }
 
 test("Orphan-Abgleich: Kennt WorkOS eine von zwei Anmeldungen eines Kunden nicht mehr, verschwindet nur deren Konto, und die andere wird beim Kunden hinterlegt, auch wenn dort noch keine stand", async () => {
@@ -216,6 +216,16 @@ test("Orphan-Abgleich: Kennt WorkOS eine von zwei Anmeldungen eines Kunden nicht
     anchors: [{ tenantId: "t_anna", sub: lebend, previous: null }],
     errors: [],
   });
+});
+
+test("Orphan-Abgleich: Wird bei einem Kunden eine andere Anmeldung hinterlegt, behält ein anderer Kunde seine", async () => {
+  const { store, db, abgleichen } = await kundeOhneHinterlegteAnmeldung();
+  await legeMandantAn(store, "t_bernd", { idpSubject: "user_bernd" });
+
+  await abgleichen();
+
+  const { rows } = await db.query("SELECT idp_subject FROM tenant WHERE id = 't_bernd'");
+  assert.deepEqual(rows, [{ idp_subject: "user_bernd" }]);
 });
 
 test("Orphan-Abgleich: Antwortet WorkOS mit einer Störung, bleiben alle Konten des Kunden stehen", async () => {
