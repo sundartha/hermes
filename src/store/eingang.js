@@ -295,6 +295,7 @@ export const {
   mandantZuAnmeldung,
   mandantSperreGelesen,
   mandantenSperren,
+  bestandsKundennummern,
   setKycLevel,
   kycReached,
   tenantActiveSubscriber,
