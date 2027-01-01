@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
-import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
-import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
+import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 

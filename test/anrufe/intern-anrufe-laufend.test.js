@@ -6,7 +6,7 @@ import {
   DEPLOY_TOKEN_MIN_LENGTH,
   laufendeAnrufe,
   makeInternAnrufeLaufendRoutes,
-} from "../../src/routes/intern-anrufe-laufend.js";
+} from "../../src/routes/intern-anrufe-laufend.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
