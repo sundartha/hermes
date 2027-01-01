@@ -14,7 +14,7 @@ function makeBetrieb() {
   const store = {
     faelligeFristen: async ({ art }) => (art === "vorspann" && betrieb.geleert.length === 0 ? [FAELLIGE_FRIST] : []),
     attachActiveCall: async () => null,
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
     leereVorspannFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
       betrieb.geleert.push(frist);
@@ -73,7 +73,7 @@ function taktgeber(abhaengigkeiten) {
       return ["abfrage", "uebergabe", "vorspann"].includes(art) ? [FAELLIGE_FRIST] : [];
     },
     attachActiveCall: async () => null,
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async () => {},
   };

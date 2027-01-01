@@ -67,7 +67,6 @@ function makeMockStore({ listSize = 1 } = {}) {
     usageOf: () => ({ inputTokens: 5, outputTokens: 7, costCents: 200, costMicroCentsRem: 999, calls: 3 }),
     tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 200, remainingCents: 800 }),
     reservationOf: () => MOCK_RESERVATION_CENTS,
-    getCall: (id) => calls.find((call) => call.id === id),
     anrufFuerAnsicht: async (id) => calls.find((call) => call.id === id) ?? null,
     getCalendar: () => [
       { end: FUTURE, title: "future" },

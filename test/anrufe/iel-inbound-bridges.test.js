@@ -55,6 +55,7 @@ test("IEL-B6-22: ist der Anrufer mit ElevenLabs verbunden, steht am Anruf keine 
   const { bridges, umleitungen, fristen, ereignisse } = baueBruecken(state, { nowMs });
   bridges.armDeadlines(call.id);
   bridges.armBindingDeadline(call.id);
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= BEIDE_FRISTEN);
   bridges.clearDeadlines(call.id);
   await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= BEIDE_FRISTEN + 1);
   assert.equal(fristen.length, BEIDE_FRISTEN + 1);
@@ -160,7 +161,6 @@ function baueBrueckenMitAblage({ lesen, state }) {
   const ereignisse = new EventEmitter();
   const bridges = makeInboundBridges({
     store: {
-      getCall: () => null,
       leseCallUngebunden: lesen,
       load: () => state,
       setzeUebergabeFrist: async (frist) => {
@@ -182,7 +182,7 @@ function ablageZustand() {
 
 const naechsterTakt = () => new Promise((fertig) => setImmediate(fertig));
 
-test("Ablage-Lesung 1: armDeadlines liest den Anruf aus der Ablage, auch wenn getCall ihn nicht kennt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ablage-Lesung 1: armDeadlines setzt die Uebergabe-Frist fuer einen Anruf, den nur die Ablage kennt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call } = ablageZustand();
   const { bridges, fristen, ereignisse } = baueBrueckenMitAblage({ state, lesen: async (id) => (id === call.id ? call : null) });
   bridges.armDeadlines(call.id);
@@ -234,7 +234,6 @@ function ubAnruf(zusatz = {}) {
 function ubBaue({ anruf = ubAnruf() } = {}) {
   const betrieb = { frist: [], umgeleitet: [], ereignisse: new EventEmitter() };
   const store = {
-    getCall: () => anruf,
     leseCallUngebunden: async () => anruf,
     load: () => ({ calls: [anruf] }),
     setzeUebergabeFrist: async (frist) => {
@@ -275,7 +274,7 @@ test("Uebergabe-Frist schreiben: ohne Uebernahmezeit steht die Frist auf dem Fri
     ereignisse.emit("aenderung", "frist");
   };
   const bruecken = makeInboundBridges({
-    store: { getCall: () => ubAnruf(), load: () => ({ calls: [] }), setzeUebergabeFrist },
+    store: { leseCallUngebunden: async () => ubAnruf(), load: () => ({ calls: [] }), setzeUebergabeFrist },
     umleiten: () => {},
     now: () => UB_JETZT,
   });
@@ -293,7 +292,7 @@ test("Laeuft die Uebergabe-Frist eines wartenden Anrufers ab, wird er auf den Ru
 
 test("Uebergabe durch den Lauf: ein Lesefehler wird nicht als nichts faellig verschluckt", async () => {
   const bruecken = makeInboundBridges({
-    store: { getCall: () => null, load: () => ({ calls: [] }), leseCallUngebunden: async () => Promise.reject(new Error("db weg")) },
+    store: { load: () => ({ calls: [] }), leseCallUngebunden: async () => Promise.reject(new Error("db weg")) },
     umleiten: () => {},
     now: () => UB_JETZT,
   });

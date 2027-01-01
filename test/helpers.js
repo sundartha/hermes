@@ -475,8 +475,8 @@ export function storeOpsFacade(state) {
   return {
     ...facadeAufgaben(),
     load: () => state,
-    getCall: (id) => stateOps.getCall(state, id),
     leseCall: async (id) => stateOps.getCall(state, id),
+    leseCallUngebunden: async (id) => stateOps.getCall(state, id),
     anrufHierBewacht: (id) => stateOps.getCall(state, id)?.status === "active",
     fortschreibeFehlerserie: async ({ callId, permanent }) => {
       const call = stateOps.getCall(state, callId);

@@ -71,7 +71,6 @@ async function baueStore(protokoll) {
       if (call) call.callControlId = callControlId;
     },
     leseCall: async (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
-    getCall: (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     anrufpauseGelesen: async () => protokoll.pause,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: (callId, status) => protokoll.enden.push([callId, status]),

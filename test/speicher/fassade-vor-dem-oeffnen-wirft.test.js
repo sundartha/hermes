@@ -9,7 +9,7 @@ const ZEITGRENZE_MS = 120_000;
 const ERGEBNIS_ZEILE = "ERGEBNIS ";
 
 const AUFRUFE = [
-  ["getCall", 'fassade.getCall("x")'],
+  ["leseCall", 'fassade.leseCall("x")'],
   ["newId", 'fassade.newId("x")'],
   ["leitungsplaetze.belegung", "fassade.leitungsplaetze.belegung()"],
   [

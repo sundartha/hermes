@@ -64,7 +64,6 @@ export function pinStore({
     recordFromRegistrationSource: () => {},
     recordActualSender: () => {},
     markAnswered: () => {},
-    getCall: () => null,
     leseCall: async () => null,
   };
 }

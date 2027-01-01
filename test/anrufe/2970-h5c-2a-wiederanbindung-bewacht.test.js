@@ -113,7 +113,7 @@ for (const { meldung, pfad, felder } of [
 }
 
 const FREMD = seedCall({ id: "h5c2a_instanz_b", status: "active", provider: "telnyx" });
-const kenntNurDenFremden = { getCall: (id) => (id === FREMD.id ? FREMD : null), anrufHierBewacht: () => false };
+const kenntNurDenFremden = { leseCall: async (id) => (id === FREMD.id ? FREMD : null), anrufHierBewacht: () => false };
 
 for (const [pfad, felder] of [
   ["/voice/status", { CallStatus: "in-progress" }],
