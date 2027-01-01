@@ -321,7 +321,7 @@ export const PUBLIC_ROUTES = Object.freeze([
 
 export const GATE_ONLY_ROUTES = Object.freeze([]);
 
-export const routeKey = (method, path) => `${String(method).toUpperCase()} ${path}`;
+export const routeKey = (method, path) => `${method.toUpperCase()} ${path}`;
 
 const PUBLIC_KEYS = new Set(PUBLIC_ROUTES.map((route) => routeKey(route.method, route.path)));
 const GATE_ONLY_KEYS = new Set(GATE_ONLY_ROUTES.map((route) => routeKey(route.method, route.path)));

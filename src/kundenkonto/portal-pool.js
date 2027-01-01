@@ -1,9 +1,12 @@
 import pg from "pg";
+import { z } from "zod";
 import { config } from "../config.ts";
 import { mitSchritten } from "../store/eingang.js";
 import { laufendeAdresse, poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
 const IS_SUPERUSER_ON = "on";
+
+const ROLLEN = z.array(z.object({ rolname: z.string().optional(), is_su: z.string(), rolbypassrls: z.boolean() }));
 
 export async function assertNoBypassRls(client) {
   const { rows } = await client.query(
@@ -14,7 +17,7 @@ export async function assertNoBypassRls(client) {
      WHERE  r.rolname = current_user`,
     [],
   );
-  const row = rows[0];
+  const row = ROLLEN.parse(rows)[0];
   if (!row) {
     throw new Error(
       "[F5] Portal-Pool: aktive Rolle nicht in pg_roles gefunden - " +
@@ -23,14 +26,14 @@ export async function assertNoBypassRls(client) {
   }
   if (row.is_su === IS_SUPERUSER_ON) {
     throw new Error(
-      `[F5] Portal-Pool laeuft als Superuser (current_user=${row.rolname}). ` +
+      `[F5] Portal-Pool laeuft als Superuser (current_user=${String(row.rolname)}). ` +
         "Superuser umgehen FORCE-RLS vollstaendig. Richte eine dedizierte " +
         "non-superuser NOBYPASSRLS-Rolle ein und setze DATABASE_URL auf deren Credentials.",
     );
   }
-  if (row.rolbypassrls === true) {
+  if (row.rolbypassrls) {
     throw new Error(
-      `[F5] Portal-Pool hat BYPASSRLS (current_user=${row.rolname}). ` +
+      `[F5] Portal-Pool hat BYPASSRLS (current_user=${String(row.rolname)}). ` +
         "BYPASSRLS umgeht FORCE-RLS vollstaendig. Entferne BYPASSRLS von der Rolle " +
         "oder nutze eine dedizierte NOBYPASSRLS-Rolle fuer DATABASE_URL.",
     );
@@ -39,7 +42,9 @@ export async function assertNoBypassRls(client) {
 
 function neuerPortalPool() {
   const pool = new pg.Pool(portalPoolOptionen(laufendeAdresse(config.store)));
-  pool.on("error", (err) => console.error(poolFehlerZeile("portal", err)));
+  pool.on("error", (err) => {
+    console.error(poolFehlerZeile("portal", err));
+  });
   ueberwacheClients(pool, "portal");
   return pool;
 }
@@ -48,7 +53,7 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
   let client;
   try {
     client = await pool.connect();
-    await assertNoBypassRls({ query: (text, params) => client.query(text, params) });
+    await assertNoBypassRls(client);
   } catch (fehler) {
     if (client) client.release();
     await pool.end();
@@ -61,7 +66,7 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
       let verworfen;
       try {
         return await fn({ query: (text, params) => verbindung.query(text, params) }, (fehler) => {
-          verworfen = fehler;
+          verworfen = fehler instanceof Error ? fehler : true;
         });
       } finally {
         verbindung.release(verworfen);
