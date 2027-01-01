@@ -6,12 +6,16 @@
   box-sizing: border-box;
 }
 
+/* --grund ist die Farbe, die Safari vor dem Seitenanfang hinter der Uhr zeigt, --grund-dunkel dieselbe unter dem Schleier der
+   Kontakt-Karte (kontakt.css). Hat der Kopf einer Seite eine andere Farbe, setzt sie beide neu. */
 body.neu {
+  --grund: var(--aubergine);
+  --grund-dunkel: #2f121a;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   margin: 0;
-  background: var(--aubergine);
+  background: var(--grund);
   color: var(--wandweiss);
   font: 400 1rem/1.5 var(--sans);
 }
