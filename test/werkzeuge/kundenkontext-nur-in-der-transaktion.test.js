@@ -12,7 +12,7 @@ const DATEIEN = [
   "src/store/anrufkosten-sql.ts",
   "src/billing/ueber-alle-kunden.ts",
   "src/store/pg.js",
-  "src/store/nutzung-pg.js",
+  "src/store/nutzung-pg.ts",
   "src/store/zustand/grundzugriffe.ts",
   "src/db/migrate.js",
   "src/kundendaten/handy-verbinden.ts",
