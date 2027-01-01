@@ -142,7 +142,7 @@ to an external party on at least one path is `true`, even if some invocations se
 - **await_call_event** (registered `src/mcp/mcp-tools.js#uiTool("await_call_event")`, REST `GET /api/calls/:id/consult`,
   `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`).
   - `readOnlyHint: false` - each call writes to the call record: it sets the call's "client
-    last polled" timestamp to the current time (`src/store/state-ops.js#noteConsultPoll`,
+    last polled" timestamp to the current time (`src/store/anruf-schreiben.ts#noteConsultPoll`,
     called at `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`), and when it returns a question it records the time
     that question was first delivered (`markConsultAskDelivered`,
     `src/store/state-ops.js#markConsultAskDelivered`, called at `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`). Its
@@ -157,8 +157,8 @@ to an external party on at least one path is `true`, even if some invocations se
     are not passed on to anyone.
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
     (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
-    timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
-    it is stored on the call record (`src/store/anrufe.js#noteConsultPoll`). A repeated identical call therefore refreshes that one
+    timestamp on the call record, which each call overwrites with the current time
+    (`src/store/anruf-schreiben.ts#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
   - `language` (optional) - the language the user writes in. Once the call has ended, the result
     texts come in that language, without it in English

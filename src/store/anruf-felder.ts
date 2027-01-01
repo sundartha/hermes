@@ -2,6 +2,7 @@ import {
   type Detektorzahlen,
   type GemeldeteZeitzone,
   type GespeicherterAnruf,
+  type Transkriptzeile,
   BRIDGE_STATE,
   E164,
   WEBHOOK_ANCHOR_HISTORY,
@@ -10,6 +11,7 @@ import {
   isTelnyxSipCallId,
   istBekanntesKostenprofil,
 } from "../begriffe/eingang.ts";
+import { entferneKlammern } from "../i18n/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import { getCall } from "./zustand/grundzugriffe.ts";
 
@@ -44,6 +46,12 @@ export type Feldregel<Wert> = (bestand: Anrufbestand, callId: string, wert: Wert
 type Leerbar<Wert> = Wert | null | undefined;
 
 export const zeitpunktDer = ({ zeitpunkt }: Pick<Anrufbestand, "zeitpunkt">): string => zeitpunkt ?? jetztDatum().toISOString();
+
+export const neueTranskriptzeile = ({ role, text, at }: { role: string; text: string | undefined; at: string }): Transkriptzeile => ({
+  role,
+  text: entferneKlammern(text),
+  at,
+});
 
 export function setzeEinmal<Feld extends keyof GespeicherterAnruf>(
   call: GespeicherterAnruf | null,
