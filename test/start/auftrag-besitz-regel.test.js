@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
+import { test } from "node:test";
 
-import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
-
-let speicher;
-
-before(async () => {
-  ({ speicher } = await oeffneFassadeAufTestdatenbank());
-});
+import { auftragHaltGrund } from "../../src/nummern/nummernkauf-regeln.ts";
 
 const FREMD = "fremd-host:00000000-0000-4000-8000-000000000021";
 const EIGENE = "eigene-host:00000000-0000-4000-8000-000000000022";
@@ -28,6 +22,6 @@ const REGEL_TABELLE = [
 
 test("Auftrag-Besitz: ein Nummernkauf-Auftrag wird bei lebendem Fremden und bei unlesbarem Lebenszeichen gehalten, sonst uebernommen", () => {
   for (const { name, besitzer, lage, erwartet } of REGEL_TABELLE) {
-    assert.equal(speicher.auftragHaltGrund(besitzer, lage), erwartet, name);
+    assert.equal(auftragHaltGrund(besitzer, lage), erwartet, name);
   }
 });

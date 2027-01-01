@@ -15,6 +15,10 @@ const nummerVonB = (id, e164) => ({
   elInboundTrunkZugangFp: "fp_von_b",
 });
 
+const kaufVonB = (id) => ({ id, tenantId: "t_b", status: "provisioning", country: "US" });
+const laufenderKaufVonB = (id) => ({ ...kaufVonB(id), kaufLauf: "lauf_von_b", kaufAnspruchBis: "2026-12-24T08:04:40.000Z" });
+const auftragVonB = (numberId) => ({ id: `job_${numberId}`, tenantId: "t_b", numberId, createdAt: "2026-12-24T08:00:00.000Z", instanz: "server_alt" });
+
 const { store, db } = await speicherMitNummern({
   numbers: [
     { id: "num_von_a", tenantId: "t_a", status: "active", e164: "+14155550180" },
@@ -23,7 +27,17 @@ const { store, db } = await speicherMitNummern({
     nummerVonB("num_beleg_weg", "+14155550183"),
     nummerVonB("num_registrierung", "+14155550184"),
     nummerVonB("num_tausch", "+14155550185"),
+    kaufVonB("num_kauf_frei"),
+    laufenderKaufVonB("num_freigeben"),
+    laufenderKaufVonB("num_preis"),
+    laufenderKaufVonB("num_aktivieren"),
+    laufenderKaufVonB("num_scheitern"),
+    kaufVonB("num_ohne_auftrag"),
+    kaufVonB("num_abschliessen"),
+    kaufVonB("num_uebernehmen"),
+    kaufVonB("num_lesen"),
   ],
+  provisioningJobs: [auftragVonB("num_abschliessen"), auftragVonB("num_uebernehmen"), auftragVonB("num_lesen")],
 });
 
 const gespeichert = async () => ({
@@ -43,6 +57,33 @@ for (const { fall, schreibe } of [
     schreibe: () => store.registrierungEintragen({ tenantId: "t_a", numberId: "num_registrierung", phoneNumberId: "phnum_von_a" }),
   },
   { fall: "sie zu tauschen", schreibe: () => store.ersatzAnfordern({ tenantId: "t_a", oldNumberId: "num_tausch", lauf: "lauf_von_a" }) },
+  { fall: "ihren Kauf zu beanspruchen", schreibe: () => store.kaufBeanspruchen({ tenantId: "t_a", numberId: "num_kauf_frei", lauf: "lauf_von_a" }) },
+  { fall: "ihren laufenden Kauf freizugeben", schreibe: () => store.kaufFreigeben({ tenantId: "t_a", numberId: "num_freigeben", lauf: "lauf_von_b" }) },
+  {
+    fall: "ihr einen Preis einzutragen",
+    schreibe: () => store.preisMerken({ tenantId: "t_a", numberId: "num_preis", lauf: "lauf_von_b", cents: 900, land: "DE" }),
+  },
+  {
+    fall: "ihr eine Rufnummer zu geben",
+    schreibe: () => store.nummerAktivieren({ tenantId: "t_a", numberId: "num_aktivieren", e164: "+14155550186", providerNumberId: "tel_von_a" }),
+  },
+  {
+    fall: "ihren Kauf scheitern zu lassen",
+    schreibe: () => store.nummerScheitern({ tenantId: "t_a", numberId: "num_scheitern", lauf: "lauf_von_b", aufgegebenAm: "2026-12-24T08:01:00.000Z" }),
+  },
+  {
+    fall: "einen Kaufauftrag für sie anzulegen",
+    schreibe: () =>
+      store.legeAuftragAn({ tenantId: "t_a", numberId: "num_ohne_auftrag", idempotencyKey: "provision_num_ohne_auftrag", jetztIso: "2026-12-24T08:01:00.000Z" }),
+  },
+  {
+    fall: "ihren Kaufauftrag abzuschließen",
+    schreibe: () => store.auftragMarkieren({ tenantId: "t_a", jobId: "job_num_abschliessen", status: "done" }),
+  },
+  {
+    fall: "ihren Kaufauftrag zu übernehmen",
+    schreibe: () => store.uebernimmAuftrag({ tenantId: "t_a", jobId: "job_num_uebernehmen", alt: "server_alt", neu: "server_von_a" }),
+  },
 ]) {
   test(`Nennt Kunde A die Nummer von Kunde B, um ${fall}, ändert sich keine Nummer und es entsteht kein Auftrag`, async () => {
     const vorher = await gespeichert();
@@ -50,3 +91,10 @@ for (const { fall, schreibe } of [
     assert.deepEqual(await gespeichert(), vorher);
   });
 }
+
+test("Fragt Kunde A nach dem Kaufstand der Nummer von Kunde B, erfährt er weder Nummer noch Auftrag", async () => {
+  assert.deepEqual(await store.kaufstand({ tenantId: "t_a", numberId: "num_lesen", idempotencyKey: "provision_num_lesen" }), {
+    number: null,
+    job: null,
+  });
+});

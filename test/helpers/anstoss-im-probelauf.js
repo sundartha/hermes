@@ -14,7 +14,6 @@ export function anstossImProbelauf(store, { maxNumbersPerTenant = HOCH } = {}) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry,
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });
   return (tenantId) => orchestrator.triggerTenantProvisioning(tenantId);

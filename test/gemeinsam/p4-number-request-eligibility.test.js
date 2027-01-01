@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { kycReached, tenantActiveSubscriber, tenantInactive, tenantMayRequestNumber } from "../../src/begriffe/eingang.ts";
-import { requestNumber } from "../../src/store/state-ops.js";
+import { requestNumber } from "../../src/nummern/nummernkauf-regeln.ts";
 
 const SPERRZEIT = "2026-01-01T00:00:00.000Z";
 

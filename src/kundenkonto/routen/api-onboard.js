@@ -1,10 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { speicherBereiche } from "../../store/eingang.js";
 import {
   pruefeKoerper,
   fehler,
-  ok,
   operatorRoutes,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
@@ -19,15 +17,12 @@ import { checkSubAlreadyMerged } from "../onboard-guard.ts";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
 import {
-  PROVIDER,
   REQUEST_NUMBER_REASON,
-  kaufSchluessel,
   KYC_OUTBOUND_MIN,
   tenantIdForSubject,
   kauflandFuer,
 } from "../../begriffe/eingang.ts";
 import { provisionReason } from "../../billing/eingang.ts";
-import { kaufNummer } from "../../store/eingang.js";
 
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,
@@ -98,18 +93,15 @@ function persistFehler(ursache) {
 
 async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCountry, ergaenzung }) {
   const { maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
-  const number = kaufNummer({ tenantId, provider: PROVIDER.TELNYX, country: numberCountry });
-  const gebucht = await speicherBereiche(store).nummernkauf.meldeKundenAn({
+  const gebucht = await store.meldeKundenAn({
     tenantId,
     idpSubject,
-    number,
+    country: numberCountry,
     hoechstens: maxNumbersPerTenant,
     ergaenzung,
-    auftrag: provisioningEnabled
-      ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
-      : null,
+    auftragUm: provisioningEnabled ? new Date(jetztMs()).toISOString() : null,
   });
-  return gebucht.ok ? ok({ number }) : fehler(ABLEHNUNG_JE_GRUND[gebucht.fehler]);
+  return gebucht.ok ? gebucht : fehler(ABLEHNUNG_JE_GRUND[gebucht.fehler]);
 }
 
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {

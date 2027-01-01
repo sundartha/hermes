@@ -4,15 +4,9 @@ import { kaufeUnterAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
-import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store/eingang.js";
-import type { GespeicherteNummer } from "../begriffe/eingang.ts";
+import { TAUSCH_ERGEBNIS, NUMBER_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
 import type { NummernAblage } from "./nummern-ablage.ts";
-
-interface Bereiche {
-  nummernkauf: Nummernkauf & {
-    nummernbild: (tenantId: string) => Promise<{ numbers: GespeicherteNummer[] }>;
-  };
-}
+import type { Nummernbild } from "./nummern-regeln.ts";
 
 type Ausgang = (typeof TAUSCH_ERGEBNIS)[keyof typeof TAUSCH_ERGEBNIS];
 type SipRegistrar = NonNullable<ProvisionDeps["sipRegistrar"]>;
@@ -23,7 +17,9 @@ type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
-type Speicher = FreigabeDeps["store"] & Pick<NummernAblage, "nummerntauschKandidaten" | "ersatzAnfordern" | "registrierungEintragen">;
+type Speicher = FreigabeDeps["store"] &
+  Nummernkauf &
+  Pick<NummernAblage, "nummerntauschKandidaten" | "ersatzAnfordern"> & { nummernbildVon: (tenantId: string) => Promise<Nummernbild> };
 
 interface Logger {
   log: (zeile: string) => void;
@@ -39,7 +35,6 @@ type Deps = ProvisionDeps &
 
 interface Kontext {
   store: Speicher;
-  bereiche: Bereiche;
   config: Konfiguration;
   deps: Deps;
 }
@@ -68,15 +63,15 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
 }
 
 async function kaufeErsatz(
-  { bereiche, deps }: Kontext,
+  { store, deps }: Kontext,
   number: GespeicherteNummer,
   lauf: string,
 ): Promise<{ ergebnis: Ausgang; number: GespeicherteNummer }> {
   const gescheitert = { ergebnis: TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN, number };
   try {
     const eingabe = { tenantId: number.tenantId, numberId: number.id, lauf };
-    const gekauft = await kaufeUnterAnspruch(bereiche.nummernkauf, eingabe, () =>
-      provisionNumber(bereiche.nummernkauf, deps, { number, lauf, ...searchParamsForCountry(number.country) }),
+    const gekauft = await kaufeUnterAnspruch(store, eingabe, () =>
+      provisionNumber(store, deps, { number, lauf, ...searchParamsForCountry(number.country) }),
     );
     if ("skipped" in gekauft || gekauft.number.status !== NUMBER_STATUS.ACTIVE) return gescheitert;
     return { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: gekauft.number };
@@ -124,9 +119,9 @@ async function pruefeRegistrierung(
   return sichereRegistrierung(kontext, sipRegistrar, number);
 }
 
-async function ersatzBereit({ bereiche, deps }: Kontext, neu: GespeicherteNummer): Promise<boolean> {
+async function ersatzBereit({ store, deps }: Kontext, neu: GespeicherteNummer): Promise<boolean> {
   try {
-    const { numbers } = await bereiche.nummernkauf.nummernbild(neu.tenantId);
+    const { numbers } = await store.nummernbildVon(neu.tenantId);
     const frisch = numbers.find((number) => number.id === neu.id);
     return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
   } catch (err) {
@@ -224,11 +219,10 @@ export async function runNummerntausch({
     audit,
     logger,
   };
-  const bereiche: Bereiche = speicherBereiche(store);
   const kandidaten = await store.nummerntauschKandidaten();
   logger.log(`${BESTAND_PREFIX} aktive_ausserhalb_plus1=${String(kandidaten.length)}`);
   const ergebnisse: Eintrag[] = [];
   for (const alt of kandidaten)
-    ergebnisse.push(await tauscheEinen({ store, bereiche, config, deps }, alt));
+    ergebnisse.push(await tauscheEinen({ store, config, deps }, alt));
   return ergebnisse;
 }

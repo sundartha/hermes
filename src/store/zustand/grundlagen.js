@@ -25,4 +25,4 @@ export function newId(prefix) {
   return id;
 }
 
-export { tenantsOf, findTenant, getCall } from "./grundzugriffe.ts";
+export { getCall } from "./grundzugriffe.ts";

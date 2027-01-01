@@ -236,7 +236,6 @@ async function kaufUmgebung(numbers, { provisioningJobs = [] } = {}) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "tenant_cap" }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((eintrag) => eintrag.id === id) ?? null,
   });
   return { db, queue, ausgang, orchestrator };

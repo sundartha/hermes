@@ -38,7 +38,6 @@ function orchestratorAuf(store) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
   });
 }
 

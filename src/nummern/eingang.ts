@@ -10,6 +10,7 @@ import {
   withStoreLock,
 } from "../store/eingang.js";
 import { macheNummernAblage, type NummernAblage, type Speicherzugang } from "./nummern-ablage.ts";
+import { macheNummernkaufAblage, type Kaufzugang, type NummernkaufAblage } from "./nummernkauf-ablage.ts";
 import { machePlattformNutzung, type PlattformNutzung, type Verbindungen } from "./plattform-nutzung.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
@@ -66,7 +67,7 @@ export function macheNummerndaten({
   bewachteAnrufe,
   numberHasActiveCall,
   withStoreLock,
-}: Verbindungen & Speicherzugang): PlattformNutzung & NummernAblage {
+}: Verbindungen & Speicherzugang & Kaufzugang): PlattformNutzung & NummernAblage & NummernkaufAblage {
   const plattformNutzung = machePlattformNutzung({ lesend, schreibend });
   const ablage = macheNummernAblage({
     kundendaten,
@@ -78,6 +79,7 @@ export function macheNummerndaten({
     plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
     eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
   });
+  const kauf = macheNummernkaufAblage({ kundendaten, nummernSql, nummernkaufSql });
   return {
     plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
     plattformBindungenAbgleichen: plattformNutzung.plattformBindungenAbgleichen,
@@ -96,6 +98,21 @@ export function macheNummerndaten({
     trunkBelegSetzen: ablage.trunkBelegSetzen,
     trunkBelegLoeschen: ablage.trunkBelegLoeschen,
     holdKandidaten: ablage.holdKandidaten,
+    kaufstand: kauf.kaufstand,
+    kaufBeanspruchen: kauf.kaufBeanspruchen,
+    kaufFreigeben: kauf.kaufFreigeben,
+    preisMerken: kauf.preisMerken,
+    nummerAktivieren: kauf.nummerAktivieren,
+    nummerScheitern: kauf.nummerScheitern,
+    auftragMarkieren: kauf.auftragMarkieren,
+    legeAuftragAn: kauf.legeAuftragAn,
+    uebernimmAuftrag: kauf.uebernimmAuftrag,
+    ladeFremdeOffeneAuftraege: kauf.ladeFremdeOffeneAuftraege,
+    mandantenMitHaengenderNummer: kauf.mandantenMitHaengenderNummer,
+    aktiveKundenOhneNummer: kauf.aktiveKundenOhneNummer,
+    bekannteNummern: kauf.bekannteNummern,
+    legeNummerAn: kauf.legeNummerAn,
+    meldeKundenAn: kauf.meldeKundenAn,
   };
 }
 

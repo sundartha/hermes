@@ -1,9 +1,4 @@
 import {
-  requestNumber,
-  kaufAufgegebenFuer,
-  findTenant,
-} from "../store/eingang.js";
-import {
   PROVIDER,
   PROVISION_NUMBER_JOB,
   NUMMERNKAUF_AUFGEGEBEN_REASON,
@@ -17,10 +12,8 @@ import {
   type Nummernauftrag,
 } from "../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
-
-type Zustand = Parameters<typeof requestNumber>[0] & {
-  provisioningJobs: Nummernauftrag[];
-};
+import { findTenant, type Kaufbild } from "./nummern-regeln.ts";
+import { kaufAufgegebenFuer, requestNumber } from "./nummernkauf-regeln.ts";
 
 interface Kaufeingabe {
   tenantId: string;
@@ -41,7 +34,7 @@ interface Wiederaufnahme {
 }
 
 export function requestNumberForPaidTenant(
-  bild: Zustand,
+  bild: Kaufbild,
   { tenantId, maxNumbersPerTenant, tenantCountry }: Kaufeingabe,
 ): Ergebnis<Neuanfrage> {
   if (tenantHasLiveNumber(bild, tenantId))
@@ -56,7 +49,7 @@ export function requestNumberForPaidTenant(
 }
 
 export function resolveProvisionRetry(
-  bild: Zustand,
+  bild: Kaufbild,
   opts: Kaufeingabe,
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
   const stuck = findStuckProvision(bild, opts.tenantId);
@@ -66,7 +59,7 @@ export function resolveProvisionRetry(
 }
 
 function findStuckProvision(
-  bild: Zustand,
+  bild: Kaufbild,
   tenantId: string,
 ): { number: GespeicherteNummer; job: Nummernauftrag } | null {
   for (const number of bild.numbers) {

@@ -85,19 +85,12 @@ async function instanz(umgebung, kennung, kauf = konfig) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs,
     findNumber,
   });
   return { store, orchestrator };
 }
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
-const classifyQueuedProvisioningJobs = (zustand) => ({
-  close: [],
-  hold: [],
-  redrive: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "provisioning"),
-});
-
 const lebt = (db, kennung) => db.query("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now()) ON CONFLICT (kennung) DO UPDATE SET gemeldet_um = now()", [kennung]);
 const stirbt = (db, kennung) => db.query("DELETE FROM instanz_lebenszeichen WHERE kennung = $1", [kennung]);
 

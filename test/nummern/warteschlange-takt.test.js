@@ -80,7 +80,6 @@ function baueOrchestrator({ queue, store, handle, anbieter, provisioningEnabled 
     handleProvisionJob: handle,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });
   return { orchestrator, beobachter };

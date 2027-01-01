@@ -1,13 +1,11 @@
 import { handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { speicherMitNummern } from "../pg-helpers.js";
 
 export function kaufAn(store) {
-  const { nummernkauf } = speicherBereiche(store);
   return async ({ numberId, tenantId }, deps) => {
     const auftrag = { idempotencyKey: `provision_${numberId}`, payload: { numberId, tenantId } };
-    const { number } = await nummernkauf.kaufstand({ ...auftrag.payload, idempotencyKey: auftrag.idempotencyKey });
-    return handleProvisionJob(nummernkauf, auftrag, { ...deps, number });
+    const { number } = await store.kaufstand({ ...auftrag.payload, idempotencyKey: auftrag.idempotencyKey });
+    return handleProvisionJob(store, auftrag, { ...deps, number });
   };
 }
 

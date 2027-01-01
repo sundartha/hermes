@@ -28,7 +28,6 @@ const auftragZeilen = (tenantId) =>
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 
-const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
 async function mandantAnlegen(tenantId) {
   const nummernId = `num_${tenantId}`;
@@ -66,7 +65,6 @@ function kaufen({ nummer, auftrag, tenantId }, { provisioner }) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    classifyQueuedProvisioningJobs,
     findNumber,
   }).runProvisioningDrainExclusive();
 }

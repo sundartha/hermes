@@ -49,7 +49,6 @@ async function kaufe(price) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((number) => number.id === id) ?? null,
   });
   await orchestrator.queueProvisioning(NUMMER_ID, TENANT_ID);

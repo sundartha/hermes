@@ -1,7 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../../src/store/state-ops.js";
+import { requestNumber } from "../../src/nummern/nummernkauf-regeln.ts";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
 
