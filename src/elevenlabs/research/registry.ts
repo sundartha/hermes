@@ -1,14 +1,9 @@
 import { anthropicWebSearch } from "./adapters/anthropic-web-search.ts";
 import { exaSearch } from "./adapters/exa-search.js";
 import { config } from "../../config.ts";
-import { ANRUF_AKTIV } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../../begriffe/eingang.ts";
 
-interface LookupAnruf {
-  status?: unknown;
-  tenantId?: string;
-  lookupLog?: unknown;
-}
-
+type LookupAnruf = Pick<GespeicherterAnruf, "status">;
 
 const RESEARCH_PROVIDER = Object.freeze({
   ANTHROPIC_WEB_SEARCH: "anthropic_web_search",

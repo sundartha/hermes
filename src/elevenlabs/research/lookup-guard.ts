@@ -1,9 +1,8 @@
-import { KEY_FACTS_LIMITS, normNum } from "../../begriffe/eingang.ts";
+import { type GespeicherterAnruf, KEY_FACTS_LIMITS, normNum } from "../../begriffe/eingang.ts";
 import {
   clampAtWordBoundary,
   containsVerbatimQuote,
   stripQuotedSpans,
-  type TranscriptLine,
 } from "../../utils/eingang.ts";
 
 export const LOOKUP_QUERY_MAX_CHARS = 120;
@@ -34,13 +33,13 @@ function mentionsNumber(text: string, number: unknown): boolean {
   return Boolean(target) && digitsOf(text).includes(target);
 }
 
-function mentionsEndpoint(text: string, call: { to?: unknown; from?: unknown } | null | undefined): boolean {
+function mentionsEndpoint(text: string, call: Pick<GespeicherterAnruf, "to" | "from"> | null | undefined): boolean {
   return mentionsNumber(text, call?.to) || mentionsNumber(text, call?.from);
 }
 
 export function sanitizeLookupQuery(
   query: unknown,
-  call: { to?: unknown; from?: unknown; transcript?: TranscriptLine[] | null } | null | undefined,
+  call: Pick<GespeicherterAnruf, "to" | "from" | "transcript"> | null | undefined,
 ): string | null {
   if (typeof query !== "string") return null;
   const text = stripQuotedSpans(query).replace(/\s+/g, " ").trim();

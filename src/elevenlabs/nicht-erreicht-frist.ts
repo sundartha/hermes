@@ -1,4 +1,5 @@
 import {
+  type GespeicherterAnruf,
   KOSTENPROFIL,
   kostenprofilFuerAnruf,
   NICHT_ERREICHT_FRIST_MS,
@@ -14,12 +15,7 @@ const OHNE_ABFRAGE_FRIST: readonly string[] = Object.freeze([
   KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT,
 ]);
 
-interface Anruf {
-  costProfile?: string | null;
-  sipCallId?: unknown;
-  direction?: unknown;
-  startedAt?: unknown;
-}
+type Anruf = Pick<GespeicherterAnruf, "costProfile" | "sipCallId" | "direction" | "startedAt">;
 
 interface Gespraech {
   transcript?: ({ message?: unknown } | null)[] | null;
@@ -45,7 +41,7 @@ export function nichtErreichtNachFrist({
   nowMs: number;
 }): boolean {
   if (OHNE_ABFRAGE_FRIST.includes(kostenprofilFuerAnruf(call))) return false;
-  const startMs = Date.parse(String(call.startedAt));
+  const startMs = Date.parse(call.startedAt);
   if (!Number.isFinite(startMs) || nowMs - startMs < NICHT_ERREICHT_FRIST_MS) return false;
   return !hatGesprochen(conversation) && !hatAnbieterDauer(conversation);
 }

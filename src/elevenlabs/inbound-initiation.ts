@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LOCALES, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte, begruessungAus } from "../i18n/eingang.ts";
-import { anrufStart, type AnrufStart } from "../begriffe/eingang.ts";
-import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
+import { anrufStart, type AnrufStart, type GespeicherterAnruf } from "../begriffe/eingang.ts";
+import { inboundElLocaleOf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
 import { gespraechslage } from "./gespraechslage.ts";
 import {
@@ -35,12 +35,7 @@ export interface Kundenstand {
   profile?: unknown;
 }
 
-interface Anruf extends Pick<LocaleAnruf, "language"> {
-  id: string;
-  tenantId: string;
-  callerIsOwner?: unknown;
-  status?: unknown;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status" | "language"> & Partial<Pick<GespeicherterAnruf, "callerIsOwner">>;
 
 interface Werkzeugkonfiguration {
   voice: { elevenLabsToolToken?: unknown; elevenLabsOutbound: { environment?: string } };

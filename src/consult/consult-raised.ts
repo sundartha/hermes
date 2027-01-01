@@ -1,27 +1,26 @@
 import { config } from "../config.ts";
-import { jetztMs, schlafe, fehlerText, type TranscriptLine } from "../utils/eingang.ts";
+import { jetztMs, schlafe, fehlerText } from "../utils/eingang.ts";
 import { CONSULT_POLL_TICK_MS } from "./delivery.ts";
 import type { AnrufAenderungen } from "./aenderungen.ts";
 import { sanitizeConsultQuestion } from "./question.ts";
-import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import {
+  CONSULT_STATUS,
+  CONSULT_TIMEOUT_REASON,
+  ANRUF_AKTIV,
+  type GespeicherterAnruf,
+  type GespeicherteRueckfrage,
+} from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store/eingang.js";
 
-interface Rueckfrage {
-  id: string;
-  status: string;
-  askedAt?: string | null | undefined;
-  askDeliveredAt?: string | null | undefined;
-  ackedAt?: string | null | undefined;
-  answeredFacts: number;
-  answeredFactsFrom: number;
-}
+type Rueckfrage = Pick<
+  GespeicherteRueckfrage,
+  "id" | "status" | "askDeliveredAt" | "ackedAt" | "answeredFacts" | "answeredFactsFrom"
+> &
+  Partial<Pick<GespeicherteRueckfrage, "askedAt">>;
 
-interface Anruf {
-  status?: unknown;
-  consults?: Rueckfrage[] | null | undefined;
-  context?: { key_facts?: string[] | null | undefined } | null | undefined;
-  transcript?: TranscriptLine[] | null | undefined;
-}
+type Anruf = Pick<GespeicherterAnruf, "status" | "consults" | "context" | "transcript">;
+
+type Anrufstand = Pick<Anruf, "status"> & Partial<Pick<Anruf, "context">> & { consults: Rueckfrage[] | null };
 
 interface Stufen {
   deliveryDeadlineMs: number;
@@ -47,7 +46,7 @@ type Speicher = Record<string, unknown>;
 
 interface Bereiche {
   rueckfrage: {
-    emitConsult: (callId: string, fragen: string[]) => Promise<Anruf | null | undefined>;
+    emitConsult: (callId: string, fragen: string[]) => Promise<Pick<Anruf, "consults"> | null | undefined>;
     takeLateOpeningAnswer: (callId: string) => Promise<{ facts: string[] }>;
     timeOutStagedConsult: (
       callId: string,
@@ -71,7 +70,7 @@ interface WarteOptionen {
 type WarteEingabe = Pick<WarteOptionen, "store" | "aenderungen"> & Partial<WarteOptionen>;
 
 interface Lesung {
-  call: Anruf | null | undefined;
+  call: Anrufstand | null | undefined;
 }
 
 type Ausgang =
@@ -102,7 +101,7 @@ const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsul
   abortTrace,
 });
 
-function spanMs(vonIso: string | null | undefined, bisIso: string | null | undefined): number | null {
+function spanMs(vonIso: string | undefined, bisIso: string | undefined): number | null {
   const von = Date.parse(vonIso ?? "");
   const bis = Date.parse(bisIso ?? "");
   return Number.isFinite(von) && Number.isFinite(bis) ? bis - von : null;
@@ -139,19 +138,19 @@ function logConsultRaised(callId: string, consultId: string, stages: Stufen): vo
   );
 }
 
-function keyFactsOf(call: Anruf): string[] {
+function keyFactsOf(call: Anrufstand): string[] {
   const context = call.context;
   return Array.isArray(context?.key_facts) ? context.key_facts : [];
 }
 
-function consultById(call: Anruf, consultId: string): Rueckfrage | null {
+function consultById(call: Anrufstand, consultId: string): Rueckfrage | null {
   const chain = Array.isArray(call.consults) ? call.consults : [];
   return chain.find((consult) => consult.id === consultId) ?? null;
 }
 
-function answeredFacts(call: Anruf, consult: Rueckfrage): string[] {
+function answeredFacts(call: Anrufstand, consult: Rueckfrage): string[] {
   const from = consult.answeredFactsFrom;
-  return keyFactsOf(call).slice(from, from + consult.answeredFacts);
+  return from === undefined ? [] : keyFactsOf(call).slice(from, from + consult.answeredFacts);
 }
 
 function beurteile({ call }: Lesung, consultId: string, { ageMs, stages }: { ageMs: number; stages: Stufen }): Ausgang | null {
