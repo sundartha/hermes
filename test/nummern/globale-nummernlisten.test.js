@@ -66,7 +66,7 @@ test("Kriterium 1: aktiveNummern zeigt eine Nummer, die eine andere Instanz nach
   await mandantAnlegen(db, ZWEITER);
   await nummerSchreiben(db, { id: "num_alt", mandant: KUNDE, status: "active", e164: "+12025550301" });
   const b = await instanz(db);
-  assert.deepEqual(ids(await speicherBereiche(b).nummern.aktiveNummern()), ["num_alt"], "Ausgangslage: B kennt die alte Nummer");
+  assert.deepEqual(ids(await b.aktiveNummern()), ["num_alt"], "Ausgangslage: B kennt die alte Nummer");
 
   await freigeben(db, { id: "num_alt", mandant: KUNDE });
   await nummerSchreiben(db, { id: "num_neu", mandant: ZWEITER, status: "active", e164: "+12025550302" });
@@ -74,7 +74,7 @@ test("Kriterium 1: aktiveNummern zeigt eine Nummer, die eine andere Instanz nach
   await nummerSchreiben(db, { id: "num_gescheitert", mandant: ZWEITER, status: "failed" });
 
   assert.deepEqual(
-    ids(await speicherBereiche(b).nummern.aktiveNummern()),
+    ids(await b.aktiveNummern()),
     ["num_neu"],
     "B muss den Stand der Datenbank liefern: die neue aktive Nummer, nicht die freigegebene, nicht die im Kauf, nicht die gescheiterte",
   );
@@ -87,7 +87,7 @@ test("Kriterium 1: ist die Datenbank nicht lesbar, liefert aktiveNummern keinen 
   const stand = { kaputt: false };
   const b = await instanz(db, stand);
   stand.kaputt = true;
-  await assert.rejects(speicherBereiche(b).nummern.aktiveNummern(), /Datenbank nicht erreichbar/);
+  await assert.rejects(b.aktiveNummern(), /Datenbank nicht erreichbar/);
 });
 
 test("Kriterium 1: der stuendliche Abgleich sieht einen haengenden Kauf, den eine andere Instanz nach dem Start begonnen hat", async () => {

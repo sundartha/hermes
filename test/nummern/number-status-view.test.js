@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
 import { findNumber } from "../../src/begriffe/eingang.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
+import { numberStatusFor, activeNumberFor } from "../../src/nummern/nummern-regeln.ts";
 
 const CAPS = { maxNumbersPerTenant: 1 };
 const TENANT = "t_user1";
@@ -30,6 +30,17 @@ test("numberStatusFor: active -> 'active' + activeNumberFor liefert die e164", (
   aktivieren(s, numberId, { e164: "+4915799990001", providerNumberId: "num_ext_1" });
   assert.equal(numberStatusFor(s, TENANT), "active");
   assert.equal(activeNumberFor(s, TENANT), "+4915799990001");
+});
+
+test("activeNumberFor: neben einer gescheiterten Nummer gewinnt die aktive", () => {
+  const s = {
+    numbers: [
+      { id: "n_gescheitert", tenantId: "t_a", status: "failed", e164: "+4930000000" },
+      { id: "n_aktiv", tenantId: "t_a", status: "active", e164: "+4930111111" },
+    ],
+    provisioningJobs: [],
+  };
+  assert.equal(activeNumberFor(s, "t_a"), "+4930111111");
 });
 
 test("numberStatusFor: kein Eintrag fuer den Tenant -> 'none'", () => {

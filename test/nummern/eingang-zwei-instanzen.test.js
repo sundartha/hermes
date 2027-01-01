@@ -5,7 +5,7 @@ import express from "express";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import { makeLeitungsplaetze, speicherBereiche } from "../../src/store/eingang.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -220,7 +220,7 @@ test("28a: traegt A die Registrierung der Nummer nach dem Start von B ein, liefe
   const b = await instanz(db);
   await kontext(db, MANDANT);
   await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_von_a' WHERE id = 'num_eingang'");
-  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  const treffer = await b.numberRecordByE164(E164);
   assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_von_a");
 });
 
@@ -280,7 +280,7 @@ test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer
   assert.equal(await statusAufB(), "active");
   await kontext(db, MANDANT);
   await db.query("UPDATE tenant SET status = 'suspended' WHERE id = $1", [MANDANT]);
-  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  const treffer = await b.numberRecordByE164(E164);
   assert.equal(treffer?.tenantId, MANDANT);
   assert.equal(await statusAufB(), "suspended");
 });
@@ -294,7 +294,7 @@ test("28c: die Nummernsuche laesst die Zeitgrenze der Verbindung danach unveraen
   };
   const b = await instanz(db, { einstellungenFristMs: KURZE_FRIST_MS });
   const vorher = await grenzeDerVerbindung();
-  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  const treffer = await b.numberRecordByE164(E164);
   assert.equal(treffer?.tenantId, MANDANT);
   assert.equal(await grenzeDerVerbindung(), vorher);
 });

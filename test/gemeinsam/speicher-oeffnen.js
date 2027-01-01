@@ -5,5 +5,6 @@ export async function oeffneSpeicherAn(modul) {
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
   const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen } = modul;
   const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
-  return { ...modul, ...kundendaten, ...macheAnrufdaten({ lesend, schreibend }), ...macheNummerndaten({ lesend, schreibend }) };
+  const nummerndaten = macheNummerndaten({ ...modul, lesend, schreibend, kundendaten });
+  return { ...modul, ...kundendaten, ...macheAnrufdaten({ lesend, schreibend }), ...nummerndaten };
 }

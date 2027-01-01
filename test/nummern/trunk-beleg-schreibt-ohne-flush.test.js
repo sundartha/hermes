@@ -13,6 +13,7 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
 const store = await import("../../src/store/eingang.js");
+const { nummerndaten } = await import("../../src/nummern/eingang.ts");
 
 let zaehler = 0;
 
@@ -37,7 +38,7 @@ async function mandantMitNummer() {
 
 const sweepe = (nummern, leitungFuer) =>
   sweepeLeitungen({
-    nummern: store.speicherBereiche(store).nummern,
+    nummern: nummerndaten,
     leitungen: Object.fromEntries(nummern.map(({ registrierung, e164 }) => [registrierung, () => leitungFuer(e164)])),
     jetztIso: GEPRUEFT_AM,
   });

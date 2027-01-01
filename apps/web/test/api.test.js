@@ -23,7 +23,7 @@ import {
 } from "../src/lib/api.js";
 import { withLang } from "./lang-helper.js";
 import { getLang } from "../src/lib/i18n.js";
-import { NUMBER_DISPLAY_STATUS } from "../../../src/store/views.ts";
+import { NUMBER_DISPLAY_STATUS } from "../../../src/begriffe/eingang.ts";
 
 const SATZ_WIRD_EINGERICHTET_EN = "Your number is being set up.";
 const SATZ_GESCHEITERT_EN = "We couldn't set up your number. We're on it and will get back to you.";
