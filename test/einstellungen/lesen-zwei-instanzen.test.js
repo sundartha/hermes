@@ -232,10 +232,11 @@ test("Kunde ohne hinterlegten Namen: GET /api/self-service/state nennt als Inhab
   }
 });
 
-test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder, ein Strich steht fuer keine", async () => {
+test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder, ein Strich steht fuer keine, und eine schon erteilte Freigabe gilt nicht als abgelehnt", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const store = await mitMandant(db, runner);
+  await store.updateSettings(TENANT_ID, { allowBankData: true });
   const audits = [];
   const app = await startApp(store, runner, (name, _req, text) => audits.push([name, text]));
   try {
@@ -243,6 +244,7 @@ test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder,
       { agentName: "Frieda", agentStyle: "warm-persoenlich" },
       { agentName: "Karl", allowSummaries: false },
       { agentName: "Karl" },
+      { allowBankData: true },
     ]) {
       const res = await speichern(app, aenderung);
       assert.equal(res.status, HTTP_OK);
@@ -251,6 +253,7 @@ test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder,
     assert.deepEqual(audits, [
       ["self_service_settings", "keys=agentName,agentStyle rejected=-"],
       ["self_service_settings", "keys=agentName rejected=allowSummaries"],
+      ["self_service_settings", "keys=- rejected=-"],
       ["self_service_settings", "keys=- rejected=-"],
     ]);
   } finally {

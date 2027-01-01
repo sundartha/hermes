@@ -302,6 +302,22 @@ test("Stripe nimmt die Kündigung nicht zurück: 502 billing_unavailable, die Ü
   assert.deepEqual(await standVon(kunde), LAEUFT_WEITER);
 });
 
+test("Kündigen und Zurücknehmen stehen im Protokoll des Betreibers mit Mandant und Ausgang, auch der Versuch, der an Stripe scheitert", async () => {
+  const kunde = await angemeldeterKunde("im_protokoll", starterBestand("im_protokoll"), kopieVon("im_protokoll"));
+  await nachbau.bestelle({ ...aboAendern("im_protokoll"), ...FEHLER_VON_STRIPE });
+
+  assert.deepEqual(await kunde.sende(KUENDIGEN), NICHT_VERFUEGBAR);
+  assert.deepEqual(await kunde.sende(KUENDIGEN), ERLEDIGT);
+  assert.deepEqual(await kunde.sende(ZURUECKNEHMEN), ERLEDIGT);
+
+  const auftraege = protokoll.filter((zeile) => zeile.startsWith("self_service_subscription_") && zeile.includes("tenant=t_sub-im_protokoll "));
+  assert.deepEqual(auftraege, [
+    "self_service_subscription_cancel tenant=t_sub-im_protokoll outcome=billing_unavailable",
+    "self_service_subscription_cancel tenant=t_sub-im_protokoll outcome=done",
+    "self_service_subscription_resume tenant=t_sub-im_protokoll outcome=done",
+  ]);
+});
+
 test("Kündigen, Stripe antwortet nicht: nach 15 Sekunden bekommt der Kunde 502 billing_unavailable, der nächste Klick gelingt", ZEITGRENZE, async (t) => {
   const kunde = await angemeldeterKunde("schweigen", starterBestand("schweigen"), kopieVon("schweigen"));
 
