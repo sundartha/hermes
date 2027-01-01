@@ -1,3 +1,4 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
@@ -5,10 +6,7 @@ interface Abfrage {
   query: (text: string, werte: unknown[]) => Promise<unknown>;
 }
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
 type Verbindung = (arbeit: (client: Abfrage) => Promise<unknown>) => Promise<unknown>;
 

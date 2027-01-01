@@ -1,16 +1,13 @@
+import type { BeendeterAnruf, GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { getCall, type AnrufRef } from "./zustand/grundzugriffe.ts";
 
-interface Anrufdatensatz extends AnrufRef {
-  status: string;
-  endedAt?: string | null;
-  summary?: string | null;
-}
+type Anrufdatensatz = AnrufRef & Pick<GespeicherterAnruf, "status" | "endedAt" | "summary">;
 
 interface Anrufbestand {
   calls: Anrufdatensatz[];
 }
 
-export function setzeEnde(bestand: Anrufbestand, callId: string, { status, endedAt }: { status: string; endedAt: string }): void {
+export function setzeEnde(bestand: Anrufbestand, callId: string, { status, endedAt }: Pick<BeendeterAnruf, "status" | "endedAt">): void {
   const gespeichert = getCall(bestand, callId);
   if (!gespeichert) return;
   gespeichert.status = status;

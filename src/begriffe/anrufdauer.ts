@@ -1,16 +1,13 @@
 import { MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
+import type { GespeicherterAnruf } from "./anruf.ts";
 
-interface AnrufZeiten {
-  answeredAt?: string | null | undefined;
-  startedAt?: string | null | undefined;
-  maxDurationS?: number | null | undefined;
+type AnrufZeiten = Pick<GespeicherterAnruf, "answeredAt" | "startedAt" | "maxDurationS">;
+
+export function callStartAnchorMs(call: Omit<AnrufZeiten, "maxDurationS">): number {
+  return Date.parse(call.answeredAt ?? call.startedAt);
 }
 
-export function callStartAnchorMs(call: AnrufZeiten): number {
-  return Date.parse(call.answeredAt ?? call.startedAt ?? "");
-}
-
-export function callLimitMs(call: AnrufZeiten, defaultMaxDurationS: number): number {
+export function callLimitMs(call: Pick<AnrufZeiten, "maxDurationS">, defaultMaxDurationS: number): number {
   const eigene = call.maxDurationS ?? 0;
   const sekunden = eigene > 0 ? eigene : defaultMaxDurationS;
   return sekunden * MS_PER_SECOND;

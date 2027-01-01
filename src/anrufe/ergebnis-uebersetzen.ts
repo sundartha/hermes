@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { type AnrufMitErgebnis, ergebnisMitTexten, ergebnisTexte } from "../begriffe/eingang.ts";
+import { ergebnisMitTexten, ergebnisTexte, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
@@ -14,8 +14,6 @@ const TEXT_HOECHSTENS_ZEICHEN = 4000;
 const GLEICHZEITIG_HOECHSTENS = 10;
 const UEBERSETZUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) });
 const ANTWORT = z.array(z.object({ translation: z.string().max(TEXT_HOECHSTENS_ZEICHEN).refine((text) => text.trim() !== "") }));
-
-export type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
 
 interface Anfrage<T extends UebersetzbarerAnruf> {
   tenantId: string;

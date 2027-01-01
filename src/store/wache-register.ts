@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 
 export const WACHE_FELDER = [
   "id",
@@ -19,10 +19,12 @@ export const WACHE_FELDER = [
   "elevenlabsConversationId",
   "elFallbackAt",
   "bridgedAt",
-] as const;
+] as const satisfies readonly (keyof GespeicherterAnruf)[];
 
-type Quelle = { id: string } & Record<string, unknown>;
-export type WacheEintrag = Record<string, unknown> & { id: string; angelegtBestaetigt: boolean };
+type WacheFeld = (typeof WACHE_FELDER)[number];
+type Quelle = Pick<GespeicherterAnruf, WacheFeld>;
+type Auszug = Partial<Record<WacheFeld, unknown>>;
+export type WacheEintrag = Auszug & Pick<GespeicherterAnruf, "id"> & { angelegtBestaetigt: boolean };
 
 export interface WacheRegister {
   eintragen: (quelle: Quelle, angelegtBestaetigt: boolean) => void;
@@ -41,17 +43,17 @@ export interface WacheRegister {
   bewachte: () => WacheEintrag[];
 }
 
-function auszug(quelle: Quelle, felder: readonly string[]): Record<string, unknown> {
+function auszug(quelle: Quelle, felder: readonly WacheFeld[]): Auszug {
   return Object.fromEntries(felder.map((feld) => [feld, quelle[feld]]));
 }
 
-function mitBestehendemAbheben(neu: Record<string, unknown>, alt: Record<string, unknown> | undefined): Record<string, unknown> {
-  return neu["answeredAt"] || !alt?.["answeredAt"] ? neu : { ...neu, answeredAt: alt["answeredAt"] };
+function mitBestehendemAbheben(neu: Auszug, alt: Auszug | undefined): Auszug {
+  return neu.answeredAt || !alt?.answeredAt ? neu : { ...neu, answeredAt: alt.answeredAt };
 }
 
 export function macheWacheRegister(): WacheRegister {
   const eintraege = new Map<string, WacheEintrag>();
-  const bewachte = () => [...eintraege.values()].filter((eintrag) => eintrag["status"] === ANRUF_AKTIV);
+  const bewachte = () => [...eintraege.values()].filter((eintrag) => eintrag.status === ANRUF_AKTIV);
   return {
     eintragen(quelle, angelegtBestaetigt) {
       const neu = mitBestehendemAbheben(auszug(quelle, WACHE_FELDER), eintraege.get(quelle.id));
@@ -76,18 +78,18 @@ export function macheWacheRegister(): WacheRegister {
     },
     hat: (id) => eintraege.has(id),
     mandantVon: (id) => {
-      const mandant = eintraege.get(id)?.["tenantId"];
+      const mandant = eintraege.get(id)?.tenantId;
       return typeof mandant === "string" ? mandant : undefined;
     },
     abgehobenVon: (id) => {
-      const abgehoben = eintraege.get(id)?.["answeredAt"];
+      const abgehoben = eintraege.get(id)?.answeredAt;
       return typeof abgehoben === "string" ? abgehoben : null;
     },
     abhebenMerken(id, answeredAt) {
       const eintrag = eintraege.get(id);
-      if (eintrag && !eintrag["answeredAt"]) eintrag["answeredAt"] = answeredAt;
+      if (eintrag && !eintrag.answeredAt) eintrag.answeredAt = answeredAt;
     },
-    kennungenVon: (tenantId) => [...eintraege.values()].filter((eintrag) => eintrag["tenantId"] === tenantId).map((eintrag) => eintrag.id),
+    kennungenVon: (tenantId) => [...eintraege.values()].filter((eintrag) => eintrag.tenantId === tenantId).map((eintrag) => eintrag.id),
     kennungen: () => [...eintraege.keys()],
     leeren() {
       eintraege.clear();

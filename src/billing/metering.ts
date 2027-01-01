@@ -1,14 +1,10 @@
-import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import { type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import { numbersDueForMonthMeter } from "../store/eingang.js";
 import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
 
-interface Minutenanruf {
-  answeredAt?: string | null | undefined;
-  endedAt?: string | null | undefined;
-  minutenfaktor: number;
-}
+type Minutenanruf = Pick<GespeicherterAnruf, "answeredAt" | "endedAt" | "minutenfaktor">;
 
-type Anruf = Minutenanruf & { id: string; tenantId: string };
+type Anruf = Minutenanruf & Pick<GespeicherterAnruf, "id" | "tenantId">;
 
 interface Verbrauchsereignis {
   id?: string;

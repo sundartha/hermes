@@ -103,7 +103,7 @@ type Anruf = Pick<
 >;
 
 type AnrufOderLeer = Anruf | null | undefined;
-type AnrufTeil = Partial<Anruf>;
+type AnrufTeil = Pick<Anruf, "tenantId" | "provider" | "language" | "costProfile" | "elFallbackAt">;
 
 interface Wiederanbindung {
   call?: AnrufOderLeer;

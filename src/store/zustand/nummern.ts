@@ -14,6 +14,7 @@ import {
   BOOTSTRAP_TENANT_ID,
   hatKaufbareVorwahl,
   normNum,
+  type GespeicherterAnruf,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
@@ -66,11 +67,7 @@ interface PlattformBindung {
   note: string | null;
 }
 
-interface NummernAnruf {
-  status: string;
-  from?: string | null;
-  to?: string | null;
-}
+type NummernAnruf = Pick<GespeicherterAnruf, "status" | "from" | "to">;
 
 interface GebuchterMonat {
   numberId: string;

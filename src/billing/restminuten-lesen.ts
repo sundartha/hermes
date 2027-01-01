@@ -1,4 +1,4 @@
-import { ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf, resolvePeriodStartIso } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { gespraechsgrenzeS, kontingentFuerTarif, mitZusatzminuten, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
@@ -74,11 +74,7 @@ export const liesRestminuten = (auftrag: LeseAuftrag): Promise<number> => liesRe
 
 export const liesRestsekunden = (auftrag: LeseAuftrag): Promise<number> => liesRest(restsekunden, auftrag);
 
-interface BegrenzterAnruf {
-  id: string;
-  tenantId: string;
-  minutenfaktor: number;
-}
+type BegrenzterAnruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "minutenfaktor">;
 
 interface GrenzAuftrag {
   store: RestminutenSpeicher;
