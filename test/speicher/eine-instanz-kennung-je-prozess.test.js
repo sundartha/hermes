@@ -29,6 +29,40 @@ test("Instanz-Kennung: ein neu angelegter Anruf trägt in der Spalte instanz die
   assert.equal(await besitzerDesAnrufs(anruf.id), eigene, "erwartet: der neue Anruf gehört der eigenen Instanz");
 });
 
+for (const { fall, annehmen } of [
+  {
+    fall: "einen ausgehenden Anruf ab dem Start",
+    annehmen: async () => {
+      const ergebnis = await speicher.beanspruecheAnruf({
+        felder: { direction: "outbound", from: "+4930555008028", to: "+4915112348030", tenantId: MANDANT, provider: "telnyx" },
+        tenantId: MANDANT,
+        platz: { tenantId: MANDANT, weg: "telnyx", hoechstzahlKunde: 5 },
+        wartet: false,
+        pruefe: async () => null,
+        messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
+      });
+      return ergebnis.call;
+    },
+  },
+  {
+    fall: "einen eingehenden Anruf ab der Annahme",
+    annehmen: () =>
+      speicher.beanspruecheEingehend({
+        felder: { direction: "inbound", from: "+4915112348031", to: "+4930555008028", tenantId: MANDANT, provider: "telnyx" },
+        tenantId: MANDANT,
+        weg: "telnyx",
+      }),
+  },
+])
+  test(`Instanz-Kennung: ${fall} führt die Instanz, die ihn angelegt hat`, async () => {
+    const { id } = await annehmen();
+    const { eigene } = await speicher.besitzLage();
+    assert.deepEqual(
+      { besitzer: await besitzerDesAnrufs(id), ueberwacht: speicher.anrufHierBewacht(id) },
+      { besitzer: eigene, ueberwacht: true },
+    );
+  });
+
 test("Instanz-Kennung: das Lebenszeichen steht unter der Kennung aus besitzLage", async () => {
   const takt = await speicher.starteInstanzTakt();
   try {
