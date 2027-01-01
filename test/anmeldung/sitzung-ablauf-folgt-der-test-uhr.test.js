@@ -74,7 +74,7 @@ test("sitzung-ablauf-folgt-der-test-uhr: bei angehaltener Uhr gilt die Sitzung 1
     assert.equal(
       kurzVorAblauf.status,
       HTTP_OK,
-      "1 ms vor expires_at lässt webAuthMw die Sitzung noch durch (Vergleich expires_at <= jetzt in resolveWebSession, src/kundenkonto/web-auth.js)",
+      "1 ms vor expires_at lässt webAuthMw die Sitzung noch durch (Vergleich expires_at <= jetzt in resolveWebSession, src/kundenkonto/web-auth.ts)",
     );
 
     await uhrVorstellen(srv, 1);
@@ -82,7 +82,7 @@ test("sitzung-ablauf-folgt-der-test-uhr: bei angehaltener Uhr gilt die Sitzung 1
     assert.equal(
       amAblauf.status,
       HTTP_UNAUTHORIZED,
-      "die Sitzungsprüfung in src/kundenkonto/web-auth.js liest die Uhr aus der Zeitquelle: unter angehaltener und bis genau " +
+      "die Sitzungsprüfung in src/kundenkonto/web-auth.ts liest die Uhr aus der Zeitquelle: unter angehaltener und bis genau " +
         `expires_at (${new Date(angehaltenUm + SITZUNG_GUELTIG_MS).toISOString()}) vorgestellter Test-Uhr weist webAuthMw die Sitzung mit 401 ab`,
     );
   } finally {
