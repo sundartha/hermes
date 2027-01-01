@@ -6,10 +6,6 @@ import { umhuelleSdkHandler, type SdkServer } from "./sdk-handler.ts";
 const UNBEKANNTES_WERKZEUG = "unbekannt";
 const GESCHEITERT: ToolErgebnis = Object.freeze({ isError: true });
 
-interface Werkzeuganfrage {
-  params: { name: string };
-}
-
 interface Beobachtung {
   name: string;
   antwort: ToolErgebnis;
@@ -27,7 +23,7 @@ export function werkzeugMerkmale({ name, antwort, chatgpt }: Beobachtung): Werkz
   };
 }
 
-export function zaehleWerkzeugaufrufe(server: SdkServer<Werkzeuganfrage, ToolErgebnis>, { chatgpt }: { chatgpt: boolean }): void {
+export function zaehleWerkzeugaufrufe(server: SdkServer, { chatgpt }: { chatgpt: boolean }): void {
   umhuelleSdkHandler(server, {
     methode: "tools/call",
     schema: CallToolRequestSchema,

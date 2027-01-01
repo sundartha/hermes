@@ -1,3 +1,5 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { uiRendererFor } from "../ui/registry.ts";
 import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
@@ -5,48 +7,51 @@ import { LOCALES } from "../i18n/eingang.ts";
 import { toolErrorText } from "./fehler.ts";
 import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.ts";
-import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions } from "./metadaten.ts";
+import { type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions } from "./metadaten.ts";
 
 type RessourcenServer = Parameters<NonNullable<ReturnType<typeof uiRendererFor>>["registerResource"]>[0];
 
-interface Server extends RessourcenServer {
-  registerTool: (name: string, config: unknown, handler: (...args: never[]) => Promise<unknown>) => unknown;
+export interface WerkzeugServer extends RessourcenServer {
+  registerTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<unknown>) => unknown;
 }
 
-interface Optionen {
+export const alsWerkzeugServer = (server: McpServer): WerkzeugServer => z.custom<WerkzeugServer>().parse(server);
+
+export interface Werkzeugoptionen {
   texte?: Texterzeugung;
   identity?: string | null;
   scopedTenant?: string | null;
   consultAllowed?: boolean;
-  consultTore?: Record<string, unknown>;
+  consultTore?: Readonly<Record<string, boolean>>;
   uiHost?: (Parameters<typeof uiRendererFor>[0] & { chatgptEgress?: unknown }) | null;
 }
 
-interface ToolKontext {
+interface ToolKontext<Begriffe> {
   texte: Texterzeugung;
   identity: string | null;
   scopedTenant: string | null;
   consultAllowed: boolean;
-  consultTore: Record<string, unknown>;
-  begriffe: Record<string, unknown>;
-  call: (method: string, path: string, body?: unknown) => Promise<unknown>;
-  pollConsult: (path: string) => Promise<unknown>;
-  placeCallHopCall: (body: unknown) => Promise<unknown>;
+  consultTore: Readonly<Record<string, boolean>>;
+  begriffe: Begriffe;
+  call: <T>(method: string, path: string, body?: unknown) => Promise<T>;
+  pollConsult: <T>(path: string) => Promise<T>;
+  placeCallHopCall: <T>(body: unknown) => Promise<T>;
   formatDate: ReturnType<typeof makeDateFormatter>;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
-  uiTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<ToolErgebnis>) => unknown;
+  uiTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<unknown>) => unknown;
   callWidgetUi: Record<string, unknown>;
 }
 
-export function createToolContext(
-  server: Server,
-  { texte, identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Optionen,
-  begriffe: Record<string, unknown>,
-): ToolKontext {
+export function createToolContext<Begriffe>(
+  server: WerkzeugServer,
+  { texte, identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Werkzeugoptionen,
+  begriffe: Begriffe,
+): ToolKontext<Begriffe> {
   if (!texte) throw new Error("createToolContext: texte (Texterzeugung aus start) fehlt");
-  const call = (method: string, path: string, body?: unknown) => boundedHop({ method, path, body, identity, scopedTenant });
-  const pollConsult = (path: string) => pollConsultHop({ identity, scopedTenant, path });
-  const placeCallHopCall = (body: unknown) => placeCallHop({ identity, scopedTenant, body });
+  const call = async <T>(method: string, path: string, body?: unknown) =>
+    z.custom<T>().parse(await boundedHop({ method, path, body, identity, scopedTenant }));
+  const pollConsult = async <T>(path: string) => z.custom<T>().parse(await pollConsultHop({ identity, scopedTenant, path }));
+  const placeCallHopCall = async <T>(body: unknown) => z.custom<T>().parse(await placeCallHop({ identity, scopedTenant, body }));
   const formatDate = makeDateFormatter(LOCALES.en.dateLocale);
   const uiRenderer = uiRendererFor(uiHost);
 
@@ -66,7 +71,7 @@ export function createToolContext(
       }
     };
 
-  const uiTool = (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<ToolErgebnis>) =>
+  const uiTool = (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<unknown>) =>
     server.registerTool(
       name,
       withOpenAiToolMetadata(name, config),

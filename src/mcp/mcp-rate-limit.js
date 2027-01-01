@@ -8,12 +8,12 @@ import { TENANT_REJECT } from "../kundenkonto/eingang.ts";
 
 export function ablehnungsSchluessel(req, verifizierteSub) {
   if (typeof verifizierteSub === "string" && verifizierteSub) return `sub:${verifizierteSub}`;
-  return `ip:${req.ip}`;
+  return `ip:${String(req.ip)}`;
 }
 
 export function mandantSchluessel(req, scopedTenant) {
-  if (!req.auth) return `ip:${req.ip}`;
-  if (scopedTenant === TENANT_REJECT) return req.auth.sub ? `sub:${req.auth.sub}` : `ip:${req.ip}`;
+  if (!req.auth) return `ip:${String(req.ip)}`;
+  if (scopedTenant === TENANT_REJECT) return req.auth.sub ? `sub:${req.auth.sub}` : `ip:${String(req.ip)}`;
   return `tenant:${scopedTenant}`;
 }
 
@@ -31,12 +31,12 @@ export function makeMcpDrosseln({ limitPerMin }) {
     sweepMs: RATE_SWEEP_INTERVAL_MS,
   });
 
-  function ablehnung(req, { verifizierteSub = null } = {}) {
+  function ablehnung(req, { verifizierteSub }) {
     if (isTrustedLocalCaller(req)) return TRUSTED_LOCAL_RESULT;
     return ablehnungHit(ablehnungsSchluessel(req, verifizierteSub));
   }
 
-  function mandant(req, { scopedTenant } = {}) {
+  function mandant(req, { scopedTenant }) {
     if (isTrustedLocalCaller(req)) return TRUSTED_LOCAL_RESULT;
     return mandantHit(mandantSchluessel(req, scopedTenant));
   }

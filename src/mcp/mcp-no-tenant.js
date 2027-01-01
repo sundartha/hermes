@@ -27,6 +27,6 @@ function noTenantFacade(server, stubHandler) {
 
 export function registerNoTenantStubs(server, toolContext) {
   const result = buildNoTenantResult();
-  const stubHandler = async () => result;
+  const stubHandler = () => Promise.resolve(result);
   registerTools(noTenantFacade(server, stubHandler), { ...toolContext, scopedTenant: TENANT_REJECT });
 }
