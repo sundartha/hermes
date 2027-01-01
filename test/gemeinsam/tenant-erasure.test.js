@@ -78,19 +78,17 @@ async function speicherMitBestand() {
 
 test("Loeschen nennt alle Zaehler aus der Datenbank, ein zweiter Lauf loescht nichts mehr und zaehlt ueberall 0", async () => {
   const store = await speicherMitBestand();
-  assert.deepEqual(await store.eraseTenantData(BOOTSTRAP_TENANT_ID), {
+  assert.deepEqual(await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID), {
     calls: 2,
     transcriptSegments: 2,
     actionItems: 1,
     notifications: 1,
-    privateNumber: 0,
   });
-  assert.deepEqual(await store.eraseTenantData(BOOTSTRAP_TENANT_ID), {
+  assert.deepEqual(await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID), {
     calls: 0,
     transcriptSegments: 0,
     actionItems: 0,
     notifications: 0,
-    privateNumber: 0,
   });
   assert.ok(await store.leseCallUngebunden("call_other"), "der fremde Anruf bleibt");
 });

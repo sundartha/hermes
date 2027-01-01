@@ -54,9 +54,9 @@ test("Export enthaelt privateNumber; Erase entfernt sie (Art. 15 <-> Art. 17)", 
 
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), NUM, "Export enthaelt die Nummer");
 
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  const entfernt = await store.privateNummerLoeschen(BOOTSTRAP_TENANT_ID);
 
-  assert.equal(removed.privateNumber, 1, "Loesch-Zaehler meldet die entfernte Nummer (0/1)");
+  assert.equal(entfernt, 1, "Loesch-Zaehler meldet die entfernte Nummer (0/1)");
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), null, "Export nach Erase: keine Nummer");
   const { rows } = await db.query("SELECT private_number FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
   assert.equal(rows[0].private_number, null, "die Kundenzeile traegt keine Nummer mehr");
@@ -65,7 +65,7 @@ test("Export enthaelt privateNumber; Erase entfernt sie (Art. 15 <-> Art. 17)", 
 test("ohne gesetzte privateNumber: Export null, Erase-Zaehler 0 (kein Phantom-Loeschen)", async () => {
   const { store } = await frischerSpeicher();
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), null, "keine Nummer -> Export null");
-  assert.equal((await store.eraseTenantData(BOOTSTRAP_TENANT_ID)).privateNumber, 0, "nichts zu loeschen -> Zaehler 0");
+  assert.equal(await store.privateNummerLoeschen(BOOTSTRAP_TENANT_ID), 0, "nichts zu loeschen -> Zaehler 0");
 });
 
 test("Erase ist tenant-scoped: fremde privateNumber bleibt unberuehrt", async () => {
@@ -74,7 +74,7 @@ test("Erase ist tenant-scoped: fremde privateNumber bleibt unberuehrt", async ()
   await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
   await eigeneNummerVerbinden(store, "other", "+491729998877");
 
-  await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  await store.privateNummerLoeschen(BOOTSTRAP_TENANT_ID);
 
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), null, "Owner-Nummer weg");
   assert.equal(await exportierteNummer(store, "other"), "+491729998877", "fremde Nummer bleibt");

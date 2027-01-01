@@ -310,7 +310,7 @@ test("Kriterium 7 (b): das Loeschen des Mandanten loescht die Uebersetzungen sei
   for (const { id, tenantId } of [eigener, andererMandant]) {
     await db.query(`INSERT INTO ${TABELLE} (call_id, tenant_id, sprache, texte) VALUES ($1, $2, 'es', $3)`, [id, tenantId, JSON.stringify({ "Termin vereinbart.": uebersetzt("Termin vereinbart.", "es") })]);
   }
-  await store.eraseTenantData(MANDANT.id);
+  await store.anrufeDesKundenLoeschen(MANDANT.id);
   const zeilenVon = async ({ id }) => (await db.query(`SELECT sprache FROM ${TABELLE} WHERE call_id = $1`, [id])).rows;
   assert.deepEqual(await zeilenVon(eigener), [], "die Uebersetzung des geloeschten Mandanten ist weg");
   assert.deepEqual(await zeilenVon(andererMandant), [{ sprache: "es" }], "der andere Mandant behaelt seine Uebersetzung");

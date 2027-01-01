@@ -73,7 +73,7 @@ test("Die Kuerzung zaehlt Eintraege, die nur eine andere Instanz kennt", async (
 
 test("Nach der Mandanten-Loeschung durch eine andere Instanz entsteht aus dem endenden Anruf keine Zeile", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
-  await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  await b.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
   await a.addNotification("Zusammenfassung", "+4915112345678: Geheim", callId);
   assert.deepEqual((await db.query(`SELECT id FROM notification`)).rows, []);
 });

@@ -168,9 +168,9 @@ test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nu
   const { a, b, tenant } = await zweiInstanzen();
   await eigeneNummerVerbinden(b, tenant, EIGENE_NUMMER);
 
-  const entfernt = await a.eraseTenantData(tenant);
+  const entfernteNummern = await a.privateNummerLoeschen(tenant);
 
-  assert.equal(entfernt.privateNumber, 1);
+  assert.equal(entfernteNummern, 1);
   assert.equal((await zeile(tenant)).private_number, null);
 });
 
@@ -178,10 +178,11 @@ test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen zähl
   const { a, tenant } = await zweiInstanzen();
   const vorher = await ganzeZeile(tenant);
 
-  const entfernt = await a.eraseTenantData(tenant);
+  const entfernteNummern = await a.privateNummerLoeschen(tenant);
+  const entfernt = await a.anrufeDesKundenLoeschen(tenant);
 
   assert.equal(entfernt.calls, 0);
   assert.equal(entfernt.actionItems, 0);
-  assert.equal(entfernt.privateNumber, 0);
+  assert.equal(entfernteNummern, 0);
   assert.deepEqual(await ganzeZeile(tenant), vorher);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_laufend_kunde";
@@ -22,8 +23,7 @@ async function neueInstanz(runner) {
 const anlegen = (store, goal) =>
   store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal, tenantId: KUNDE, provider: "telnyx" });
 
-async function mitNieGeschriebenemAnruf(t) {
-  t.mock.method(console, "error", () => {});
+async function mitLaufendemAnruf() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await neueInstanz(runner);
@@ -32,6 +32,12 @@ async function mitNieGeschriebenemAnruf(t) {
   const a = await neueInstanz(runner);
   const geschrieben = anlegen(a, "geschrieben");
   await a.persistCall(geschrieben.id);
+  return { a, db, geschrieben };
+}
+
+async function mitNieGeschriebenemAnruf(t) {
+  t.mock.method(console, "error", () => {});
+  const { a, db, geschrieben } = await mitLaufendemAnruf();
   await db.exec(SPERRE_SQL);
   anlegen(a, NIE_GESCHRIEBEN);
   await assert.rejects(a.schreibvorgaengeAbwarten(), /anruf gesperrt/);
@@ -43,4 +49,12 @@ const kennungen = (anrufe) => anrufe.map((call) => call.id);
 test("6759 K3: ein nie geschriebener Anruf zaehlt nicht zu den laufenden Anrufen des Mandanten", async (t) => {
   const { a, geschrieben } = await mitNieGeschriebenemAnruf(t);
   assert.deepEqual(kennungen(await a.activeCallsForSql(KUNDE)), [geschrieben.id]);
+});
+
+test("Sind die laufenden Anrufe eines Kunden nicht lesbar, kommt der Fehler an und nie eine leere Liste, sonst fehlten sie bei Minutengrenze und Doppelanruf", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { a, db } = await mitLaufendemAnruf();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "call", bei: "lesen" });
+  await assert.rejects(a.activeCallsForSql(KUNDE), { message: stoerung.meldung });
+  await stoerung.beheben();
 });

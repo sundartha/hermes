@@ -11,6 +11,7 @@ type Arbeit<Ergebnis> = () => Promise<Ergebnis>;
 interface Antwort {
   rows: unknown[];
   command?: string;
+  rowCount?: number | null;
 }
 
 export interface Verbindung {

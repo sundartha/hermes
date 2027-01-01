@@ -112,6 +112,15 @@ test("Fristen: ein laufender Anruf ohne Endezeit behaelt seinen Beleg, ein abgel
   ]);
 });
 
+test("Fristen: bei EVIDENCE_RETENTION_DAYS=0 verliert ein gestern beendeter Anruf seine Zitate beim nächsten Lauf und behält sein Ergebnis", async () => {
+  const { store, db } = await aufbau();
+  await anrufEinfuegen(db, { tenantId: KUNDE, id: "gestern", endedAt: vorTagen(1), result: { outcome: "Termin fest.", evidence: ["woertliches Zitat"] } });
+
+  await store.pruneOldData(30, 0);
+
+  assert.deepEqual(await zeilen(db, KUNDE, `SELECT id, result FROM call`), [{ id: "gestern", result: { outcome: "Termin fest." } }]);
+});
+
 test("Fristen: hat ein Kunde 600 abgelaufene Anrufe, sind nach einem Lauf alle gelöscht", async () => {
   const { store, db } = await aufbau();
   await abgelaufeneAnrufe(db, 600);

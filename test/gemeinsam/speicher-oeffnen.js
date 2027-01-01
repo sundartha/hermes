@@ -3,8 +3,8 @@ export async function oeffneSpeicherAn(modul) {
   const { macheKundendaten } = await import("../../src/kundendaten/eingang.ts");
   const { macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
-  const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen } = modul;
-  const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
+  const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern } = modul;
+  const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern });
   const nummerndaten = macheNummerndaten({ ...modul, lesend, schreibend, kundendaten });
   return { ...modul, ...kundendaten, ...macheAnrufdaten({ lesend, schreibend }), ...nummerndaten };
 }

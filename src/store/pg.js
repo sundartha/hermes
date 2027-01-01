@@ -18,7 +18,10 @@ import {
 
 
 import { macheWacheRegister } from "./wache-register.ts";
-import { macheAnrufendeSql, macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufendeSql } from "./anrufe.js";
+import { abgelaufenesAufraeumen, anrufeDesKundenLoeschen } from "./anrufe-loeschen-sql.ts";
+import { macheAnrufUebernehmen } from "./anruf-uebernehmen-sql.ts";
+import { macheAusgehendeZaehlen } from "./ausgehende-zaehlen-sql.ts";
 import { macheAnrufMarken, macheAnrufSchreiben } from "./anruf-schreiben.ts";
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheSchreibreihe } from "./schreibreihe.ts";
@@ -111,7 +114,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const schreibeAnruf = macheAnrufSchreiben({ runner, schreibreihe, lese: suche.leseAnrufInReihe, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) });
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber }), gespraechsverlauf: macheGespraechsverlauf({ runner, schreibeJeAnruf, schreibeMitVerbindung, lese: suche.leseAnrufInReihe, leseMitVerbindung: suche.leseAnrufMitClient }), anrufende: macheAnrufendeSql(schreibeAnruf), marken: macheAnrufMarken({ runner, schreibreihe, lese: suche.leseAnrufInReihe, schreibeAnruf }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, gespraechsverlauf: macheGespraechsverlauf({ runner, schreibeJeAnruf, schreibeMitVerbindung, lese: suche.leseAnrufInReihe, leseMitVerbindung: suche.leseAnrufMitClient }), anrufende: macheAnrufendeSql(schreibeAnruf), marken: macheAnrufMarken({ runner, schreibreihe, lese: suche.leseAnrufInReihe, schreibeAnruf }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {
@@ -182,7 +185,8 @@ function nummerMethoden(nummernSql) {
   };
 }
 
-function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufe, gespraechsverlauf, anrufende, marken, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ anlegen, runner, schreiber, wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, gespraechsverlauf, anrufende, marken, posteingang, posteingangAnrufe }) {
+  const zaehleAusgehend = macheAusgehendeZaehlen(runner);
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => marken.markAnswered(callId, abgehobenUm));
   return {
     createCall: anlegen.createCall,
@@ -230,7 +234,9 @@ function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActive
     recordWebhookAnchors: (callId, anchors) => marken.recordWebhookAnchors(callId, anchors),
     markInboxEntry: (callId, qualifies) => marken.markInboxEntry(callId, qualifies),
     noteConsultPoll: (callId) => marken.noteConsultPoll(callId),
-    countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
+    fortschreibeFehlerserie: (fehler) => marken.fortschreibeFehlerserie(fehler),
+    uebernimmAnruf: macheAnrufUebernehmen(schreiber),
+    countOutboundCallsSince: (sinceIso, filters = {}) => zaehleAusgehend(sinceIso, filters),
 
     async takeInboxEntries(tenantId, options) {
       const aufgaben = await posteingang.aufgabenLesen(tenantId);
@@ -368,7 +374,8 @@ function meldungStartnummerMethoden(kontext) {
   };
 }
 
-function verwaltungMethoden({ wache, schreibvorgaenge, runner, schreiber, anrufe, anrufExport, posteingang }) {
+function verwaltungMethoden({ wache, schreibvorgaenge, runner, schreiber, anrufExport, posteingang }) {
+  const nachLaufendenSchreibern = macheNachLaufendenSchreibern({ schreibvorgaenge, wache });
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => zeilenZuAnrufen([zeile], [], [])[0] }),
 
@@ -381,14 +388,14 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, schreiber, anrufe
         retentionDays: days,
         evidenceRetentionDays: evidenceDays,
       };
-      const { geloescht, kennungen, fehler } = await anrufe.aufbewahren(fristen);
+      const { geloescht, kennungen, fehler } = await abgelaufenesAufraeumen({ runner, schreiber }, fristen);
       for (const callId of kennungen) wache.austragen(callId);
       wirfGesammelt("Aufbewahrung", fehler);
       return geloescht;
     },
 
-    nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
-    anrufeDesKundenLoeschen: (tenantId) => anrufe.mandantLoeschen(tenantId),
+    nachLaufendenSchreibern,
+    anrufeDesKundenLoeschen: (tenantId) => nachLaufendenSchreibern(tenantId, () => anrufeDesKundenLoeschen(runner, tenantId)),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
 
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),

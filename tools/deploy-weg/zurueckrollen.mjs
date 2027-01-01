@@ -10,9 +10,10 @@ import { produktionAbwarten, statusBeobachter } from "./deploy.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
 import { abwarten, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
-import { skriptStarten } from "./staging.mjs";
+import { skriptMitAngabenStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
+const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja" });
 const ANRUFPAUSE_PFAD = "src/routes/intern-anrufpause.js";
 const programmLesen = promisify(execFile);
 
@@ -39,7 +40,7 @@ export async function zielProbeStarten({ url, commit, repoDir, ausgabe }) {
   try {
     const pfad = join(ordner, "probe-auth.sh");
     writeFileSync(pfad, inhalt);
-    return await skriptStarten(pfad, [url, commit], ausgabe);
+    return await skriptMitAngabenStarten({ pfad, argumente: [url, commit], angaben: PRODUKTION_ANGABEN, ausgabe });
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }

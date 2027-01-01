@@ -1,4 +1,4 @@
-import { anrufeDesKundenLoeschen, leseVerbindung, nachLaufendenSchreibern, schreibVerbindung } from "../store/eingang.js";
+import { leseVerbindung, nachLaufendenSchreibern, schreibVerbindung } from "../store/eingang.js";
 import { macheHandyVerbinden } from "./handy-verbinden.ts";
 import { macheKontoLoeschen, type LoeschAbhaengigkeiten } from "./konto-loeschen.ts";
 import { macheKundeSql } from "./kunde-sql.ts";
@@ -12,23 +12,21 @@ type Kundendaten = ReturnType<typeof macheHandyVerbinden> &
   ReturnType<typeof macheKundeSql> &
   ReturnType<typeof macheMandantSql>;
 
-interface Speicherzugang extends Omit<LoeschAbhaengigkeiten, "privateNummerLoeschen"> {
+interface Speicherzugang extends LoeschAbhaengigkeiten {
   schreibend: typeof schreibVerbindung;
   einstellungenFristMs?: number | undefined;
 }
 
-export function macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen, einstellungenFristMs }: Speicherzugang): Kundendaten {
+export function macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, einstellungenFristMs }: Speicherzugang): Kundendaten {
   const handy = macheHandyVerbinden(schreibend);
-  const { privateNummerLoeschen } = handy;
-  const loeschen = macheKontoLoeschen({ lesend, nachLaufendenSchreibern, anrufeDesKundenLoeschen, privateNummerLoeschen });
+  const loeschen = macheKontoLoeschen({ lesend, nachLaufendenSchreibern });
   const kunde = macheKundeSql({ runner: lesend, schreiber: schreibend, fristMs: einstellungenFristMs });
   const mandant = macheMandantSql({ runner: lesend, schreiber: schreibend });
   return {
     handyFensterOeffnen: handy.handyFensterOeffnen,
     handyAnruferMerken: handy.handyAnruferMerken,
     handyBestaetigen: handy.handyBestaetigen,
-    privateNummerLoeschen,
-    eraseTenantData: loeschen.eraseTenantData,
+    privateNummerLoeschen: handy.privateNummerLoeschen,
     kontoLoeschKandidaten: loeschen.kontoLoeschKandidaten,
     kontoLoeschStand: loeschen.kontoLoeschStand,
     kontoLoeschen: loeschen.kontoLoeschen,
@@ -66,4 +64,4 @@ export function macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, 
   };
 }
 
-export const kundendaten = macheKundendaten({ lesend: leseVerbindung, schreibend: schreibVerbindung, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
+export const kundendaten = macheKundendaten({ lesend: leseVerbindung, schreibend: schreibVerbindung, nachLaufendenSchreibern });

@@ -2,6 +2,10 @@
 
 Jede Regel in `docs/betrieb/grafana/alarmregeln.json` verweist über `runbook_url` auf eine Seite in diesem Ordner. Das Dashboard liegt in `docs/betrieb/grafana/dashboard.json`; `npm run betrieb-pruefen` hält beides mit den gelieferten Kennzahlen in Einklang.
 
+## Nur die Produktion
+
+Alle Regeln zählen nur Messwerte der Produktion. Dafür beginnt der Filter jeder Kennzahl mit `instance=~"srv-d8m0fhflk1mc73bno570-.+"`, weitere Filter folgen nach einem Komma. Fehlt das in einer Regel, schlägt `npm run betrieb-pruefen` fehl.
+
 ## Probe
 
 Ein Mensch führt die Probe aus, sobald Grafana-Zugang und die Standard-Notification-Policy mit Slack-Kontaktpunkt vorhanden sind (Weg: `docs/betrieb/bereitschaft.md`).

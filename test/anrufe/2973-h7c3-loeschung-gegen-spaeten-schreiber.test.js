@@ -93,7 +93,7 @@ async function loescheUeberDrittenSpeicher(db, mandantId) {
   try {
     const store = makePgStore(runner);
     await store.init();
-    return await store.eraseTenantData(mandantId);
+    return await store.anrufeDesKundenLoeschen(mandantId);
   } finally {
     await pool.end();
   }

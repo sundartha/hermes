@@ -189,8 +189,8 @@ const SCHREIBER = [
   },
   {
     name: "das Löschen der Daten eines Kunden,",
-    schreibt: "tenant",
-    starte: ({ store, tenantId }) => store.eraseTenantData(tenantId),
+    schreibt: "call",
+    starte: ({ store, tenantId }) => store.anrufeDesKundenLoeschen(tenantId),
     beweis: async ({ sql, tenantId }) => !(await zeileDa(sql, "SELECT 1 FROM call WHERE tenant_id = $1", [tenantId])),
   },
   {
@@ -589,7 +589,7 @@ async function gleichzeitigesLoeschen(t, lage) {
   await t.test("werden zwei Kunden gleichzeitig gelöscht, während ein fremder Schreibvorgang scheitert, dann sind beide danach gelöscht", FALL_GRENZE, async (t) => {
     const kunden = [await kundeMitAnruf(lage), await kundeMitAnruf(lage)];
     const fremder = await starteSchreiber(t, lage, { ...TRANSKRIPT, scheitert: true });
-    const loeschungen = Promise.all(kunden.map(({ tenantId }) => lage.store.eraseTenantData(tenantId)));
+    const loeschungen = Promise.all(kunden.map(({ tenantId }) => lage.store.anrufeDesKundenLoeschen(tenantId)));
     const ergebnis = Promise.allSettled([loeschungen]);
     await datenbankAntwortetWeiter(lage);
     await fremder.scheitern();

@@ -175,7 +175,7 @@ for (const { weg, methode, ende, koerper } of KUNDENWEGE) {
     const { a, b } = await zweiInstanzenUndZweiKunden();
     const callId = await anrufVon(a, KUNDE_A);
     const rufe = await starteRouten(t, a, KUNDE_A);
-    await b.eraseTenantData(KUNDE_A);
+    await b.anrufeDesKundenLoeschen(KUNDE_A);
     const { status } = await rufe({ methode, pfad: `/api/calls/${callId}${ende}`, koerper });
     assert.deepEqual({ status, bewacht: a.anrufHierBewacht(callId) }, { status: 404, bewacht: false });
   });

@@ -4,7 +4,7 @@
     "title": "HTTP-Antwortzeit p95 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket[5m])))"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m])))"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[1000]}}]}}
     ],
@@ -17,7 +17,7 @@
     "title": "Event-Loop-Verzögerung p99 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99_milliseconds)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99_milliseconds{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"})"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[200]}}]}}
     ],
@@ -30,7 +30,7 @@
     "title": "Datenbank-Pool: Anfragen warten",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_db_pool_waiting)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_db_pool_waiting{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"})"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
@@ -43,7 +43,7 @@
     "title": "Anbieter-Fehlerquote zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(rate(hermes_anbieter_aufrufe_total{ergebnis!=\"ok\",vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[5m])) / sum(rate(hermes_anbieter_aufrufe_total{vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[5m]))"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(rate(hermes_anbieter_aufrufe_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis!=\"ok\",vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[5m])) / sum(rate(hermes_anbieter_aufrufe_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[5m]))"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0.1]}}]}}
     ],
@@ -56,7 +56,7 @@
     "title": "Anruf ohne Annahme oder Abschluss in der Frist",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (frist) (increase(hermes_call_deadline_missed_total[15m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (frist) (increase(hermes_call_deadline_missed_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[15m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
@@ -69,7 +69,7 @@
     "title": "Kosten eines Anrufs fehlen",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (quelle) (increase(hermes_cost_collect_failed_total{quelle!~\"telnyx|elevenlabs\"}[15m]) or increase(hermes_cost_collect_failed_total{quelle=~\"telnyx|elevenlabs\"}[30m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (quelle) (increase(hermes_cost_collect_failed_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",quelle!~\"telnyx|elevenlabs\"}[15m]) or increase(hermes_cost_collect_failed_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",quelle=~\"telnyx|elevenlabs\"}[30m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
@@ -82,7 +82,7 @@
     "title": "Transkript nach 24 Stunden nicht gelöscht",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_transcript_overdue_total[15m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_transcript_overdue_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[15m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { Detektorzahlen, GespeicherterAnruf } from "../begriffe/eingang.ts";
 import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
@@ -9,7 +11,11 @@ import type { Schreibreihe } from "./schreibreihe.ts";
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
 const WEBHOOK_ANKER_SQL = `UPDATE call SET webhook_anchors = $3 WHERE tenant_id = $1 AND id = $2`;
+const FEHLERSERIE_SQL =
+  "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
 const einmalSql = (spalte: string): string => `UPDATE call SET ${spalte} = $3 WHERE tenant_id = $1 AND id = $2 AND ${spalte} IS NULL`;
+
+const FEHLERSERIE = z.array(z.object({ permanent_fehler_serie: z.coerce.number() }));
 
 interface Auftrag {
   callId: string;
@@ -44,6 +50,7 @@ interface AnrufMarken {
   markBilled: (callId: string) => Gespeichert;
   markInboxEntry: (callId: string, gehoertHinein: boolean) => Gespeichert;
   noteConsultPoll: (callId: string) => Promise<void>;
+  fortschreibeFehlerserie: (fehler: { callId: string; tenantId: string; permanent: boolean }) => Promise<number>;
 }
 
 export const nurVomErsten = ({ call, geschrieben }: Geschrieben): GespeicherterAnruf | null => (geschrieben ? call : null);
@@ -141,5 +148,12 @@ export function macheAnrufMarken({
         );
       });
     },
+    fortschreibeFehlerserie: ({ callId, tenantId, permanent }) =>
+      schreibreihe.schreibeJeAnruf(callId, async () => {
+        const { rows } = await runner.withClient((client) =>
+          imMandantenArbeit(client, { tenantId }, () => client.query(FEHLERSERIE_SQL, [tenantId, callId, permanent])),
+        );
+        return FEHLERSERIE.parse(rows)[0]?.permanent_fehler_serie ?? 0;
+      }),
   };
 }

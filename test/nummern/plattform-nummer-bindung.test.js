@@ -133,7 +133,7 @@ test("T9 (DSGVO): Loeschung entfernt die Anrufe des Kunden, die Nummer wird trot
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at) VALUES ('c1', 't1', 'tok_c1', 'outbound', 'completed', now()::text)`,
   );
 
-  const removed = await welt.store.eraseTenantData("t1");
+  const removed = await welt.store.anrufeDesKundenLoeschen("t1");
 
   assert.equal(removed.calls, 1, "der Anruf des Kunden ist geloescht");
   assert.deepEqual((await welt.db.query("SELECT id FROM call WHERE tenant_id = 't1'")).rows, []);

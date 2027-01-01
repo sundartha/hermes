@@ -8,54 +8,12 @@ import {
 } from "../begriffe/eingang.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import {
-  MS_PER_DAY,
   MS_PER_MINUTE,
   MS_PER_SECOND,
   jetztMs,
 } from "../utils/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
-import { imMandanten } from "./fristen-sql.js";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
 import { nurVomErsten } from "./anruf-schreiben.ts";
-
-export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
-  WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
-    AND ($3::text IS NULL OR requested_by = $3) AND ($4::text IS NULL OR to_e164 = $4)`;
-
-const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
-  weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
-  SELECT (SELECT count(*)::int FROM weg) AS calls, (SELECT anzahl FROM segmente) AS "transcriptSegments"`;
-
-const MANDANT_AKTIONSPUNKTE_SQL = `WITH weg AS (DELETE FROM action_item WHERE tenant_id = $1 RETURNING id) SELECT count(*)::int AS anzahl FROM weg`;
-
-const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FROM weg`;
-const MANDANT_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 RETURNING id`);
-const ABGELAUFEN = {
-  aufgaben: `created_at < $3 COLLATE "C"`,
-  anrufe: `status <> 'active' AND ended_at < $3 COLLATE "C"`,
-  meldungen: `at < $3 COLLATE "C"`,
-  belege: `result ? 'evidence' AND ended_at < $3 COLLATE "C"`,
-};
-const AUFBEWAHREN = {
-  aufgaben: {
-    suche: `SELECT id, tenant_id FROM action_item WHERE ${ABGELAUFEN.aufgaben}`,
-    schreiben: `DELETE FROM action_item WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.aufgaben} RETURNING id`,
-  },
-  anrufe: {
-    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.anrufe}`,
-    schreiben: `DELETE FROM call WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.anrufe} RETURNING id`,
-  },
-  meldungen: {
-    suche: `SELECT id, tenant_id FROM notification WHERE ${ABGELAUFEN.meldungen}`,
-    schreiben: `DELETE FROM notification WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.meldungen} RETURNING id`,
-  },
-  belege: {
-    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.belege}`,
-    schreiben: `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.belege} RETURNING id`,
-  },
-};
-const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
 const ENDE_SQL = `WITH beendet AS (
@@ -111,45 +69,5 @@ export function macheAnrufendeSql(schreibeAnruf) {
   return {
     beende: async (...args) => (await schreibeEnde(...args)).call,
     beendeEinmal: async (...args) => nurVomErsten(await schreibeEnde(...args)),
-  };
-}
-
-async function mandantPostfachLoeschen(verbindung, tenantId) {
-  const { rows: aktionspunkte } = await verbindung.query(MANDANT_AKTIONSPUNKTE_SQL, [tenantId]);
-  const { rows: meldungen } = await verbindung.query(MANDANT_MELDUNGEN_SQL, [tenantId]);
-  return { actionItems: aktionspunkte[0].anzahl, notifications: meldungen[0].anzahl };
-}
-
-async function abgelaufenesAufraeumen(laeufer, { retentionDays, evidenceRetentionDays }) {
-  const fehler = [];
-  const raeume = async (art, tage) => {
-    const lauf = await jeKundeMitFaelligem(laeufer, { name: `aufbewahrung ${art}`, ...AUFBEWAHREN[art], werte: [GRENZE(tage)] });
-    fehler.push(...lauf.fehler);
-    return lauf.zeilen.map(({ id }) => id);
-  };
-  const raeumeNachFrist = async (art) => (retentionDays > 0 ? raeume(art, retentionDays) : []);
-  const actionItems = (await raeumeNachFrist("aufgaben")).length;
-  const kennungen = await raeumeNachFrist("anrufe");
-  const notifications = (await raeumeNachFrist("meldungen")).length;
-  const resultEvidence = (await raeume("belege", evidenceRetentionDays)).length;
-  return { geloescht: { calls: kennungen.length, actionItems, notifications, resultEvidence }, kennungen, fehler };
-}
-
-export function macheAnrufeSql({ runner, schreiber }) {
-  return {
-    mandantLoeschen: (tenantId) =>
-      runner.withClient((client) =>
-        imMandantenArbeit(client, { tenantId }, async (verbindung) => {
-          const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
-          Object.assign(zaehlung, await mandantPostfachLoeschen(verbindung, tenantId));
-          return zaehlung;
-        }),
-      ),
-    aufbewahren: (fristen) => abgelaufenesAufraeumen({ runner, schreiber }, fristen),
-    zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
-      if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
-      const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));
-      return rows[0].anzahl;
-    },
   };
 }
