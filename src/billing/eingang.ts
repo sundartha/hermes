@@ -10,7 +10,6 @@ export { einrichtungBeginnen } from "./zahlungsmittel-wechsel.ts";
 export { aboZustimmung } from "./abo-zustimmung.ts";
 export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
-export { profileAuditDetail } from "./activation.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { machUngueltig, neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
@@ -50,7 +49,7 @@ export {
 } from "./price-drift-watch.ts";
 export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
-export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
+export { PROVISION_REASON, provisionReason } from "./provision-outcome.ts";
 export { hoechstminuten, kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
