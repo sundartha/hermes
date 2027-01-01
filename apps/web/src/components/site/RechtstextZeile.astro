@@ -1,11 +1,25 @@
 ---
 // Eine Zeile eines Rechtstexts: fette Stellen, Mailadresse, Telefonnummern und Adressen im Netz zum Antippen, der Wortlaut bleibt.
-// Eine lange Adresse bricht nach dem Schrägstrich um, sonst rutscht am Handy das Satzzeichen dahinter allein in die nächste Zeile.
-const NACH_SCHRAEGSTRICH = /(?<=[^/]\/)(?=[^/])/;
+// Eine lange Adresse bricht nach dem Schrägstrich oder dem @ um, sonst reißt sie im Blocksatz die Zeile davor auseinander
+// oder das Satzzeichen dahinter rutscht am Handy allein in die nächste Zeile.
+// Zwei kurze letzte Wörter bleiben zusammen, damit keines allein in der letzten Zeile steht. Nach einem langen steht .rt-satzende.
+import { endetMitLangemWort, kurzesSatzendeVerbinden } from "../../lib/satzende.js";
+
+const UMBRUCH_IN_ADRESSE = /(?<=\/|@)(?=[^/])/;
+// Diesen Namen nennt auch die englische Fassung auf Deutsch. Ohne lang trennt der Browser ihn dort nicht.
+const DEUTSCHER_NAME = /(Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein-Westfalen)/;
 const { teile } = Astro.props;
+const schluss = teile.at(-1);
 ---
 
-{teile.map(({ text, bold, href }) => {
-  const inhalt = href ? <a href={href}>{text.split(NACH_SCHRAEGSTRICH).map((stueck, index) => <>{index > 0 && <wbr />}{stueck}</>)}</a> : text;
+{teile.map((teil) => {
+  const { text, bold, href } = teil;
+  const inhalt = href ? (
+    <a href={href}>{text.split(UMBRUCH_IN_ADRESSE).map((stueck, index) => <>{index > 0 && <wbr />}{stueck}</>)}</a>
+  ) : (
+    (teil === schluss ? kurzesSatzendeVerbinden(text) : text)
+      .split(DEUTSCHER_NAME)
+      .map((stueck) => (DEUTSCHER_NAME.test(stueck) ? <span lang="de">{stueck}</span> : stueck))
+  );
   return bold ? <strong>{inhalt}</strong> : inhalt;
-})}
+})}{endetMitLangemWort(schluss.text) && <span class="rt-satzende"></span>}
