@@ -44,7 +44,7 @@ export interface Leser<A = unknown> {
 
 export interface Messung {
   stoppeSperre: () => void;
-  teil: <T>(name: string, lauf: () => Promise<T>) => Promise<T>;
+  teil: <T>(name: "ms_speichern" | "ms_platz", lauf: () => Promise<T>) => Promise<T>;
 }
 
 export interface Platzanfrage {

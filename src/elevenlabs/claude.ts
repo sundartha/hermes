@@ -6,13 +6,30 @@ import {
   aufgabenText,
   resolveTimezone,
   normalizeCallResult,
+  type AnrufErgebnis,
+  type GespeicherterAnruf,
+  type Kundenkontext,
 } from "../begriffe/eingang.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
-import { spracheVon, kundentext } from "../i18n/eingang.ts";
+import { spracheVon, kundentext, type Textpaket } from "../i18n/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { metrics } from "./metrics.ts";
 import { todayIn } from "./time-context.ts";
 import { gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
+
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "language" | "direction" | "goal" | "startedAt" | "transcript">;
+type Kunde = Pick<Kundenkontext, "settings" | "ownerName" | "timezone">;
+
+interface Zeitzone {
+  timezone: Kunde["timezone"] | undefined;
+}
+
+interface Modellantwort {
+  summary?: unknown;
+  reached?: unknown;
+  counterparty_answer?: unknown;
+  next_steps?: unknown;
+}
 
 const SUMMARY_MAX_TOKENS = 2000;
 
@@ -26,18 +43,18 @@ const summaryLlm = createSecondaryLlmClient({
   metrics,
 });
 
-function sprachKlausel(language) {
+function sprachKlausel(language: string): string {
   return ` Write the summary in the language with the BCP-47 code "${spracheVon(language)}".`;
 }
 
-function anrufDatumZeile({ startedAt }, { timezone, label }) {
+function anrufDatumZeile({ startedAt }: Pick<Anruf, "startedAt">, { timezone, label }: Zeitzone & { label: string }): string {
   if (!startedAt) return "";
   const timeZone = resolveTimezone(timezone);
   const callDate = todayIn(timeZone, () => new Date(startedAt));
   return `\n${label} ${callDate} (${timeZone})`;
 }
 
-function eingabeText(call, { loc, timezone }) {
+function eingabeText(call: Anruf, { loc, timezone }: Zeitzone & { loc: Textpaket }): string {
   const si = loc.prompt.summaryInput;
   const convo = call.transcript
     .map((turn) => `${turn.role === "agent" ? si.agentRole : si.callerRole}: ${turn.text}`)
@@ -51,13 +68,13 @@ function eingabeText(call, { loc, timezone }) {
   );
 }
 
-function systemPrompt({ loc, owner, language }) {
+function systemPrompt({ loc, owner, language }: { loc: Textpaket; owner: string; language: string }): string {
   return loc.summarySystem(owner) + sprachKlausel(language);
 }
 
-const leseJson = JSON.parse;
+const leseJson: (text: string) => Modellantwort = JSON.parse;
 
-function modellAntwort(text) {
+function modellAntwort(text: string): Modellantwort {
   try {
     return leseJson(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
   } catch {
@@ -65,11 +82,15 @@ function modellAntwort(text) {
   }
 }
 
-const EIGENE_SEITE = ["assistant", "customer"];
+const EIGENE_SEITE: readonly unknown[] = ["assistant", "customer"];
 
-const aufgabenAus = (ergebnis) => (ergebnis.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
+const aufgabenAus = (ergebnis: AnrufErgebnis): string[] => (ergebnis.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
 
-export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
+export async function summarizeCall(
+  call: Anruf,
+  kunde?: Kunde | null,
+  { imPosteingang = false }: { imPosteingang?: boolean } = {},
+): Promise<(Modellantwort & { summary: string; result: AnrufErgebnis }) | null> {
   const ctx = kunde ?? (await kundendaten.tenantContext(call.tenantId));
   const settings = ctx.settings;
   const owner = ctx.ownerName;
@@ -92,7 +113,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
     ],
     callId: call.id,
   });
-  bookTokenUsage({ tenantId: call.tenantId, callId: call.id, usage: turn.usage }).catch((fehler) => {
+  bookTokenUsage({ tenantId: call.tenantId, callId: call.id, usage: turn.usage }).catch((fehler: unknown) => {
     console.error("[zusammenfassung] token-buchung abgebrochen", fehlerText(fehler));
   });
   await kiAntwortErfassen({ tenantId: call.tenantId, callId: call.id, zweck: "zusammenfassung", usage: turn.usage });
@@ -102,7 +123,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   if (typeof summary !== "string" || !summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
   const result = normalizeCallResult(parsed, gegenseitenUrteil(parsed, call.transcript));
-  let gespeichert;
+  let gespeichert: boolean;
   try {
     gespeichert = await posteingangsdaten.zusammenfassungAbschliessen(call.id, {
       summary,

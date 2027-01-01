@@ -6,7 +6,8 @@ const WEB_SEARCH_TOOL_NAME = "web_search";
 const RECHERCHE_KONFIG = z.object({ research: z.object({ researchMaxUses: z.number() }) });
 
 interface WebSearchProviderTurn {
-  usage?: { server_tool_use?: { web_search_requests?: number } };
+  content?: unknown;
+  usage?: { server_tool_use?: { web_search_requests?: number } | null };
 }
 
 interface WebSearchWerkzeug {

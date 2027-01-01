@@ -125,7 +125,7 @@ export function macheAnrufMarken({
         callId,
         sql: WEBHOOK_ANKER_SQL,
         aendern: (bestand, id) => regeln.recordWebhookAnchors(bestand, id, anker),
-        werte: (call) => [call.webhookAnchors.length > 0 ? JSON.stringify(call.webhookAnchors) : null],
+        werte: (call) => [JSON.stringify(call.webhookAnchors)],
       }),
     markBilled: (callId) => marke({ callId, sql: einmalSql("billed_at"), aendern: regeln.markBilled, werte: (call) => [call.billedAt] }),
     markInboxEntry: (callId, gehoertHinein) =>

@@ -44,9 +44,9 @@ const ANLEGEN_SQL = `INSERT INTO call
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name, minutenfaktor)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62)
-       ON CONFLICT (id) DO NOTHING RETURNING status`;
+       RETURNING status`;
 
-const ANGELEGT = z.array(z.object({ status: z.string() }));
+const ANGELEGT = z.tuple([z.object({ status: z.string() })]);
 
 const alsJson = (wert: object | null): string | null => (wert ? JSON.stringify(wert) : null);
 
@@ -74,26 +74,24 @@ function ergebnisWerte(call: GespeicherterAnruf): unknown[] {
 function leitungWerte(call: GespeicherterAnruf): unknown[] {
   return [
     call.fromActualE164, call.fromSource, call.costProfile,
-    alsJson(call.elDetectorCounts), call.webhookAnchors.length > 0 ? JSON.stringify(call.webhookAnchors) : null, call.elBoundAt, call.elFallbackAt,
+    alsJson(call.elDetectorCounts), JSON.stringify(call.webhookAnchors), call.elBoundAt, call.elFallbackAt,
     call.callerIsOwner, call.bridgedAt, call.elCallControlId, call.instanz,
     call.noSpeechStreak, call.consultPolledAtMs, call.languageExplicit,
     call.recipientName, call.minutenfaktor,
   ];
 }
 
-async function schreibeAnrufZeile(client: Verbindung, call: GespeicherterAnruf): Promise<string | null> {
+async function schreibeAnrufZeile(client: Verbindung, call: GespeicherterAnruf): Promise<string> {
   const { rows } = await client.query(ANLEGEN_SQL, [...auftragWerte(call), ...ergebnisWerte(call), ...leitungWerte(call)]);
-  return ANGELEGT.parse(rows)[0]?.status ?? null;
+  return ANGELEGT.parse(rows)[0].status;
 }
 
 async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf, { laeufer }: Schreibvorgaenge): Promise<void> {
-  const eingefuegt = await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
+  await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
     const status = await schreibeAnrufZeile(client, call);
-    if (status === null) return false;
     if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
-    return true;
   });
-  if (eingefuegt) await anrufZaehlen(laeufer(aufVerbindung(client)), call.tenantId);
+  await anrufZaehlen(laeufer(aufVerbindung(client)), call.tenantId);
 }
 
 const eigenerAnruf = (felder: object): NeuerAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });
@@ -115,7 +113,6 @@ interface AnrufAnlegen {
 
 export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schreibvorgaenge }: Abhaengigkeiten): AnrufAnlegen {
   const neuAngelegte = new Map<string, NeuerAnruf>();
-  const zuruecknehmen = macheAnrufAnlegenZuruecknehmen(schreiber);
   const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
     runner: schreiber,
     zeilenZuAnrufen,
@@ -125,18 +122,17 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
       wache.eintragen(call, true);
       ohneZeitpunkt(() => anrufZaehlen(schreiber, call.tenantId)).catch(schreibvorgaenge.meldeVerlust);
     },
-    zuruecknehmen,
+    zuruecknehmen: macheAnrufAnlegenZuruecknehmen(schreiber),
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     meldeVerlust: schreibvorgaenge.meldeVerlust,
   });
 
-  async function bestaetigen(callId: string, tenantId: string | undefined): Promise<void> {
+  async function bestaetigen(callId: string): Promise<void> {
     try {
       await schreibreihe.bestaetige(callId);
       wache.bestaetigen(callId);
     } catch (fehler) {
       wache.austragen(callId);
-      if (tenantId) await zuruecknehmen({ id: callId, tenantId });
       throw fehler;
     }
   }
@@ -150,10 +146,9 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
       return call;
     },
     persistCall(callId) {
-      const tenantId = wache.mandantVon(callId);
       wache.nachfuehren(neuAngelegte.get(callId));
       neuAngelegte.delete(callId);
-      return schreibvorgaenge.merke(bestaetigen(callId, tenantId), callId);
+      return schreibvorgaenge.merke(bestaetigen(callId), callId);
     },
     beanspruecheAnruf: (anfrage) => schreibvorgaenge.merke(beanspruecheAnruf(anfrage)),
     beanspruecheEingehend,

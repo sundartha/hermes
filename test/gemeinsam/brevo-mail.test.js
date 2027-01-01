@@ -28,7 +28,7 @@ function fakeFetch(responses) {
 }
 
 function okResponse() {
-  return { ok: true, status: 201 };
+  return Response.json({ messageId: "<1@smtp-relay.mailin.fr>" }, { status: 201 });
 }
 
 test("Pflichttest 1: sendMail ruft POST /v3/smtp/email mit Empfaenger/Absender/Betreff/Text auf", async () => {
@@ -85,6 +85,19 @@ test("Brevo-Mail ohne Anhang: das Feld für Anhänge fehlt ganz", async () => {
   const [{ opts }] = _fetch.calls;
   assert.ok(!("attachment" in JSON.parse(opts.body)), opts.body);
 });
+
+for (const { fall, antwort, messageId } of [
+  { fall: "Nennt Brevo eine Kennung, gibt der Versand sie als Nachweis zurück", antwort: '{"messageId":"<1@smtp-relay.mailin.fr>"}', messageId: "<1@smtp-relay.mailin.fr>" },
+  { fall: "Nimmt Brevo die Mail ohne Kennung an, gilt sie als verschickt, ohne Nachweis", antwort: "{}", messageId: null },
+  { fall: "Nennt Brevo eine Zahl statt einer Kennung, gilt die Mail als verschickt, ohne Nachweis", antwort: '{"messageId":1}', messageId: null },
+  { fall: "Nimmt Brevo die Mail mit dem Inhalt null an, gilt sie als verschickt, ohne Nachweis", antwort: "null", messageId: null },
+  { fall: "Ist Brevos Zusage kein JSON, gilt die Mail als verschickt, ohne Nachweis", antwort: "<html>", messageId: null },
+]) {
+  test(fall, async () => {
+    const _fetch = async () => new Response(antwort, { status: 201 });
+    assert.deepEqual(await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "t" }), { messageId });
+  });
+}
 
 test("Lehnt Brevo eine Mail ab, nennt der Fehler nur den Statuscode, weder die Empfaengeradresse aus der Antwort noch den API-Schluessel", async () => {
   const _fetch = async () => Response.json({ code: "unauthorized", message: `invalid recipient ${TO}` }, { status: 401 });

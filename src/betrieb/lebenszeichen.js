@@ -10,25 +10,21 @@ const DB_LOG_VORSILBE = "[lebenszeichen] Datenbankprüfung gescheitert:";
 const LOG_VORSILBE = "[lebenszeichen] Meldung gescheitert:";
 
 async function meldeHerzschlag(adresse, fristMs) {
-  try {
-    const antwort = await anfrage(adresse, { fristMs });
-    await antwort.body?.cancel();
-    if (!antwort.ok) console.warn(`${LOG_VORSILBE} HTTP ${antwort.status}`);
-  } catch (fehler) {
-    console.warn(`${LOG_VORSILBE} ${fehlerart(fehler)}`);
-  }
+  const antwort = await anfrage(adresse, { fristMs });
+  if (antwort instanceof Response) await antwort.body?.cancel();
+  if (!antwort.ok) console.warn(`${LOG_VORSILBE} HTTP ${String(antwort.status)}`);
 }
 
 async function pruefeDatenbank(adresse, fristMs) {
   const beginn = monotonMs();
   const client = new ZaehlenderClient({ connectionString: adresse, connectionTimeoutMillis: fristMs });
-  client.on("error", () => {});
+  client.on("error", () => undefined);
   try {
     await client.connect();
     const restMs = Math.floor(fristMs - (monotonMs() - beginn));
     await client.query({ text: "SELECT 1", query_timeout: Math.max(KUERZESTE_FRIST_MS, restMs) });
   } finally {
-    client.end().catch(() => {});
+    client.end().catch(() => undefined);
   }
 }
 
@@ -75,6 +71,8 @@ export function starteLebenszeichen(
     } finally {
       pruefungLaeuft = false;
     }
-    void meldeHerzschlag(adresse, herzschlagFristMs);
+    meldeHerzschlag(adresse, herzschlagFristMs).catch((fehler) => {
+      console.warn(`${LOG_VORSILBE} ${fehlerart(fehler)}`);
+    });
   }, herzschlagTaktMs);
 }

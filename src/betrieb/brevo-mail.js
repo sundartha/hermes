@@ -1,8 +1,11 @@
+import { z } from "zod";
 import { anfrage, fristSignal } from "../utils/eingang.ts";
+
 const MAIL_SENDEN_FRIST_MS = 10_000;
 const KONTO_PRUEFEN_FRIST_MS = 5_000;
 const BREVO_ORIGIN = "https://api.brevo.com";
 const LASTTEST_DOMAIN = "@last.invalid";
+const VERSANDZUSAGE = z.object({ messageId: z.string() });
 
 export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
   return {
@@ -30,12 +33,10 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
         fristMs: MAIL_SENDEN_FRIST_MS,
       });
       if (!res.ok) {
-        const err = new Error("brevo sendMail fehlgeschlagen");
-        err.code = `http_${res.status}`;
-        throw err;
+        throw Object.assign(new Error("brevo sendMail fehlgeschlagen"), { code: `http_${String(res.status)}` });
       }
-      const antwort = await res.json?.().catch(() => null);
-      return { messageId: typeof antwort?.messageId === "string" ? antwort.messageId : null };
+      const zusage = VERSANDZUSAGE.safeParse(await res.json().catch(() => null));
+      return { messageId: zusage.success ? zusage.data.messageId : null };
     },
   };
 }
@@ -47,8 +48,6 @@ export async function verifyBrevoAccount(config, { _fetch = anfrage } = {}) {
     fristMs: KONTO_PRUEFEN_FRIST_MS,
   });
   if (!res.ok) {
-    const err = new Error("brevo account check fehlgeschlagen");
-    err.code = `http_${res.status}`;
-    throw err;
+    throw Object.assign(new Error("brevo account check fehlgeschlagen"), { code: `http_${String(res.status)}` });
   }
 }
