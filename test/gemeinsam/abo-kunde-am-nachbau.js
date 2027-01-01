@@ -164,13 +164,12 @@ const ladeHermes = (nachbau) =>
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),
     () => import("../helpers/nummern-in-datenbank.js"),
-    () => import("../../src/store/eingang.js"),
     () => import("../../src/nummern/eingang.ts"),
   );
 
 export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung, sendeAlarm: eigenerAlarm } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }, { macheTagessummen }, { makeMemoryQueue }] = await ladeHermes(nachbau);
+  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }, { makeMemoryQueue }] = await ladeHermes(nachbau);
   const { store, runner, db } = await makePgTestStore({ mitHalt: true });
   const protokoll = [];
   const laufende = new Map();
@@ -236,7 +235,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     hermesMitMailversand: (mail) => starte({ mail }),
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
-    tagessummen: macheTagessummen(runner),
+    tagessummen: store.tagessummen,
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
     legeAnrufAn: (anruf) => legeAnrufeAn(db, [anruf]),
     angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),

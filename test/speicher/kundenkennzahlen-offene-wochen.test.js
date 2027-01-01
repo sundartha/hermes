@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as kundenkennzahlen from "../../src/store/kundenkennzahlen.ts";
+import * as kundenkennzahlen from "../../src/betrieb/kundenkennzahlen.ts";
 
 const ZAEHLBEGINN = new Date("2027-01-04T00:00:00.000Z");
 

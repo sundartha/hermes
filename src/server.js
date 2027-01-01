@@ -4,6 +4,7 @@ import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as speicher from "./store/eingang.js";
 import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten } from "./anrufdaten/eingang.ts";
+import { macheBetriebsdaten } from "./betrieb/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
@@ -71,7 +72,8 @@ import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten };
+const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...betriebsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

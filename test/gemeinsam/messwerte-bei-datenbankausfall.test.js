@@ -30,6 +30,8 @@ const DATENBANKZUSTAND = [
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
+const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
+const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
 const { wackeligeWarteschlange } = await import("./pgboss-umgebung.js");
 
 function stelleUhrAuf(zeitpunkt) {
@@ -133,7 +135,7 @@ function haengendeDatenbankFuerMessung(t, fristMs = EXPORT_FRIST_MS) {
 test("Fällt die Datenbank aus, fehlen die Anrufe des Tages im Export, statt mit dem alten Wert weiterzulaufen, und nach dem Ausfall stimmen sie wieder", ZEITGRENZE, async (t) => {
   stelleUhrAuf("2027-04-01T12:00:00.000Z");
   await legeAngenommenenAnrufAn("vor-dem-ausfall", "2027-04-01T09:00");
-  const naechsterExport = await starteMessung(t, { tagessummen: speicher.tagessummen });
+  const naechsterExport = await starteMessung(t, { tagessummen: betriebsdaten.tagessummen });
   const datenbank = datenbankAusfall(t);
   assert.equal(angenommen(await naechsterExport()), 1, "Anrufe vor dem Ausfall");
 
@@ -187,7 +189,7 @@ test("Fällt die Datenbank aus, fehlt die Länge der Warteschlange im Export, st
 test("Hängt die Datenbank beim Lesen der Tageszahlen, kommen die übrigen Messwerte trotzdem an, keine Verbindung bleibt belegt, und Hermes ist gesund", ZEITGRENZE, async (t) => {
   stelleUhrAuf("2027-04-04T12:00:00.000Z");
   await legeAngenommenenAnrufAn("vor-dem-haengen", "2027-04-04T09:00");
-  const naechsterExport = await starteMessung(t, { tagessummen: speicher.tagessummen });
+  const naechsterExport = await starteMessung(t, { tagessummen: betriebsdaten.tagessummen });
   assert.equal(angenommen(await naechsterExport()), 1, "Anrufe, bevor die Datenbank hängt");
   const sendeBisZurFrist = haengendeDatenbankFuerMessung(t);
 
@@ -231,7 +233,7 @@ test("Antwortet die Datenbank nicht auf die Frage nach den Wochenwerten der Kund
   await laufendesHermes().db.query(
     "INSERT INTO kundenkennzahl (zeitraum, kennzahl, merkmal, auspraegung, zaehler, nenner) VALUES ('2027-03-29', 'kunden_mit_ergebnis', 'gesamt', 'gesamt', 3, 4)",
   );
-  const naechsterExport = await starteMessung(t, { kundenkennzahlen: speicher.kundenkennzahlen });
+  const naechsterExport = await starteMessung(t, { kundenkennzahlen: betriebsdaten.kundenkennzahlen });
   const zahlende = (werte) => werte[ZAHLENDE_KUNDEN]?.punkte.map(({ asDouble, asInt }) => Number(asDouble ?? asInt));
   assert.deepEqual(zahlende(await naechsterExport()), [4], "zahlende Kunden, bevor die Datenbank hängt");
   const sendeBisZurFrist = haengendeDatenbankFuerMessung(t);
