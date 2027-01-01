@@ -14,12 +14,13 @@ const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
+const RUECKFRAGE_UEBER_ALLE_KUNDEN = "src/consult/ueber-alle-kunden.ts";
 const ABRECHNUNG_UEBER_ALLE_KUNDEN = "src/billing/ueber-alle-kunden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
-  "src/betrieb/anrufstaende.ts",
   "src/betrieb/kundenkennzahlen-sql.ts",
   "src/betrieb/tagessummen-sql.ts",
   ABRECHNUNG_UEBER_ALLE_KUNDEN,
+  RUECKFRAGE_UEBER_ALLE_KUNDEN,
   NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
   "src/store/anrufkosten-sql.ts",
@@ -31,7 +32,7 @@ const LESER_UEBER_ALLE_KUNDEN = [
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/consult/eingang.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
 
 const karte = karteAus(echteKarte());
 
@@ -71,13 +72,17 @@ for (const von of GESPERRTE_WEGE) {
   });
 }
 
-for (const von of [NUMMERN_UEBER_ALLE_KUNDEN, ABRECHNUNG_UEBER_ALLE_KUNDEN]) {
-  test(`Lesen über alle Kunden: ${von} darf die Funktion importieren`, () => {
-    assert.deepEqual(alleBefunde(von, UEBER_ALLE_KUNDEN), []);
+for (const [bereich, datei] of [
+  ["den Nummern", NUMMERN_UEBER_ALLE_KUNDEN],
+  ["der Rückfrage", RUECKFRAGE_UEBER_ALLE_KUNDEN],
+  ["der Abrechnung", ABRECHNUNG_UEBER_ALLE_KUNDEN],
+]) {
+  test(`Lesen über alle Kunden: bei ${bereich} darf nur ${datei} die Funktion importieren`, () => {
+    assert.deepEqual(alleBefunde(datei, UEBER_ALLE_KUNDEN), []);
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufstände, Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten der Abrechnung, Nummern, Anrufsuche, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenmails, Auflegen offener Leitungen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten der Abrechnung, Rückfrage, Nummern, Anrufsuche, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenmails, Auflegen offener Leitungen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });

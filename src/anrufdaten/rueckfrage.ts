@@ -1,34 +1,11 @@
-import { z } from "zod";
-
-import { LEITUNGSPLATZ_DB_FRIST_MS, offeneRueckfrage, type GespeicherteRueckfrage } from "../begriffe/eingang.ts";
+import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../store/eingang.js";
 import type { Laeufer } from "./typen.ts";
 
-export interface Verbindungen {
-  lesend: Laeufer;
-  schreibend: Laeufer;
-}
-
-interface RueckfrageStand {
-  consult: GespeicherteRueckfrage | null;
-  status: string | null;
-  auswertung?: string | null;
-}
-
 export interface RueckfrageAblage {
-  rueckfrageGelesen: (callId: string, tenantId: string, nachKennung: string | null | undefined) => Promise<RueckfrageStand>;
   zustellungSchreiben: (callId: string, tenantId: string, eventId: string) => Promise<void>;
 }
 
-const ZEILEN = z.array(
-  z.object({
-    status: z.string(),
-    consults: z.custom<GespeicherteRueckfrage[] | null>(),
-    auswertung: z.string().nullable(),
-  }),
-);
-
-const LESEN_SQL = `SELECT status, consults, auswertung FROM call WHERE id = $1`;
 const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     SELECT jsonb_agg(
       CASE WHEN eintrag.value->>'id' = $2 AND eintrag.value->>'status' = 'open'
@@ -38,20 +15,8 @@ const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality))
   WHERE id = $1 AND jsonb_typeof(consults) = 'array'`;
 
-export function macheRueckfrage({ lesend, schreibend }: Verbindungen): RueckfrageAblage {
+export function macheRueckfrage(schreibend: Laeufer): RueckfrageAblage {
   return {
-    rueckfrageGelesen: async (callId, tenantId, nachKennung) => {
-      const { rows } = await lesend.withClient((client) =>
-        imMandantenArbeit(client, { tenantId, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => client.query(LESEN_SQL, [callId])),
-      );
-      const [zeile] = ZEILEN.parse(rows);
-      if (!zeile) return { consult: null, status: null };
-      return {
-        consult: offeneRueckfrage(zeile.consults, nachKennung),
-        status: zeile.status,
-        auswertung: zeile.auswertung,
-      };
-    },
     zustellungSchreiben: async (callId, tenantId, eventId) => {
       await schreibend.withClient((client) =>
         imMandantenArbeit(client, { tenantId, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () =>

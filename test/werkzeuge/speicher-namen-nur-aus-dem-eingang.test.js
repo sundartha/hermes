@@ -12,7 +12,8 @@ const meldungen = async (quelltext) => (await meldungenIn(DATEI, quelltext)).map
 for (const [fall, quelltext] of [
   ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
   ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
-  ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
+  ["das Lesen der Rückfrage am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
+  ["das Lesen der Anrufstände, auf die Rückfragen warten, am übergebenen store", 'export const lies = (store) => store.anrufStaende(["call_1"]);\n'],
   ["das Lesen des Anrufs am übergebenen store", 'export const lies = (store) => store.leseCall("call_1");\n'],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
@@ -42,9 +43,14 @@ for (const [fall, name, quelltext] of [
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.mandantSperreGelesen(kunde);\n`,
   ],
   [
-    "eine Funktion der Anrufdaten am selbst importierten Speicher",
+    "das Lesen der Rückfrage am selbst importierten Speicher",
     "rueckfrageGelesen",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.rueckfrageGelesen("call_1", "kunde_1", null);\n`,
+  ],
+  [
+    "das Lesen der Anrufstände, auf die Rückfragen warten, am selbst importierten Speicher",
+    "anrufStaende",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.anrufStaende(["call_1"]);\n`,
   ],
   [
     "das Lesen des Anrufs am selbst importierten Speicher",
