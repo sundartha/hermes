@@ -16,9 +16,9 @@ import {
   type KundenStripe,
   type KycStufe,
 } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
+import type { Laeufer, Verbindung } from "./verbindung.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
@@ -86,10 +86,6 @@ const STRIPE_SCHLUESSEL = Object.freeze({
 
 const unbestaetigtSql = (mandant: string): string =>
   `EXISTS (SELECT 1 FROM account k WHERE k.tenant_id = ${mandant} AND k.kauf_unbestaetigt) AS unbestaetigt`;
-
-interface Laeufer {
-  withClient: <Ergebnis>(arbeit: (client: Verbindung) => Promise<Ergebnis>) => Promise<Ergebnis>;
-}
 
 interface KundenSperre {
   kycReached: (minLevel: KycStufe) => boolean;
@@ -315,7 +311,7 @@ function macheAnmeldung(runner: Laeufer, schreiben: Schreiben): MandantAnmeldung
   };
 }
 
-export function macheMandantSql({ runner, schreiber = runner }: { runner: Laeufer; schreiber?: Laeufer }): MandantLeser & MandantSchreiber & MandantAnmeldung {
+export function macheMandantSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): MandantLeser & MandantSchreiber & MandantAnmeldung {
   const schreiben: Schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
   return { ...macheLeser(runner), ...macheSchreiber(schreiben), ...macheAnmeldung(runner, schreiben) };

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const MANDANT_SPERRE = "t_k9_sperre";
 const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
@@ -11,7 +12,7 @@ const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespa
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 

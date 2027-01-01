@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe } from "node:test";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { inPage } from "./neuer-kundenbereich-blatt.js";
 import {
-  NUMBER_SHOWN, PAGE, SKIP, TAB_AND_CLOCK, answerStateWith, comeBackAfterAMinute, lookWhen, notActivated, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
+  NUMBER_SHOWN, PAGE, SKIP, TAB_AND_CLOCK, answerStateWith, comeBackAfterAMinute, lookWhen, notActivated, openAccountTab, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown,
 } from "./neuer-kundenbereich-im-browser.js";
 import { PENDING, SUBSCRIPTION_ENDED } from "./neuer-kundenbereich-nach-kauf.js";
 
@@ -96,14 +97,14 @@ const TOUCHED = atBothEndsOfFloating(`() => {
   return [...surroundings.filter(([, element]) => gapTo(element.getBoundingClientRect()) <= 0).map(([name]) => name), ...(cutOff ? ["Fensterrand"] : [])];
 }`);
 
-async function withMessage({ message: { page, given, title, arrive = () => null }, size, lang }, check) {
-  await withTab({ ...given, size, lang }, async (tab) => {
-    assert.equal(await tab.open(page), HTTP_OK);
-    await arrive(tab);
-    await lookWhen(tab, `„${title[lang]}“ steht da`, textIsShown(title[lang]));
-    await check(tab);
-  });
-}
+const { onResized, describePages } = resizablePages(async ({ size, lang, situation }) => {
+  const { page, given, title, arrive = () => null } = [FAILURE, ...OTHER_MESSAGES].find((message) => message.title[lang] === situation);
+  const tab = await openAccountTab({ ...given, size, lang });
+  assert.equal(await tab.open(page), HTTP_OK);
+  await arrive(tab);
+  await lookWhen(tab, `„${title[lang]}“ steht da`, textIsShown(title[lang]));
+  return tab;
+});
 
 describe("Kundenbereich /app im breiten Fenster: Der Flügel verdeckt keine Meldung", { skip: SKIP }, () => {
   before(startAccountSite);
@@ -113,18 +114,18 @@ describe("Kundenbereich /app im breiten Fenster: Der Flügel verdeckt keine Meld
     for (const lang of ["de", "en"]) {
       const where = `${size.width} × ${size.height} px, „${message.title[lang]}“`;
 
-      test(`${where}: Der Flügel hält mindestens ${BREATHING_ROOM_PX} px Abstand zur Überschrift`, async () => {
-        await withMessage({ message, size, lang }, async (tab) => {
-          const gap = Math.min(...(await tab.evaluate(GAPS_TO_TITLE)));
-          assert.ok(gap >= BREATHING_ROOM_PX, `Zwischen Flügel und Überschrift sind ${gap} px, mindestens ${BREATHING_ROOM_PX} px sollen es sein (negativ heißt überschnitten)`);
-        });
+      const view = { situation: message.title[lang], lang, size };
+
+      onResized(`${where}: Der Flügel hält mindestens ${BREATHING_ROOM_PX} px Abstand zur Überschrift`, view, async (tab) => {
+        const gap = Math.min(...(await tab.evaluate(GAPS_TO_TITLE)));
+        assert.ok(gap >= BREATHING_ROOM_PX, `Zwischen Flügel und Überschrift sind ${gap} px, mindestens ${BREATHING_ROOM_PX} px sollen es sein (negativ heißt überschnitten)`);
       });
 
-      test(`${where}: Der Flügel ist ganz im Fenster und berührt weder Büste noch Knopf noch Borte`, async () => {
-        await withMessage({ message, size, lang }, async (tab) => {
-          assert.deepEqual((await tab.evaluate(TOUCHED)).flat(), [], "Das berührt der Flügel");
-        });
+      onResized(`${where}: Der Flügel ist ganz im Fenster und berührt weder Büste noch Knopf noch Borte`, view, async (tab) => {
+        assert.deepEqual((await tab.evaluate(TOUCHED)).flat(), [], "Das berührt der Flügel");
       });
     }
   }
+
+  describePages();
 });

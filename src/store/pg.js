@@ -18,8 +18,6 @@ import {
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { macheMandantSql } from "./mandant-sql.ts";
-import { macheKundeSql } from "./kunde-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheAnrufeSql } from "./anrufe.js";
@@ -133,8 +131,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
-    ...kundeMethoden(optionen),
-    ...mandantMethoden({ runner, schreiber }),
     ...meldungStartnummerMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
 
@@ -439,50 +435,6 @@ function minutenpaketMethoden({ runner, schreiber }) {
     minutenpaketStornieren: pakete.minutenpaketStornieren,
     zusatzminuten: pakete.zusatzminuten,
     paketrestMitnehmen: pakete.paketrestMitnehmen,
-  };
-}
-
-function kundeMethoden(optionen) {
-  const kunde = macheKundeSql(optionen);
-  return {
-    kunde: kunde.kunde,
-    kundeMitAbo: kunde.kundeMitAbo,
-    kundeOderRueckfall: kunde.kundeOderRueckfall,
-    tenantContext: kunde.tenantContext,
-    tenantPrivateNumber: kunde.tenantPrivateNumber,
-    resolveProfile: kunde.resolveProfile,
-    ensureTenant: kunde.ensureTenant,
-    setTenantGeo: kunde.setTenantGeo,
-    identitaetSetzenFallsLeer: kunde.identitaetSetzenFallsLeer,
-    updateSettings: kunde.updateSettings,
-    setProfile: kunde.setProfile,
-    deleteProfile: kunde.deleteProfile,
-  };
-}
-
-function mandantMethoden({ runner, schreiber }) {
-  const mandant = macheMandantSql({ runner, schreiber });
-  return {
-    mandantSperreGelesen: mandant.mandantSperreGelesen,
-    kycReached: mandant.kycReached,
-    tenantActiveSubscriber: mandant.tenantActiveSubscriber,
-    tenantInactive: mandant.tenantInactive,
-    tenantSuspendedAt: mandant.tenantSuspendedAt,
-    aboGelesen: mandant.aboGelesen,
-    tenantSubscription: mandant.tenantSubscription,
-    contractEndCleanupPending: mandant.contractEndCleanupPending,
-    mandantenSperren: mandant.mandantenSperren,
-    bestandsKundennummern: mandant.bestandsKundennummern,
-    tenantsPendingContractEndCleanup: mandant.tenantsPendingContractEndCleanup,
-    findTenantByCustomer: mandant.findTenantByCustomer,
-    setKycLevel: mandant.setKycLevel,
-    setSuspendedAtIfAbsent: mandant.setSuspendedAtIfAbsent,
-    clearSuspendedAt: mandant.clearSuspendedAt,
-    setTenantStripe: mandant.setTenantStripe,
-    setTenantSubscription: mandant.setTenantSubscription,
-    setContractEndCleanupPending: mandant.setContractEndCleanupPending,
-    stripeKundeSetzenFallsLeer: mandant.stripeKundeSetzenFallsLeer,
-    mandantZuAnmeldung: mandant.mandantZuAnmeldung,
   };
 }
 

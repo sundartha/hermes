@@ -23,7 +23,8 @@ import {
   HTTP_UNAUTHORIZED,
   normalizeEmail,
 } from "../utils/eingang.ts";
-import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
+import { kaufBestaetigen } from "../kundendaten/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";

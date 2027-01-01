@@ -1,9 +1,11 @@
 import { z } from "zod";
 
-import { defaultSettings } from "./leerzustaende.js";
+import type { Kundeneinstellungen } from "../begriffe/eingang.ts";
 import { mitRueckfallHinweis } from "../i18n/eingang.ts";
+import { defaultSettings } from "../store/eingang.js";
+import type { Verbindung } from "./verbindung.ts";
 
-const SPALTE_JE_SCHLUESSEL = Object.freeze({
+const SPALTE_JE_SCHLUESSEL: Readonly<Record<string, string>> = Object.freeze({
   agentName: "agent_name",
   greeting: "greeting",
   allowCalendar: "allow_calendar",
@@ -36,7 +38,7 @@ const SCHLUESSEL_REIHE = Object.keys(SPALTE_JE_SCHLUESSEL);
 const SPALTEN = SCHLUESSEL_REIHE.map((key) => SPALTE_JE_SCHLUESSEL[key]);
 const ERSTER_WERT_PLATZHALTER = 2;
 
-export function rowToSettings(gelesen) {
+export function rowToSettings(gelesen: unknown): Kundeneinstellungen {
   const zeile = EINSTELLUNGSZEILE.parse(gelesen);
   return {
     agentName: zeile.agent_name,
@@ -53,8 +55,12 @@ export function rowToSettings(gelesen) {
   };
 }
 
-export async function einstellungenUpsert(client, tenantId, { settings, schluessel }) {
-  const vorgaben = defaultSettings();
+export async function einstellungenUpsert(
+  client: Verbindung,
+  tenantId: string,
+  { settings, schluessel }: { settings: Record<string, unknown>; schluessel: readonly string[] },
+): Promise<unknown> {
+  const vorgaben: Record<string, unknown> = defaultSettings();
   const werte = SCHLUESSEL_REIHE.map((key) => settings[key] ?? vorgaben[key]);
   const platzhalter = SPALTEN.map((spalte, index) => `$${String(index + ERSTER_WERT_PLATZHALTER)}`);
   const setzen = schluessel.flatMap((key) => {

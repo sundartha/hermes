@@ -1,5 +1,6 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
+import { kundendaten } from "../kundendaten/eingang.ts";
 import * as store from "../store/eingang.js";
 import {
   aufgabenText,
@@ -67,7 +68,7 @@ const EIGENE_SEITE = ["assistant", "customer"];
 const aufgabenAus = (ergebnis) => (ergebnis.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
 
 export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
-  const ctx = kunde ?? (await store.tenantContext(call.tenantId));
+  const ctx = kunde ?? (await kundendaten.tenantContext(call.tenantId));
   const settings = ctx.settings;
   const owner = ctx.ownerName;
   if (!settings.allowSummaries) return null;

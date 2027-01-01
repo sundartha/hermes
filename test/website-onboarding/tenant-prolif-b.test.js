@@ -1,11 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore } from "../../src/store/pg.js";
 import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { checkSubAlreadyMerged } from "../../src/kundenkonto/onboard-guard.js";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { postJson } from "../anrufe/routen-server.js";

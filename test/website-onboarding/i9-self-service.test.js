@@ -135,6 +135,20 @@ test("(b) Einstellungen: B wählt Namen und Stil aus dem Katalog, sieht sie dana
   assert.equal((await einstellungenVon(b.tenantId)).agentStyle, null, "null setzt auf den Standard zurueck");
 });
 
+test("Nennt ein Kunde beim Speichern einen anderen Kunden in Adresse und Inhalt, ändern sich nur seine eigenen Einstellungen", async () => {
+  const angreifer = await kundeMit("active", "sub-fremde-kennung");
+  const anderer = await kundeMit("active", "sub-bleibt-gleich", { settings: { agentName: "Iris" } });
+
+  const { status } = await anfrage("POST", `${SETTINGS}?tenantId=${anderer.tenantId}`, {
+    ...angreifer,
+    body: { tenantId: anderer.tenantId, agentName: "Boese" },
+  });
+
+  assert.equal(status, 200);
+  assert.equal((await einstellungenVon(anderer.tenantId)).agentName, "Iris", "der andere Kunde behält seinen Agentennamen");
+  assert.equal((await einstellungenVon(angreifer.tenantId)).agentName, "Boese", "gespeichert wird beim angemeldeten Kunden");
+});
+
 for (const [methode, pfad] of [
   ["GET", STATE],
   ["GET", "/api/self-service/billing/return?session_id=cs_b"],

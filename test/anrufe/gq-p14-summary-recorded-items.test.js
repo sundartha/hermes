@@ -4,6 +4,7 @@ import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const OWNER = "Jonas Beispiel";
 const GOAL = "Inspektionstermin fuer das Fahrzeug vereinbaren";
@@ -63,7 +64,7 @@ await saeeBestand(
 );
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
-store = await import("../../src/store/eingang.js");
+store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 sprachdienste = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste();
 
 after(async () => {

@@ -6,6 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { adresseFuer, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { aboMitFreienMinuten, KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -58,14 +59,14 @@ export async function starteAnrufansicht(t) {
   if (!db) return null;
   const modell = await starteUebersetzer();
   t.after(() => modell.close());
-  const [speicher, { makeReadRoutes }, { erzeugeTexte }] = await importNachKonfiguration(
+  const [modul, { makeReadRoutes }, { erzeugeTexte }] = await importNachKonfiguration(
     { ANTHROPIC_BASE_URL: modell.url },
     { store: pgSpeicherKonfiguration(db.adresse), llm: { anthropicApiKey: "test-anrufansicht" } },
     () => import("../../src/store/eingang.js"),
     () => import("../../src/anrufe/routen/api-read.ts"),
     () => import("../../src/anrufe/eingang.ts"),
   );
-  await speicher.oeffneSpeicher();
+  const speicher = await oeffneSpeicherAn(modul);
   const verwaltung = new pg.Client({ connectionString: adresseFuer(process.env[POSTGRES_VARIABLE], new URL(db.adresse).pathname.slice(1)) });
   verwaltung.on("error", () => {});
   await verwaltung.connect();

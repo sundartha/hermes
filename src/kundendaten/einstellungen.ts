@@ -1,6 +1,6 @@
-import { defaultSettings } from "../leerzustaende.js";
-import { PERSONA_STYLE_IDS, hasInboundNotice } from "../../i18n/eingang.ts";
-import type { Kundeneinstellungen } from "../../begriffe/eingang.ts";
+import { defaultSettings } from "../store/eingang.js";
+import { PERSONA_STYLE_IDS, hasInboundNotice } from "../i18n/eingang.ts";
+import type { Kundeneinstellungen } from "../begriffe/eingang.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
