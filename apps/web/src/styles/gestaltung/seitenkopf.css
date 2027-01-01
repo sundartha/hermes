@@ -1,0 +1,126 @@
+/* Der gestaltete Kopf einer Unterseite: Logo, Überschrift (h1) und Inhalt beginnen auf derselben Linie (--rand), unter der Überschrift
+   steht eine goldene Zeile (.seitenkopf-zeile), daneben eine Figur auf der Borte (.seitenkopf-motiv).
+   Die Seite gibt dem Band die Klassen „titelband seitenkopf“ und nennt ihr Bild in --kopf und dessen Seitenverhältnis in --seite.
+   Die Regeln nennen .titelband mit, damit sie unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
+body:has(.seitenkopf) > .kopf,
+.seitenkopf,
+.seitenkopf ~ * {
+  --rand: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  --gold: #e3b96a;
+  /* Das Korn der Startseite, fertig gemischt über der Farbe: mix-blend-mode kostet auf so langen Flächen beim Scrollen. */
+  --korn-dunkel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Die mittlere Farbe der Kopfleiste mit ihrem Korn, hell und unter dem Schleier. Ändert sich das Korn, ändern sich beide. */
+body.neu:has(.seitenkopf) {
+  --grund: #4c1e29;
+  --grund-dunkel: #2c1118;
+}
+
+/* Die Kopfleiste geht ohne Kante in das Band über und beginnt auf derselben Linie. */
+body:has(.seitenkopf) > .kopf {
+  padding-inline: var(--rand);
+  background: var(--aubergine) var(--korn-dunkel);
+}
+
+.titelband.seitenkopf {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template: "titel titel" auto "zeile motiv" 1fr / minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  padding: 1.375rem var(--rand) 0;
+  background-image: var(--korn-dunkel);
+}
+
+.titelband.seitenkopf > * {
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+
+.titelband.seitenkopf > h1 {
+  grid-area: titel;
+  font-size: clamp(2rem, 11vw, 3rem);
+  line-height: 1;
+  hyphens: manual;
+}
+
+.titelband.seitenkopf > .seitenkopf-zeile {
+  grid-area: zeile;
+  padding: 0.375rem 0 1.625rem;
+  font: italic 400 clamp(1.375rem, 6.4vw, 1.75rem) / 1.08 var(--serif);
+  color: var(--gold);
+  text-wrap: balance;
+}
+
+.seitenkopf-motiv {
+  display: block;
+  flex: none;
+  aspect-ratio: var(--seite);
+  background: var(--kopf) center bottom / contain no-repeat;
+}
+
+/* Die Figur schaut zur Überschrift. */
+.seitenkopf > .seitenkopf-motiv {
+  grid-area: motiv;
+  align-self: end;
+  height: 6.75rem;
+  margin-top: -0.75rem;
+  scale: -1 1;
+}
+
+/* ---------------------------------------------------------------- Halber Bildschirm und Tablet */
+@media (min-width: 560px) {
+  body:has(.seitenkopf) > .kopf,
+  .seitenkopf,
+  .seitenkopf ~ * {
+    --rand: max(2rem, 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+
+  .titelband.seitenkopf {
+    grid-template: "titel motiv" 1fr "zeile motiv" auto / minmax(0, 1fr) auto;
+    padding-top: 1.75rem;
+  }
+
+  .titelband.seitenkopf > h1 {
+    align-self: end;
+    font-size: clamp(3rem, 7.4vw, 5rem);
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+
+  .titelband.seitenkopf > .seitenkopf-zeile {
+    padding: 0.5rem 0 2rem;
+    font-size: clamp(1.75rem, 3.6vw, 2.5rem);
+  }
+
+  .seitenkopf > .seitenkopf-motiv {
+    height: clamp(10rem, 23vw, 14rem);
+    margin: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- Ab 1000 px */
+@media (min-width: 1000px) {
+  /* Dieselben Kanten wie die Startseite und ihr Fuß (.wrap in startseite/desktop/grund.css). */
+  body:has(.seitenkopf) > .kopf,
+  .seitenkopf,
+  .seitenkopf ~ * {
+    --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+    --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
+  }
+
+  .titelband.seitenkopf {
+    padding-top: 1.5rem;
+  }
+
+  /* Einzeilig passt die Überschrift der AGB schon hier. */
+  .titelband.seitenkopf > h1 {
+    font-size: clamp(3rem, 5.6vw, 5rem);
+  }
+
+  .seitenkopf > .seitenkopf-motiv {
+    height: 12rem;
+  }
+}

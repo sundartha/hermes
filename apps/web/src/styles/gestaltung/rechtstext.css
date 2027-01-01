@@ -2,14 +2,11 @@
    mit dem Zettel, gebaut wie auf der Seite Minutenverbrauch, und der Fuß als Tafel (startseite/desktop/fuss.css).
    Gastgeber ist die Büste aus dem Fuß. Schmal steht sie oben im Band auf der Borte. Ab 1000 px, wenn das Fenster hoch genug ist,
    steht sie links in einer Nische, im Band ist dann der Flügel.
-   Die Regeln nennen .titelband oder .seite mit, damit sie unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
-body:has(.rt) > .kopf,
-.rt-band,
+   Kopfleiste, Band, Überschrift, goldene Zeile und Figur kommen aus seitenkopf.css. Die Regeln für das Band nennen hier .titelband
+   oder .seite mit, damit sie seitenkopf.css, unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
+
+/* Das Korn des Papiers, wie --korn-dunkel fertig gemischt (seitenkopf.css). */
 .rt {
-  --rand: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
-  --gold: #e3b96a;
-  /* Das Korn der Startseite, fertig gemischt über der Farbe: mix-blend-mode kostet auf so langen Flächen beim Scrollen. */
-  --korn-dunkel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
   --korn-hell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .29  0 0 0 0 .2  0 0 0 0 .08  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -28,69 +25,10 @@ body:has(.rt) > .kopf,
   --seite: 319 / 560;
 }
 
-.rt-gast {
-  display: block;
-  flex: none;
-  aspect-ratio: var(--seite);
-  background: var(--kopf) center bottom / contain no-repeat;
-}
-
-/* ---------------------------------------------------------------- Kopfleiste und Band */
-
-/* Die mittlere Farbe der Kopfleiste mit ihrem Korn, hell und unter dem Schleier. Ändert sich das Korn, ändern sich beide. */
-body.neu:has(.rt) {
-  --grund: #4c1e29;
-  --grund-dunkel: #2c1118;
-}
-
-/* Die Kopfleiste geht ohne Kante in das Band über und beginnt auf derselben Linie. */
-body:has(.rt) > .kopf {
-  padding-inline: var(--rand);
-  background: var(--aubergine) var(--korn-dunkel);
-}
-
-.titelband.rt-band {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  grid-template: "titel titel" auto "wozu gast" 1fr / minmax(0, 1fr) auto;
-  column-gap: 1rem;
-  padding: 1.375rem var(--rand) 0;
-  background-image: var(--korn-dunkel);
-}
-
-.titelband.rt-band > * {
-  width: auto;
-  max-width: none;
-  margin: 0;
-}
-
-.seite .titelband.rt-band > h1 {
-  grid-area: titel;
-  font-size: clamp(2rem, 11vw, 3rem);
-  line-height: 1;
-  hyphens: manual;
-}
-
-.seite .titelband.rt-band > .rt-wozu {
-  grid-area: wozu;
-  padding: 0.375rem 0 1.625rem;
-  font: italic 400 clamp(1.375rem, 6.4vw, 1.75rem) / 1.08 var(--serif);
-  color: var(--gold);
-  text-wrap: balance;
-}
-
-/* Die Büste schaut zur Überschrift. */
-.rt-band > .rt-gast {
-  grid-area: gast;
-  align-self: end;
-  height: 6.75rem;
-  margin-top: -0.75rem;
-  scale: -1 1;
-}
+/* ---------------------------------------------------------------- Was das Band anders macht als seitenkopf.css */
 
 /* Die zweite Zeile dieser Überschrift reicht am Handy bis über den Hut. */
-.rt-terms > .rt-gast {
+.titelband.rt-terms > .seitenkopf-motiv {
   margin-top: 0;
 }
 
@@ -325,34 +263,6 @@ body:has(.rt) > .kopf {
 
 /* ---------------------------------------------------------------- Halber Bildschirm und Tablet */
 @media (min-width: 560px) {
-  body:has(.rt) > .kopf,
-  .rt-band,
-  .rt {
-    --rand: max(2rem, 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right));
-  }
-
-  .titelband.rt-band {
-    grid-template: "titel gast" 1fr "wozu gast" auto / minmax(0, 1fr) auto;
-    padding-top: 1.75rem;
-  }
-
-  .seite .titelband.rt-band > h1 {
-    align-self: end;
-    font-size: clamp(3rem, 7.4vw, 5rem);
-    line-height: 0.98;
-    text-wrap: balance;
-  }
-
-  .seite .titelband.rt-band > .rt-wozu {
-    padding: 0.5rem 0 2rem;
-    font-size: clamp(1.75rem, 3.6vw, 2.5rem);
-  }
-
-  .rt-band > .rt-gast {
-    height: clamp(10rem, 23vw, 14rem);
-    margin: 0;
-  }
-
   .rt-wand {
     padding-top: 1.75rem;
   }
@@ -396,27 +306,6 @@ body:has(.rt) > .kopf {
 
 /* ---------------------------------------------------------------- Ab 1000 px */
 @media (min-width: 1000px) {
-  /* Dieselben Kanten wie die Startseite und ihr Fuß (.wrap in startseite/desktop/grund.css). */
-  body:has(.rt) > .kopf,
-  .rt-band,
-  .rt {
-    --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
-    --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
-  }
-
-  .titelband.rt-band {
-    padding-top: 1.5rem;
-  }
-
-  .rt-band > .rt-gast {
-    height: 12rem;
-  }
-
-  /* Einzeilig passt die Überschrift der AGB schon hier. */
-  .seite .titelband.rt-band > h1 {
-    font-size: clamp(3rem, 5.6vw, 5rem);
-  }
-
   .rt-blatt {
     --polster: clamp(2rem, 4vw, 4.5rem);
     --polster-oben: 2.5rem;
@@ -620,11 +509,11 @@ body:has(.rt) > .kopf {
 }
 
 @media screen and (min-width: 560px) and (max-width: 999.98px) and (min-height: 760px) {
-  .titelband.rt-band {
+  .seite > .titelband.rt-band {
     padding-top: clamp(0.75rem, 2.4vh, 1.75rem);
   }
 
-  .rt-band > .rt-gast {
+  .titelband.rt-band > .seitenkopf-motiv {
     height: clamp(7rem, min(20vw, 12vh), 12rem);
   }
 
@@ -664,7 +553,7 @@ body:has(.rt) > .kopf {
 
 /* Rechts der Bogen, links über dieselbe Höhe die Wand: Das Verzeichnis ist immer ganz zu sehen. */
 @media screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
-  .titelband.rt-band {
+  .seite > .titelband.rt-band {
     padding-top: 0.75rem;
   }
 
@@ -672,12 +561,12 @@ body:has(.rt) > .kopf {
     font-size: clamp(2.75rem, min(5.6vw, 9vh), 5rem);
   }
 
-  .seite .titelband.rt-band > .rt-wozu {
+  .seite .titelband.rt-band > .seitenkopf-zeile {
     padding: clamp(0.125rem, 0.9vh, 0.5rem) 0 clamp(0.875rem, 3.4vh, 2rem);
     font-size: clamp(1.5rem, min(3.6vw, 4.4vh), 2.5rem);
   }
 
-  .rt-band > .rt-gast {
+  .titelband.rt-band > .seitenkopf-motiv {
     height: clamp(5.5rem, 14vh, 12rem);
   }
 
@@ -749,7 +638,7 @@ body:has(.rt) > .kopf {
 /* Die Nische nimmt die Höhe, die das Verzeichnis oder der Knopf an der Wand übrig lässt. */
 @media screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
   .titelband.rt-band > .rt-fluegel {
-    grid-area: gast;
+    grid-area: motiv;
     align-self: center;
     width: clamp(4rem, min(6.6vw, 9.5vh), 8rem);
     height: auto;
@@ -787,7 +676,7 @@ body:has(.rt) > .kopf {
     box-shadow: 0 0.25rem 0.5rem rgba(20, 6, 10, 0.5);
   }
 
-  .rt-bogen > .rt-gast {
+  .rt-bogen > .seitenkopf-motiv {
     height: min(82%, 118cqw);
   }
 
@@ -803,7 +692,7 @@ body:has(.rt) > .kopf {
     font-size: clamp(1.75rem, min(2.8vw, 3.9vh), 3.25rem);
   }
 
-  .rt-imprint > .rt-gast {
+  .rt-imprint > .seitenkopf-motiv {
     display: none;
   }
 
@@ -822,7 +711,7 @@ body:has(.rt) > .kopf {
     --reihe: 2rem;
   }
 
-  .rt-privacy > .rt-gast {
+  .rt-privacy > .seitenkopf-motiv {
     display: none;
   }
 
@@ -840,7 +729,7 @@ body:has(.rt) > .kopf {
     --reihe: 2rem;
   }
 
-  .rt-terms > .rt-gast {
+  .rt-terms > .seitenkopf-motiv {
     display: none;
   }
 
@@ -883,7 +772,7 @@ body:has(.rt) > .kopf {
     display: none;
   }
 
-  .rt-imprint > .rt-gast {
+  .rt-imprint > .seitenkopf-motiv {
     display: block;
   }
 }
@@ -931,8 +820,8 @@ body:has(.rt) > .kopf {
 
 /* Im niedrigen Fenster stehen Überschrift und Unterzeile in einer Zeile, die Höhe bekommt der Bogen. */
 @media screen and (min-width: 1000px) and (min-height: 720px) and (max-height: 819.98px), screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 819.98px) {
-  .titelband.rt-band {
-    grid-template: "titel wozu gast" auto / auto minmax(0, 1fr) auto;
+  .seite > .titelband.rt-band {
+    grid-template: "titel zeile motiv" auto / auto minmax(0, 1fr) auto;
     column-gap: 1.75rem;
     align-items: end;
     padding-top: 0;
@@ -944,7 +833,7 @@ body:has(.rt) > .kopf {
     white-space: nowrap;
   }
 
-  .seite .titelband.rt-band > .rt-wozu {
+  .seite .titelband.rt-band > .seitenkopf-zeile {
     padding: 0 0 1.125rem;
     font-size: clamp(1.375rem, min(2.4vw, 3.6vh), 2rem);
   }
