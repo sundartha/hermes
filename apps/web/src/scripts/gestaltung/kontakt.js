@@ -1,5 +1,6 @@
 import { CONTACT_WAYS } from "../../lib/kontakt.js";
 import { kopierknopf } from "../startseite/kopierknopf.js";
+import { mailhinweis } from "./mailhinweis.js";
 
 const VERWEIS = `a[href="${CONTACT_WAYS.mailApp}"]`;
 
@@ -10,6 +11,7 @@ export function wireKontakt() {
   let gedruecktAuf;
 
   const beruhigeKopie = kopierknopf({ knopf: karte.querySelector(".kt-adresse button"), quelle: karte.querySelector(".kt-adresse b") });
+  const beruhigeHinweis = mailhinweis({ verweis: karte.querySelector(VERWEIS), hinweis: karte.querySelector(".kt-hinweis") });
 
   document.addEventListener("pointerdown", ({ target }) => {
     gedruecktAuf = target;
@@ -30,4 +32,5 @@ export function wireKontakt() {
   });
 
   karte.addEventListener("close", beruhigeKopie);
+  karte.addEventListener("close", beruhigeHinweis);
 }
