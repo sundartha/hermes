@@ -10,6 +10,8 @@ const FIVE_SECONDS_MS = 5000;
 const ROUNDING_PX = 1;
 const HALF = 2;
 const DESKTOP = Object.freeze({ width: 1440, height: 900 });
+const PHONE = Object.freeze({ width: 375, height: 812 });
+const LARGE_PHONE = Object.freeze({ width: 430, height: 932 });
 const SMALL_PHONE = Object.freeze({ width: 360, height: 640 });
 const SMALL_PHONE_LANDSCAPE = Object.freeze({ width: 640, height: 360 });
 
@@ -18,7 +20,7 @@ const GERMAN = Object.freeze({
   contact: "Kontakt",
   mailApp: "Mail-App",
   card: GERMAN_CARD,
-  hint: "Nichts aufgegangen? Dann ist hier keine Mail-App eingestellt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
+  hint: "Nichts passiert? Dann ist keine Mail\u2011App eingestellt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
 });
 const ENGLISH = Object.freeze({
   lang: "en",
@@ -51,6 +53,17 @@ function cutOffPx(element) {
     if (getComputedStyle(around).overflowY !== "visible") frames.push(around.getBoundingClientRect());
   }
   return Math.max(0, ...frames.flatMap((frame) => [frame.top - top, bottom - frame.bottom]));
+}
+
+function wordsInLastLine(element) {
+  const [text] = element.childNodes;
+  const range = document.createRange();
+  const lines = [...text.data.matchAll(/\S+/g)].map(({ 0: word, index }) => {
+    range.setStart(text, index);
+    range.setEnd(text, index + word.length);
+    return Math.round(range.getBoundingClientRect().top);
+  });
+  return lines.filter((line) => line === lines.at(-1)).length;
 }
 
 const PROGRAM_OPENS = [
@@ -124,6 +137,23 @@ function nothingOpens() {
       await uhrVorstellen(tab, THREE_SECONDS_MS);
       await assertHint(tab, GERMAN.hint);
     }));
+}
+
+function lastLine() {
+  for (const { language, where, size } of [
+    { language: GERMAN, where: "am Computer", size: DESKTOP },
+    { language: GERMAN, where: "am Handy", size: PHONE },
+    { language: ENGLISH, where: "am großen Handy", size: LARGE_PHONE },
+  ]) {
+    test(`In der letzten Zeile des Hinweises steht ${where} (${size.width} px, ${language.lang}) nie ein Wort allein`, () =>
+      withCard({ language, size }, async (tab) => {
+        await clickMailApp(tab, language);
+        await uhrVorstellen(tab, THREE_SECONDS_MS);
+        await assertHint(tab, language.hint);
+        const words = await tab.evaluate(`(${wordsInLastLine})(${HINT_ELEMENT})`);
+        assert.ok(words > 1, `In der letzten Zeile steht ${words} Wort`);
+      }));
+  }
 }
 
 function programOpens() {
@@ -212,6 +242,7 @@ describe("Kontakt: „Mail-App“ auf der Karte „Schreib uns“", { skip: SKIP
   after(stopAccountSite);
 
   nothingOpens();
+  lastLine();
   programOpens();
   cardIsClosed();
   smallWindows();

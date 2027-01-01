@@ -34,6 +34,6 @@ export default {
     "kontakt.mailprogramm": "Mail-App",
     "kontakt.kopieren": "Adresse kopieren",
     "kontakt.nichtsAufgegangen":
-      "Nichts aufgegangen? Dann ist hier keine Mail-App eingestellt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
+      "Nichts passiert? Dann ist keine Mail\u2011App eingestellt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
   },
 };
