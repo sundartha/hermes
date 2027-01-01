@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
 import { ABWEICHUNG, Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
-import { jobGelaufen, STAGING_LAEUFE } from "./herkunft.mjs";
+import { jobGelaufen, stagingLaeufeAufMaster } from "./herkunft.mjs";
 import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
@@ -24,8 +24,6 @@ const PIN_VERLETZT = "Ziel-Pin verletzt";
 const ERREICHT = "erreicht";
 const UEBERHOLT = "ueberholt";
 const STAGING = "Staging";
-const LAEUFE_JE_SEITE = 100;
-const LAEUFE_SEITEN_HOECHSTENS = 5;
 const VERGLEICH_HOECHSTENS = 250;
 const DATEIEN_HOECHSTENS = 300;
 const PUSH = "push";
@@ -319,12 +317,10 @@ async function gebauterInSeite(github, laeufe) {
 }
 
 async function letzterGebauterCommit(github) {
-  for (let seite = 1; seite <= LAEUFE_SEITEN_HOECHSTENS; seite++) {
-    const filter = new URLSearchParams({ branch: "master", status: "completed", per_page: String(LAEUFE_JE_SEITE), page: String(seite) });
-    const { status, daten } = await github.lesen(STAGING_LAEUFE + "?" + filter.toString());
+  for await (const { status, daten } of stagingLaeufeAufMaster(github)) {
     if (status !== HTTP_OK || !Array.isArray(daten?.workflow_runs)) return null;
     const gefunden = await gebauterInSeite(github, daten.workflow_runs);
-    if (gefunden !== null || daten.workflow_runs.length < LAEUFE_JE_SEITE) return gefunden;
+    if (gefunden !== null) return gefunden;
   }
   return null;
 }

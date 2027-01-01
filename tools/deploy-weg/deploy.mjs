@@ -9,6 +9,7 @@ const HTTP_ABGELEHNT_AB = 400;
 const HTTP_SERVERFEHLER_AB = 500;
 const API = "api";
 const LIVE = "live";
+export const AUSGANG = Object.freeze({ live: LIVE, gescheitert: "gescheitert", offen: "offen" });
 const ROTE_ENDZUSTAENDE = new Set([
   "build_failed",
   "update_failed",
@@ -110,26 +111,29 @@ async function deployBeauftragen(kontext, { dienst, commit, bekannt, start }) {
   kontext.ausgabe.melde("deploy_beauftragt", { dienst, commit, http: status });
   if (eindeutigAbgelehnt(status)) {
     kontext.ausgabe.melde("abbruch_http", { schritt: "deploy_auftrag", http: status });
-    return null;
+    return { ausgang: AUSGANG.gescheitert };
   }
-  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return daten.id;
-  return neuenDeploySuchen(kontext, { dienst, commit, bekannt, start });
+  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return { id: daten.id };
+  const id = await neuenDeploySuchen(kontext, { dienst, commit, bekannt, start });
+  return id === null ? { ausgang: AUSGANG.offen } : { id };
 }
 
 async function deployAbbrechen({ render, ausgabe }, { id, dienst, commit }) {
   const { status } = await render.abbrechen(id);
   ausgabe.melde("deploy_abgebrochen", { id, http: status });
-  if (status !== HTTP_OK) ausgabe.melde("abbruch_nicht_angenommen", { dienst, commit });
+  if (status === HTTP_OK) return AUSGANG.gescheitert;
+  ausgabe.melde("abbruch_nicht_angenommen", { dienst, commit });
+  return AUSGANG.offen;
 }
 
 export async function dienstAusrollen(rahmen, { name: dienst, render, bekannt }, commit) {
   const kontext = { ...rahmen, render };
   const start = kontext.uhr.jetzt();
-  const id = await deployBeauftragen(kontext, { dienst, commit, bekannt, start });
-  if (id === null) return false;
+  const { id, ausgang } = await deployBeauftragen(kontext, { dienst, commit, bekannt, start });
+  if (id === undefined) return ausgang;
   const { live, offen } = await deployEndeAbwarten(kontext, { id, start });
-  if (offen) await deployAbbrechen(kontext, { id, dienst, commit });
-  return live;
+  if (offen) return deployAbbrechen(kontext, { id, dienst, commit });
+  return live ? AUSGANG.live : AUSGANG.gescheitert;
 }
 
 export async function produktionAbwarten(kontext, commit) {
