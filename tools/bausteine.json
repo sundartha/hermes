@@ -253,7 +253,7 @@
     },
     {
       "baustein": "kundenkonto",
-      "zweck": "Login, Mandant zur Anfrage, Rechte, Website-Anmeldung, Portal und Geo.",
+      "zweck": "Anmeldung mit Sitzungen und Login-Bremse, Konten, Mandant zur Anfrage, Rechte, Registrierung, Selbstbedienung mit Kasse, Portal, Prüfprotokoll und Geo.",
       "quellen": [
         "src/kundenkonto/",
         "src/routes/_validation.ts"
@@ -386,7 +386,6 @@
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/precall-briefing.js",
     "src/elevenlabs/research/adapters/exa-search.js",
-    "src/kundenkonto/routen/self-service-routes.js",
     "src/mcp-server.js",
     "src/mcp/mcp-no-tenant.js",
     "src/mcp/mcp-rate-limit.js",

@@ -1,9 +1,13 @@
-import { Router } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
+import type { anrufdaten } from "../../anrufdaten/eingang.ts";
 import {
   EINRICHTUNG_RUFNUMMER,
   findPlan,
   verhaeltnisZuStarter,
+  type AboLesung,
+  type GespeicherterAnruf,
+  type KundenAbo,
 } from "../../begriffe/eingang.ts";
 import {
   seitenSprache,
@@ -15,8 +19,9 @@ import {
   gesprocheneMinuten,
   voiceMinutesOf,
 } from "../../billing/eingang.ts";
-import { config } from "../../config.ts";
+import { config, type MinutenJeTarif } from "../../config.ts";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, nummerStatusText } from "../../i18n/eingang.ts";
+import type { kundendaten } from "../../kundendaten/eingang.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
 import { publicCall, upcomingCalendar } from "../../store/eingang.js";
 import {
@@ -33,6 +38,7 @@ import {
 } from "../../utils/eingang.ts";
 import { betreiberKennzeichen } from "../betreiber.ts";
 import { KAEUFER_EMAIL } from "../kauf-entscheidung.ts";
+import type { makeEmailBerichtigen } from "../kauf-konto.ts";
 import { ADRESSEN, newestAccountIfUnanimousEmail } from "../konten-ablage.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.ts";
@@ -41,7 +47,54 @@ import { makeKasseRoutes } from "./kasse.ts";
 import { makeKaufRueckkehrRoute } from "./kauf-rueckkehr.ts";
 import { makeMinutenpaketRoute } from "./minutenpaket.ts";
 
-function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {
+type Abodienste = Parameters<typeof makeAboVerwaltenRoutes>[0];
+type Kassendienste = Parameters<typeof makeKasseRoutes>[0];
+type Rueckkehrdienste = Parameters<typeof makeKaufRueckkehrRoute>[0];
+type Paketdienste = Parameters<typeof makeMinutenpaketRoute>[0]["dienste"];
+type Abgleichdienste = ReturnType<Abodienste["abgleichDienste"]>;
+
+interface Nummernsicht {
+  number: string | null;
+  numberStatus: string;
+  numberCountry: string | null;
+}
+
+type Kundenspeicher = Pick<
+  typeof kundendaten,
+  "aboGelesen" | "handyBestaetigen" | "handyFensterOeffnen" | "kundeMitAbo" | "privateNummerLoeschen" | "tenantContext" | "updateSettings"
+> &
+  Pick<typeof anrufdaten, "anrufeFuerAnsicht"> &
+  Parameters<typeof upcomingCalendar>[0] & {
+    aktiveNummerVon: (tenantId: string) => Promise<unknown>;
+    nummernsicht: (tenantId: string) => Promise<Nummernsicht>;
+    imArbeitsschritt: <T>(zu: { tenantId: string }, arbeit: () => Promise<T>) => Promise<T>;
+  };
+
+interface Bereichsdienste {
+  store: Kundenspeicher;
+  config: Parameters<typeof minutenpaketAngebot>[0] & { billing: { minutenJeTarif: MinutenJeTarif; paymentCurrency: string } };
+  audit: (aktion: string, req: Request, angaben: string) => unknown;
+  emailBerichtigen: ReturnType<typeof makeEmailBerichtigen>;
+  adminEmails: readonly string[];
+}
+
+type Abhaengigkeiten = Omit<Bereichsdienste, "adminEmails"> &
+  Partial<Pick<Bereichsdienste, "adminEmails">> &
+  Omit<Abodienste, "adminEmails" | "abgleichDienste"> &
+  Omit<Kassendienste, "abgleichDienste"> &
+  Omit<Rueckkehrdienste, "abgleichDienste"> &
+  Paketdienste &
+  Omit<Abgleichdienste, "audit" | "req"> & { webAuthMw: RequestHandler };
+
+interface Ansicht {
+  tenant: string;
+  sprache: string;
+}
+
+function agentView(
+  { number, numberStatus, numberCountry }: Nummernsicht,
+  { ownerName, sprache }: { ownerName: string; sprache: string },
+) {
   return {
     number,
     owner: ownerName,
@@ -51,12 +104,15 @@ function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache
   };
 }
 
-function talkTimeRatioOf({ planSlug, preisKennung }, minutenJeTarif) {
+function talkTimeRatioOf({ planSlug, preisKennung }: KundenAbo, minutenJeTarif: MinutenJeTarif): number | null {
   const plan = planSlug ? findPlan(planSlug) : null;
   return plan && verhaeltnisZuStarter(plan, kontingentFuerTarif(minutenJeTarif, planSlug, preisKennung) ?? null);
 }
 
-async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
+async function paymentView(
+  { config, store }: Bereichsdienste,
+  { tenant, sprache, aboLesung, nummernsicht }: Ansicht & { aboLesung: AboLesung; nummernsicht: Nummernsicht },
+) {
   const { abo, stripe } = aboLesung;
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = abo;
   const { minutenJeTarif } = config.billing;
@@ -85,14 +141,14 @@ const ANGEMELDET = z.object({
   }),
 });
 
-const angemeldeterKunde = (req) => ANGEMELDET.parse(req).tenant;
+const angemeldeterKunde = (req: Request) => ANGEMELDET.parse(req).tenant;
 
-function nichtGespeichert(audit, req, res) {
+function nichtGespeichert(audit: Bereichsdienste["audit"], req: Request, res: Response): void {
   audit("self_service_private_number", req, "outcome=not_saved");
   antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "private_number_not_saved");
 }
 
-async function verbindeHandy({ store, audit }, req, res) {
+async function verbindeHandy({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const tenant = angemeldeterKunde(req).tenantId;
   try {
     if (!(await store.aktiveNummerVon(tenant))) {
@@ -110,11 +166,11 @@ async function verbindeHandy({ store, audit }, req, res) {
   res.json({ ok: true });
 }
 
-async function bestaetigeHandy({ store, audit }, req, res) {
+async function bestaetigeHandy({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const eingabe = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
   if (!eingabe) return;
   const { privateNumber } = eingabe;
-  let bestaetigt;
+  let bestaetigt: boolean;
   try {
     bestaetigt = await store.handyBestaetigen(angemeldeterKunde(req).tenantId, privateNumber);
   } catch (fehler) {
@@ -130,7 +186,7 @@ async function bestaetigeHandy({ store, audit }, req, res) {
   res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
 }
 
-async function entferneHandy({ store, audit }, req, res) {
+async function entferneHandy({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   try {
     await store.privateNummerLoeschen(angemeldeterKunde(req).tenantId);
   } catch (fehler) {
@@ -142,7 +198,7 @@ async function entferneHandy({ store, audit }, req, res) {
   res.json({ ok: true });
 }
 
-async function berichtigeEmail({ store, emailBerichtigen, audit }, req, res) {
+async function berichtigeEmail({ store, emailBerichtigen, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const eingabe = pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER, meldung: "email_invalid" }, req.body);
   if (!eingabe) return;
   const { email } = eingabe;
@@ -162,7 +218,7 @@ async function berichtigeEmail({ store, emailBerichtigen, audit }, req, res) {
   }
 }
 
-async function zeigeBillingStatus(dienste, req, res) {
+async function zeigeBillingStatus(dienste: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const { tenantId: tenant, status } = angemeldeterKunde(req);
@@ -186,7 +242,7 @@ async function zeigeBillingStatus(dienste, req, res) {
   });
 }
 
-async function zeigeZustand(dienste, req, res) {
+async function zeigeZustand(dienste: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const kunde = angemeldeterKunde(req);
@@ -197,13 +253,16 @@ async function zeigeZustand(dienste, req, res) {
   res.json({ ...zustand, ...betreiberKennzeichen(kunde, dienste.adminEmails) });
 }
 
-const anrufMitMinuten = (call) => ({
+const anrufMitMinuten = (call: GespeicherterAnruf) => ({
   ...publicCall(call),
   talkedMinutes: gesprocheneMinuten(call),
   usedMinutes: voiceMinutesOf(call),
 });
 
-async function leseZustand(dienste, { tenant, sprache, emailBerichtigbar }) {
+async function leseZustand(
+  dienste: Bereichsdienste,
+  { tenant, sprache, emailBerichtigbar }: Ansicht & { emailBerichtigbar: boolean },
+) {
   const { config, store } = dienste;
   const data = await store.anrufeFuerAnsicht(tenant);
   const kunde = await store.kundeMitAbo(tenant);
@@ -235,7 +294,7 @@ async function leseZustand(dienste, { tenant, sprache, emailBerichtigbar }) {
   };
 }
 
-async function speichereEinstellungen({ store, audit }, req, res) {
+async function speichereEinstellungen({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const tenant = angemeldeterKunde(req).tenantId;
   const koerper = pruefeKoerper(res, { schema: EINSTELLUNGEN_KOERPER }, req.body);
   if (!koerper) return;
@@ -247,7 +306,7 @@ async function speichereEinstellungen({ store, audit }, req, res) {
   }
   const { settings: current } = await store.tenantContext(tenant);
   const { clean, rejected } = selfServicePatch(koerper, { ...current });
-  let ergebnis;
+  let ergebnis: Awaited<ReturnType<Kundenspeicher["updateSettings"]>>;
   try {
     ergebnis = await store.updateSettings(tenant, clean);
   } catch (fehler) {
@@ -283,10 +342,10 @@ export function makeSelfServiceRoutes({
   emailHatKonto,
   emailBerichtigen,
   adminEmails = [],
-}) {
+}: Abhaengigkeiten): Router {
   const router = Router();
   const dienste = { store, config, audit, emailBerichtigen, adminEmails };
-  const abgleichDienste = (req) => ({
+  const abgleichDienste = (req: Request): Abgleichdienste => ({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, req,
     audit: (aktion, _req, angaben) => audit(aktion, req, angaben),
   });
@@ -333,7 +392,7 @@ export function makeSelfServiceRoutes({
   return router;
 }
 
-export function mountSelfServiceRoutes(deps) {
+export function mountSelfServiceRoutes(deps: Abhaengigkeiten & { config: { safety: { csrfEnforce: boolean } } }): Router {
   const guarded = Router();
   const begrenzer = createRateLimiter(config.safety.rateLimitPerMin);
   guarded.use(
@@ -346,8 +405,8 @@ export function mountSelfServiceRoutes(deps) {
   return guarded;
 }
 
-function rejectInvalidAgentName(audit) {
-  return function agentNameLimitMiddleware(req, res, next) {
+function rejectInvalidAgentName(audit: Bereichsdienste["audit"]): RequestHandler {
+  return function agentNameLimitMiddleware(req, res, next): void {
     const rejection = promptLineRejection(
       "agentName",
       pruefeKoerper(res, { schema: AGENT_NAME_KOERPER }, req.body)?.agentName,
