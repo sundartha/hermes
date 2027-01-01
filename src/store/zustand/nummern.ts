@@ -16,10 +16,13 @@ import {
   normNum,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
+  type GespeicherteNummer,
   type GespeicherterAnruf,
   type KycStufe,
   type Mandant,
   type Freigabevermerk,
+  type Nummernauftrag,
+  type PlattformBindung,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
@@ -28,45 +31,6 @@ export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 import { spendMonthKeyOf } from "./nutzung.js";
 import { findTenant, type MandantZustand } from "./grundzugriffe.ts";
 
-interface Nummernsatz {
-  id: string;
-  tenantId: string;
-  e164: string | null;
-  status: string;
-  provider?: string;
-  country?: string | undefined;
-  providerNumberId?: string | null;
-  providerAgentPhoneNumberId?: string | null;
-  monthlyCostCents?: number;
-  elInboundTrunkBelegtAt?: string | null;
-  elInboundTrunkZugangFp?: string | null;
-  kaufAufgegebenAt?: string | null;
-}
-
-interface Bereitstellung {
-  id: string;
-  numberId: string;
-  tenantId: string;
-  kind: string;
-  status: string;
-  idempotencyKey: string;
-  attempts: number;
-  lastError: string | null;
-  createdAt?: string | null;
-}
-
-interface PlattformBindung {
-  id: string;
-  e164: string;
-  purpose: string;
-  provider: string;
-  tenantId: string | null;
-  providerNumberId: string | null;
-  boundAt: string;
-  releasedAt: string | null;
-  note: string | null;
-}
-
 type NummernAnruf = Pick<GespeicherterAnruf, "status" | "from" | "to">;
 
 interface GebuchterMonat {
@@ -74,8 +38,8 @@ interface GebuchterMonat {
   occurredAt: string;
 }
 
-export interface MitNummern { numbers: Nummernsatz[] }
-interface MitJobs { provisioningJobs: Bereitstellung[] }
+export interface MitNummern { numbers: GespeicherteNummer[] }
+interface MitJobs { provisioningJobs: Nummernauftrag[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
 type MandantUndNummern = MandantZustand & MitNummern;
@@ -86,15 +50,15 @@ export type NummernZustand = MandantUndNummern &
 
 type Kennung = string | null | undefined;
 
-export function findNumber(bild: MitNummern, id: string): Nummernsatz | null {
+export function findNumber(bild: MitNummern, id: string): GespeicherteNummer | null {
   return bild.numbers.find((number) => number.id === id) ?? null;
 }
 
-function occupiesCapacity(number: Nummernsatz): boolean {
+function occupiesCapacity(number: GespeicherteNummer): boolean {
   return number.status !== NUMBER_STATUS.RELEASED && number.status !== NUMBER_STATUS.FAILED;
 }
 
-function liveNumbers(bild: MitNummern, tenantId: string | null = null): Nummernsatz[] {
+function liveNumbers(bild: MitNummern, tenantId: string | null = null): GespeicherteNummer[] {
   return bild.numbers.filter((number) => occupiesCapacity(number) && (tenantId == null || number.tenantId === tenantId));
 }
 
@@ -102,7 +66,7 @@ export function tenantHasLiveNumber(bild: MitNummern, tenantId: string): boolean
   return liveNumbers(bild, tenantId).length > 0;
 }
 
-export function kaufNummer({ tenantId, provider, country }: { tenantId: string; provider: string; country: string }): Nummernsatz {
+export function kaufNummer({ tenantId, provider, country }: { tenantId: string; provider: string; country: string }): GespeicherteNummer {
   return {
     id: newId("num"),
     e164: null,
@@ -127,7 +91,7 @@ export function requestNumber(
     country?: string | undefined;
     maxNumbersPerTenant: number;
   },
-): Ergebnis<{ number: Nummernsatz }> {
+): Ergebnis<{ number: GespeicherteNummer }> {
   if (!tenantMayRequestNumber(findTenant(bild, tenantId)))
     return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
   if (liveNumbers(bild, tenantId).length >= maxNumbersPerTenant)
@@ -137,13 +101,13 @@ export function requestNumber(
   return ok({ number });
 }
 
-function findSwapTrace(bild: MitJobs, oldNumberId: string): Bereitstellung | undefined {
+function findSwapTrace(bild: MitJobs, oldNumberId: string): Nummernauftrag | undefined {
   return bild.provisioningJobs.find(
     (job) => job.kind === NUMBER_SWAP_JOB && job.idempotencyKey === swapKey(oldNumberId),
   );
 }
 
-function replacementNumberFor(bild: MitJobs & MitNummern, oldNumberId: string): Nummernsatz | null {
+function replacementNumberFor(bild: MitJobs & MitNummern, oldNumberId: string): GespeicherteNummer | null {
   const trace = findSwapTrace(bild, oldNumberId);
   return trace ? findNumber(bild, trace.numberId) : null;
 }
@@ -157,19 +121,19 @@ function hasActiveBuyableNumber(bild: MitNummern, tenantId: string): boolean {
   );
 }
 
-function isPlatformNumber(bild: MitNummern & MitBindungen, number: Nummernsatz): boolean {
+function isPlatformNumber(bild: MitNummern & MitBindungen, number: GespeicherteNummer): boolean {
   if (number.tenantId === BOOTSTRAP_TENANT_ID) return true;
   return platformNumberBindings(bild, number.e164).length > 0;
 }
 
-function isSwapCandidate(bild: MandantUndNummern & MitJobs & MitBindungen, number: Nummernsatz): boolean {
+function isSwapCandidate(bild: MandantUndNummern & MitJobs & MitBindungen, number: GespeicherteNummer): boolean {
   if (number.status !== NUMBER_STATUS.ACTIVE || !number.e164 || !number.providerNumberId) return false;
   if (hatKaufbareVorwahl(number.e164) || isPlatformNumber(bild, number)) return false;
   if (!tenantMayRequestNumber(findTenant(bild, number.tenantId))) return false;
   return replacementNumberFor(bild, number.id) !== null || !hasActiveBuyableNumber(bild, number.tenantId);
 }
 
-export function nummerntauschKandidaten(bild: MandantUndNummern & MitJobs & MitBindungen): Nummernsatz[] {
+export function nummerntauschKandidaten(bild: MandantUndNummern & MitJobs & MitBindungen): GespeicherteNummer[] {
   return bild.numbers.filter((number) => isSwapCandidate(bild, number));
 }
 
@@ -222,7 +186,7 @@ export function activeCallOnNumber(bild: MitAnrufen, e164: Kennung): boolean {
 
 export function numberBusyReason(
   bild: MitBindungen & MitAnrufen,
-  number: Nummernsatz,
+  number: GespeicherteNummer,
   { forTenantId = null }: { forTenantId?: string | null } = {},
 ): string | null {
   const bindings = platformNumberBindings(bild, number.e164);
@@ -281,11 +245,11 @@ export function redriveAgeHoldReason(
 export function classifyQueuedProvisioningJobs(
   bild: MandantUndNummern & MitJobs,
   { nowMs, maxAgeMs, kycMinLevel }: { nowMs: number; maxAgeMs: number; kycMinLevel: KycStufe },
-): { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] } {
+): { close: Nummernauftrag[]; hold: { job: Nummernauftrag; reason: string }[]; redrive: Nummernauftrag[] } {
   const buckets: {
-    close: Bereitstellung[];
-    hold: { job: Bereitstellung; reason: string }[];
-    redrive: Bereitstellung[];
+    close: Nummernauftrag[];
+    hold: { job: Nummernauftrag; reason: string }[];
+    redrive: Nummernauftrag[];
   } = { close: [], hold: [], redrive: [] };
   for (const job of bild.provisioningJobs) {
     if (job.status !== PROVISIONING_JOB_STATUS.QUEUED) continue;
@@ -311,8 +275,8 @@ export function classifyQueuedProvisioningJobs(
 export function tenantNumbersForErase(
   bild: MandantUndNummern & MitBindungen & MitAnrufen,
   tenantId: string,
-): { release: Nummernsatz[]; hold: { number: Nummernsatz; reason: string }[] } {
-  const buckets: { release: Nummernsatz[]; hold: { number: Nummernsatz; reason: string }[] } = {
+): { release: GespeicherteNummer[]; hold: { number: GespeicherteNummer; reason: string }[] } {
+  const buckets: { release: GespeicherteNummer[]; hold: { number: GespeicherteNummer; reason: string }[] } = {
     release: [],
     hold: [],
   };
@@ -353,8 +317,8 @@ export function tenantsPendingContractEndCleanup(stand: MandantZustand): Mandant
 export function platformHoldEscalationCandidates(
   bild: MandantUndNummern & MitBindungen & MitAnrufen,
   { nowMs, maxAgeMs }: { nowMs: number; maxAgeMs: number },
-): Nummernsatz[] {
-  const candidates: Nummernsatz[] = [];
+): GespeicherteNummer[] {
+  const candidates: GespeicherteNummer[] = [];
   for (const tenant of tenantsPendingContractEndCleanup(bild)) {
     if (!tenant.numberReleasePending) continue;
     const suspendedMs = Date.parse(tenant.suspendedAt ?? "");
@@ -374,7 +338,7 @@ export function startnummer(
     provider = DEFAULT_PROVIDER,
     country = DEFAULT_COUNTRY,
   }: { tenantId: string; provider?: string; country?: string },
-): Nummernsatz | null {
+): GespeicherteNummer | null {
   const norm = normNum(e164);
   if (!norm) return null;
   return {
@@ -391,7 +355,7 @@ export function startnummer(
 export function numbersDueForMonthMeter(
   bild: MitNummern & MitJobs,
   { nowIso, tenantId = null, belege }: { nowIso: string; tenantId?: string | null; belege: readonly GebuchterMonat[] },
-): Nummernsatz[] {
+): GespeicherteNummer[] {
   const monthKey = spendMonthKeyOf(nowIso);
   if (!monthKey) return [];
   const ersatzZuAlt = ersatzZuAlterNummer(bild);

@@ -1,13 +1,11 @@
 import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store/eingang.js";
-import { NUMBER_STATUS } from "../begriffe/eingang.ts";
+import { NUMBER_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
-
-type ReleaseNumber = Parameters<typeof numberBusyReason>[1];
 
 interface NummernFreigabeBereich {
   freigabeBild: (tenantId: string) => Promise<Parameters<typeof tenantNumbersForErase>[0] & Parameters<typeof numberBusyReason>[0]>;
   nummerBelegt: (e164: string | null) => Promise<boolean>;
-  nummerFreigeben: (number: ReleaseNumber) => Promise<unknown>;
+  nummerFreigeben: (number: GespeicherteNummer) => Promise<unknown>;
 }
 
 export type ReleaseStore = object;
@@ -67,7 +65,7 @@ function providerStatus(err: unknown): unknown {
   return typeof err === "object" && err !== null && "providerStatus" in err ? err.providerStatus : undefined;
 }
 
-async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: ReleaseNumber, logger: ReleaseLogger) {
+async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: GespeicherteNummer, logger: ReleaseLogger) {
   try {
     await provisioner.releaseNumber(number.providerNumberId);
     return true;
@@ -81,7 +79,7 @@ async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: Re
   }
 }
 
-async function stillReleasable(store: ReleaseStore, number: ReleaseNumber) {
+async function stillReleasable(store: ReleaseStore, number: GespeicherteNummer) {
   const nummern = nummernVon(store);
   try {
     const bild = await nummern.freigabeBild(number.tenantId);
@@ -104,7 +102,7 @@ async function abortRelease({
 }: {
   audit: ReleaseAudit;
   actor: string;
-  number: ReleaseNumber;
+  number: GespeicherteNummer;
   reason: string;
   logger: ReleaseLogger;
   message: string;
@@ -127,7 +125,7 @@ export async function performNumberRelease({
   actor,
   number,
   sipRegistrar,
-}: ReleaseDepsMitLogger & { actor: string; number: ReleaseNumber }): Promise<boolean> {
+}: ReleaseDepsMitLogger & { actor: string; number: GespeicherteNummer }): Promise<boolean> {
   if (!(await stillReleasable(store, number)))
     return abortRelease({
       audit, actor, number, logger,
