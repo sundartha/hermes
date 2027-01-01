@@ -373,6 +373,45 @@ const BETRIEBS_SCHREIBER = [
   },
 ];
 
+const kuendigungsmail = (tenantId, freigeben) => ({
+  anlass: "kuendigung",
+  tenantId,
+  aboKennung: `sub_${tenantId}`,
+  sprache: "de",
+  planSlug: "starter",
+  vertragsschlussAt: new Date(ZEITPUNKT),
+  daten: {},
+  freigeben,
+  jetzt: new Date(ZEITPUNKT),
+});
+
+const KUNDENMAIL_SCHREIBER = [
+  {
+    name: "das Vormerken einer Kundenmail,",
+    schreibt: "kundenmail",
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.kundenmailVormerken(kuendigungsmail(tenantId, true)),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM kundenmail WHERE tenant_id = $1", [tenantId]),
+  },
+  {
+    name: "das Freigeben einer Kundenmail,",
+    schreibt: "kundenmail",
+    ohneAnruf: true,
+    vorher: ({ store, tenantId }) => store.kundenmailVormerken(kuendigungsmail(tenantId, false)).then(() => ({})),
+    starte: ({ store, tenantId }) => store.kundenmailFreigeben(kuendigungsmail(tenantId, true)),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND freigegeben_at IS NOT NULL", [tenantId]),
+  },
+  {
+    name: "das Verwerfen einer Kundenmail,",
+    schreibt: "kundenmail",
+    ohneAnruf: true,
+    vorher: ({ store, tenantId }) => store.kundenmailVormerken(kuendigungsmail(tenantId, true)).then(() => ({})),
+    starte: ({ store, tenantId }) =>
+      store.kundenmailVerwerfen({ thema: "kuendigung", tenantId, aboKennung: `sub_${tenantId}`, jetzt: new Date(ZEITPUNKT) }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND entfallen_at IS NOT NULL", [tenantId]),
+  },
+];
+
 const ANRUF_SCHREIBER = [
   LEITUNGSPLATZ_BELEGEN,
   {
@@ -685,7 +724,7 @@ test("Abschalten und laufende Schreibvorgänge", { timeout: ZEITGRENZE_MS }, asy
   const lage = await oeffneFassade(t);
   if (!lage) return;
 
-  await beimSignalLaufende(t, lage, [...SCHREIBER, ...NUMMERN_SCHREIBER, ...KUNDEN_SCHREIBER, ...BETRIEBS_SCHREIBER, ...ANRUF_SCHREIBER]);
+  await beimSignalLaufende(t, lage, [...SCHREIBER, ...NUMMERN_SCHREIBER, ...KUNDEN_SCHREIBER, ...BETRIEBS_SCHREIBER, ...KUNDENMAIL_SCHREIBER, ...ANRUF_SCHREIBER]);
   await vorOderWaehrendDesStoppens(t, lage);
   await sonderfaelle(t, lage);
   await gleichzeitigesLoeschen(t, lage);
