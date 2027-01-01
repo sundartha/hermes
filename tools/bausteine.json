@@ -212,12 +212,12 @@
     },
     {
       "baustein": "posteingang",
-      "zweck": "Posteingang und Zusammenfassungen nach dem Anruf.",
+      "zweck": "Posteingang und Zusammenfassungen nach dem Anruf. Den Abruf liest `src/posteingang/abruf-sql.ts`; die Gesehen-Marke am Anruf schreibt `src/anrufdaten`. `machePosteingangsdaten` in `src/posteingang/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/posteingang/eingang.ts`.",
       "quellen": [
         "src/posteingang/",
         "src/routes/api-inbox.ts"
       ],
-      "eingaenge": [],
+      "eingaenge": ["src/posteingang/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/posteingang/inbox-entry\\.[jt]s$"
@@ -365,6 +365,7 @@
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
     "^src/consult/eingang\\.ts$",
+    "^src/posteingang/eingang\\.ts$",
     "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",

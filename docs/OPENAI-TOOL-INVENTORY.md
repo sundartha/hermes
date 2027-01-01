@@ -228,7 +228,7 @@ to an external party on at least one path is `true`, even if some invocations se
   `src/routes/api-inbox.ts#router.post("/api/inbox/poll")`).
   - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen,
     except calls whose result is still being evaluated (`result_pending: true`)
-    (`inboxSeenAt`, `src/anrufdaten/posteingang-anrufe-sql.ts#abrufen`); its description calls it "CONSUMING". With
+    (`inboxSeenAt`, `src/posteingang/abruf-sql.ts#abrufen`); its description calls it "CONSUMING". With
     `include_seen: true` it re-reads seen entries and marks nothing.
   - `destructiveHint: false` - marking an entry seen deletes nothing: the call stays in the
     call history (list_calls) and the entry can be read again with `include_seen: true`. The

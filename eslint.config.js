@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "consult", "betrieb", "billing"];
+const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "consult", "posteingang", "betrieb", "billing"];
 const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
@@ -287,6 +287,7 @@ const SPEICHER_FASSADE = {
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
     { datei: "src/consult/eingang.ts", fabrik: "macheRueckfragedaten" },
+    { datei: "src/posteingang/eingang.ts", fabrik: "machePosteingangsdaten" },
     { datei: "src/billing/abrechnungsdaten.ts", fabrik: "macheAbrechnungsdaten" },
     { datei: "src/betrieb/eingang.ts", fabrik: "macheBetriebsdaten" },
   ],

@@ -116,7 +116,7 @@ src/mcp/mcp-tools.js#pickCallStatus.duration_s, src/mcp/mcp-tools.js#pickCallSta
 The tool `check_inbox` returns an empty inbox in this account unless a real incoming call has
 reached the account's phone number. It lists only incoming calls that the live call handling has
 finished and marked for the inbox (src/anrufe/call-finish.ts#finishCall,
-src/anrufdaten/posteingang-anrufe-sql.ts#abrufen). The example calls were not created by the live call handling; they
+src/posteingang/abruf-sql.ts#abrufen). The example calls were not created by the live call handling; they
 appear in `list_calls` only, not in `check_inbox`.
 
 ### 6. Same safeguards as every customer
@@ -265,7 +265,7 @@ von 0 Sekunden, weil die Eintraege bereits als beendet angelegt werden
 Das Werkzeug `check_inbox` liefert in diesem Konto einen leeren Posteingang, solange kein echter
 eingehender Anruf die Telefonnummer des Kontos erreicht hat. Es listet nur eingehende Anrufe, die
 die Live-Anrufverarbeitung beendet und fuer den Posteingang markiert hat
-(src/anrufe/call-finish.ts#finishCall, src/anrufdaten/posteingang-anrufe-sql.ts#abrufen). Die Beispielanrufe sind nicht ueber
+(src/anrufe/call-finish.ts#finishCall, src/posteingang/abruf-sql.ts#abrufen). Die Beispielanrufe sind nicht ueber
 die Live-Anrufverarbeitung entstanden; sie erscheinen nur in `list_calls`, nicht in `check_inbox`.
 
 ### 6. Dieselben Sicherungen wie fuer jeden Kunden
@@ -338,6 +338,6 @@ src/anrufe/outbound-gates.ts#tenantBudgetDenial | grund: "budget_tenant",
 src/anrufe/outbound-gates.ts#gate "compute_reserve" | ctx.maxDur = brakeSecondsFor(
 src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION | there is no confirmation step
 src/anrufe/call-finish.ts#bewerte | store.markInboxEntry(call.id, inboxWorthy);
-src/anrufdaten/posteingang-anrufe-sql.ts#OFFEN_BEDINGUNG | inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)
+src/posteingang/abruf-sql.ts#OFFEN_BEDINGUNG | inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)
 src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
 ANKER-END -->

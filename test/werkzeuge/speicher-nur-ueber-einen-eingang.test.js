@@ -32,7 +32,7 @@ const LESER_UEBER_ALLE_KUNDEN = [
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/consult/eingang.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/consult/eingang.ts", "src/posteingang/eingang.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
 
 const karte = karteAus(echteKarte());
 
