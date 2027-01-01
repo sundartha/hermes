@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { nowSeconds } from "../helpers.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
@@ -15,6 +15,9 @@ const KUNDE = "t_lsql_kunde";
 const FREMD = "t_lsql_fremd";
 const ZIEL = "+4915112349922";
 const SPAETER = "2030-01-02T03:04:05.000Z";
+const ABGEHOBEN = "2030-01-02T03:00:00.000Z";
+const KURZ_DANACH = "2030-01-02T03:00:07.000Z";
+const NEUNZIG_SEKUNDEN_NACH_ABHEBEN = "2030-01-02T03:01:30.000Z";
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
@@ -190,6 +193,78 @@ test("LEBENSLAUF-13: scheitert das Schreiben, laesst jede Anrufart ihre Felder a
     [nachEnde.status, nachEnde.ended_at, nachEnde.consults.map((rueckfrage) => rueckfrage.status)],
     ["active", null, ["open"]],
   );
+});
+
+test("Abheben: wird dasselbe Abheben zweimal gemeldet, bekommt auch die zweite Meldung den zuerst gespeicherten Zeitpunkt", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  await a.markAnswered(call.id, ABGEHOBEN);
+
+  const zweiteMeldung = await a.markAnswered(call.id, KURZ_DANACH);
+
+  assert.equal(zweiteMeldung?.answeredAt, ABGEHOBEN);
+});
+
+test("Abheben: wer den Anruf liest, waehrend das Abheben noch gespeichert wird, bekommt ihn mit dem Abheben", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+
+  const speichern = a.markAnswered(call.id, ABGEHOBEN);
+  const gelesen = await a.leseCall(call.id);
+  await speichern;
+
+  assert.equal(gelesen.answeredAt, ABGEHOBEN);
+});
+
+test("Abheben: hat eine andere Instanz das Abheben gerade gespeichert, bleibt deren Zeitpunkt stehen, denn ab ihm zaehlen die Minuten", async (t) => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), {
+    ...lesenDesAnrufs(call.id),
+    schreibt: `UPDATE call SET answered_at = '${ABGEHOBEN}' WHERE id = '${call.id}'`,
+  });
+
+  await a.markAnswered(call.id, KURZ_DANACH);
+  await andere.beheben();
+
+  assert.equal((await zeile(db, KUNDE, call.id)).answered_at, ABGEHOBEN);
+});
+
+test("Abheben: hat eine andere Instanz den Grund fuer unklares Abheben gerade gespeichert, bleibt deren Grund stehen", async (t) => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), {
+    ...lesenDesAnrufs(call.id),
+    schreibt: `UPDATE call SET answered_unclear_reason = 'stille' WHERE id = '${call.id}'`,
+  });
+
+  await a.recordAnsweredUnclearReason(call.id, "anderes");
+  await andere.beheben();
+
+  assert.equal((await zeile(db, KUNDE, call.id)).answered_unclear_reason, "stille");
+});
+
+test("Abheben: liess es sich nicht speichern, traegt das Ende den Zeitpunkt nach und bucht 90 Sekunden als zwei angefangene Minuten", async (t) => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), {
+    tabelle: "call",
+    bei: "UPDATE",
+    wenn: "NEW.answered_at IS DISTINCT FROM OLD.answered_at AND NEW.status = OLD.status",
+  });
+  await assert.rejects(a.markAnswered(call.id, ABGEHOBEN), { message: stoerung.meldung });
+  await stoerung.beheben();
+
+  await a.setCallEndedAt(call.id, "completed", NEUNZIG_SEKUNDEN_NACH_ABHEBEN);
+
+  const { answered_at: abgehoben } = await zeile(db, KUNDE, call.id);
+  const { rows } = await db.query("SELECT quantity::float AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'", [call.id]);
+  assert.deepEqual({ abgehoben, gebucht: rows }, { abgehoben: ABGEHOBEN, gebucht: [{ minuten: 2 }] });
 });
 
 const EINGANG_NUMMER = "+15005550006";

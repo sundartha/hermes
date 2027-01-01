@@ -23,6 +23,7 @@ import { ergebnisWartezeitMs } from "../config.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { faelligeInPortionen, jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
+import { nurVomErsten } from "./anruf-schreiben.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
@@ -120,72 +121,28 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
-const grundDerOptionen = (args) => args.at(-1)?.grund;
+const ENDE_WERTE = (call, kontext, ende) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, ende.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 
-const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
-
-const LEBENSLAUF = {
-  answered: {
-    sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL`,
-    werte: (call) => [call.answeredAt],
-    aendern: ops.markAnswered,
-  },
-  unklarerGrund: {
-    sql: `UPDATE call SET answered_unclear_reason = $3 WHERE tenant_id = $1 AND id = $2 AND answered_unclear_reason IS NULL`,
-    werte: (call) => [call.answeredUnclearReason],
-    aendern: ops.recordAnsweredUnclearReason,
-  },
-  endeStandard: {
-    sql: ENDE_SQL,
-    bucht: true,
-    werte: ENDE_WERTE,
-    aendern: ops.endCallRecord,
-    mitGrund: true,
-  },
-  endeEinmal: {
-    sql: ENDE_SQL,
-    bucht: true,
-    werte: ENDE_WERTE,
-    aendern: ops.endCallRecordMitGrund,
-  },
-  ende: {
-    sql: ENDE_SQL,
-    bucht: true,
-    werte: ENDE_WERTE,
-    aendern: ops.setCallEndedAt,
-  },
-  endeMitGrund: {
-    sql: ENDE_SQL,
-    bucht: true,
-    werte: ENDE_WERTE,
-    aendern: ops.setCallEndedAt,
-    argumente: ([status, { endedAt }]) => [status, endedAt],
-    mitGrund: true,
-  },
-};
-
-const EINMAL_MARKE = (spalte, feld, aendern) => ({
-  sql: `UPDATE call SET ${spalte} = $3 WHERE tenant_id = $1 AND id = $2 AND ${spalte} IS NULL`,
-  werte: (call) => [call[feld]],
-  aendern,
+const mitBeinen = (call, zeile) => ({
+  ...call,
+  callControlId: zeile.call_control_id ?? call.callControlId,
+  elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
 });
 
-const FELDER = {
-  abgerechnet: EINMAL_MARKE("billed_at", "billedAt", ops.markBilled),
-  posteingang: EINMAL_MARKE("inbox_entry_at", "inboxEntryAt", ops.markInboxEntry),
-  webhookAnker: {
-    sql: `UPDATE call SET webhook_anchors = $3 WHERE tenant_id = $1 AND id = $2`,
-    werte: (call) => [call.webhookAnchors.length ? JSON.stringify(call.webhookAnchors) : null],
-    aendern: ops.recordWebhookAnchors,
-  },
-  bruecke: EINMAL_MARKE("bridged_at", "bridgedAt", ops.recordBridgedAt),
-  detektorZaehlung: {
-    sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL RETURNING id`,
-    werte: (call) => [JSON.stringify(call.elDetectorCounts)],
-    aendern: ops.recordElDetectorCounts,
-  },
-};
+export function macheAnrufendeSql(schreibeAnruf) {
+  const schreibeEnde = (kontext, callId, ende) =>
+    schreibeAnruf({
+      callId,
+      sql: ENDE_SQL,
+      aendern: (bestand, id) => ops.endCallRecordMitGrund(bestand, id, ende),
+      werte: (call) => ENDE_WERTE(call, kontext, ende),
+      uebernehmen: mitBeinen,
+    });
+  return {
+    beende: async (...args) => (await schreibeEnde(...args)).call,
+    beendeEinmal: async (...args) => nurVomErsten(await schreibeEnde(...args)),
+  };
+}
 
 async function mandantPostfachLoeschen(verbindung, tenantId) {
   const { rows: aktionspunkte } = await verbindung.query(MANDANT_AKTIONSPUNKTE_SQL, [tenantId]);
@@ -207,37 +164,6 @@ async function abgelaufenesAufraeumen(laeufer, { retentionDays, evidenceRetentio
   const resultEvidence = (await raeume("belege", evidenceRetentionDays)).length;
   return { geloescht: { calls: kennungen.length, actionItems, notifications, resultEvidence }, kennungen, fehler };
 }
-
-const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
-
-function grundSetzen(ergebnis, grund) {
-  const { call, changed } = ergebnis;
-  if (changed && grund && !call.failureReason) call.failureReason = grund;
-}
-
-async function rechne({ callId, lese, art, args, zeitpunkt }) {
-  const gelesen = await lese(callId);
-  if (!gelesen) return null;
-  const bestand = { calls: [structuredClone(gelesen)], zeitpunkt };
-  const ergebnis = art.aendern(bestand, callId, ...(art.argumente ? art.argumente(args) : args));
-  if (art.mitGrund) grundSetzen(ergebnis, grundDerOptionen(args));
-  return ergebnis;
-}
-
-const mitBeinen = (call, zeile) => ({
-  ...call,
-  callControlId: zeile.call_control_id ?? call.callControlId,
-  elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
-});
-
-async function zeileSchreiben(client, { sql, werte, bucht, call, callId }) {
-  const { rows } = await client.query(sql, [call.tenantId, callId, ...werte]);
-  if (rows.length > 0) return { geschrieben: true, vorhanden: true, call: bucht ? mitBeinen(call, rows[0]) : call };
-  const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
-  return { geschrieben: false, vorhanden: zeile.rows.length > 0, call };
-}
-
-const nurVomErsten = ({ call, geschrieben }) => (geschrieben ? call : null);
 
 async function transkriptSchliessenIn(client, call, { vollstaendig = true } = {}) {
   const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, call.id])).rows;
@@ -374,51 +300,8 @@ function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   };
 }
 
-export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke }) {
-  const schreibeOhneMerken = (tabelle, art, zeitpunkt) => async (kontext, callId, ...args) => {
-    const { sql, werte } = tabelle[art];
-    const ergebnis = await rechne({ callId, lese, art: tabelle[art], args, zeitpunkt });
-    if (!ergebnis) return { call: null, geschrieben: false };
-    const { call, changed } = ergebnis;
-    if (!changed) return { call, geschrieben: false };
-    const auftrag = { sql, werte: werte(call, kontext, args), bucht: tabelle[art].bucht, call, callId };
-    const { vorhanden, ...ergebnisDerZeile } = await runner.withClient((client) =>
-      imMandantenArbeit(client, { tenantId: call.tenantId }, (verbindung) => zeileSchreiben(verbindung, auftrag)),
-    );
-    if (!vorhanden) zeileFehlt(callId);
-    return ergebnisDerZeile;
-  };
-  const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
-    const zeitpunkt = jetztDatum().toISOString();
-    const lauf = schreibeJeAnruf(callId, () => schreibeOhneMerken(tabelle, art, zeitpunkt)(kontext, callId, ...args));
-    merke(callId, lauf);
-    return lauf;
-  };
-  const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
-  const ohneKontext = (tabelle, art) => (callId, ...args) => schreibart(tabelle, art)(undefined, callId, ...args);
-  const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
-  const feld = (art) => ohneKontext(FELDER, art);
-
+export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen }) {
   return {
-    markBilled: feld("abgerechnet"),
-    markInboxEntry: feld("posteingang"),
-    recordWebhookAnchors: feld("webhookAnker"),
-    recordElDetectorCounts: async (...args) => nurVomErsten(await schreibe(FELDER, "detektorZaehlung")(undefined, ...args)),
-    recordBridgedAt: feld("bruecke"),
-    noteConsultPoll: (callId, nowMs = jetztMs()) =>
-      schreibeJeAnruf(callId, async () => {
-        const call = await lese(callId);
-        if (!call) return;
-        await runner.withClient((client) =>
-          imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(ABFRAGE_SQL, [call.tenantId, callId, nowMs])),
-        );
-      }),
-    markAnswered: ohneKontext(LEBENSLAUF, "answered"),
-    recordAnsweredUnclearReason: ohneKontext(LEBENSLAUF, "unklarerGrund"),
-    endCallRecord: lebenslauf("endeStandard"),
-    beendeAnrufEinmal: async (...args) => nurVomErsten(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
-    setCallEndedAt: lebenslauf("ende"),
-    beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
     transkriptAnhaengen: (callId, { role, text }) => {
       const zeitpunkt = jetztDatum().toISOString();
       return schreibeJeAnruf(callId, async () => {

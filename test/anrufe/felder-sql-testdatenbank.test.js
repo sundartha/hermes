@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { andereInstanzSchreibtZuerst, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_fsql_kunde";
@@ -133,4 +134,20 @@ test("FELDER-10: eine Instanz mit altem Stand ueberschreibt eine Marke einer and
   await b.markBilled(call.id);
   await b.markInboxEntry(call.id, true);
   assert.deepEqual(await zeile(db, KUNDE, call.id), erste);
+});
+
+test("Detektorzaehlung: speichert eine andere Instanz sie gerade fuer dasselbe Gespraech, gilt diese nicht als erste, und die Zaehlung der anderen bleibt", async (t) => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), {
+    ...lesenDesAnrufs(call.id),
+    schreibt: `UPDATE call SET el_detector_counts = '{"elTags": 2, "elB1": 1}' WHERE id = '${call.id}'`,
+  });
+
+  const alsErste = await a.recordElDetectorCounts(call.id, { elTags: 9, elB1: 9 });
+  await andere.beheben();
+
+  const { el_detector_counts: gespeichert } = await zeile(db, KUNDE, call.id);
+  assert.deepEqual({ alsErste, gespeichert }, { alsErste: null, gespeichert: { elTags: 2, elB1: 1 } });
 });

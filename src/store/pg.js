@@ -20,7 +20,8 @@ import {
 
 
 import { macheWacheRegister } from "./wache-register.ts";
-import { macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufendeSql, macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufMarken, macheAnrufSchreiben } from "./anruf-schreiben.ts";
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheSchreibreihe } from "./schreibreihe.ts";
 import { macheAnrufAnlegen } from "./anruf-anlegen.ts";
@@ -122,8 +123,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
+  const schreibeAnruf = macheAnrufSchreiben({ runner, schreibreihe, lese: suche.leseAnrufInReihe, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) });
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient }), anrufende: macheAnrufendeSql(schreibeAnruf), marken: macheAnrufMarken({ runner, schreibreihe, lese: suche.leseAnrufInReihe, schreibeAnruf }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {
@@ -197,8 +199,8 @@ function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
   };
 }
 
-function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufe, posteingang, posteingangAnrufe }) {
-  const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => anrufe.markAnswered(callId, abgehobenUm));
+function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufe, anrufende, marken, posteingang, posteingangAnrufe }) {
+  const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => marken.markAnswered(callId, abgehobenUm));
   return {
     createCall: anlegen.createCall,
     persistCall: anlegen.persistCall,
@@ -235,22 +237,22 @@ function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActive
         throw err;
       }
     },
-    recordAnsweredUnclearReason: (callId, reason) => anrufe.recordAnsweredUnclearReason(callId, reason),
-    recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(callId, zaehlung),
-    recordBridgedAt: nachgefuehrt(wache, (callId, bridgedAtIso) => anrufe.recordBridgedAt(callId, bridgedAtIso)),
-    endCallRecord: (callId, status = "completed", optionen) => loesen(wache, callId, (kontext) => anrufe.endCallRecord(kontext, callId, status, optionen)),
+    recordAnsweredUnclearReason: (callId, reason) => marken.recordAnsweredUnclearReason(callId, reason),
+    recordElDetectorCounts: (callId, zaehlung) => marken.recordElDetectorCounts(callId, zaehlung),
+    recordBridgedAt: nachgefuehrt(wache, (callId, bridgedAtIso) => marken.recordBridgedAt(callId, bridgedAtIso)),
+    endCallRecord: (callId, status = "completed", optionen) => loesen(wache, callId, (kontext) => anrufende.beende(kontext, callId, { ...optionen, status })),
     beendeAnrufEinmal: (callId, status, grund) => {
       const ende = typeof status === "object" ? status : { status, grund };
-      return loesen(wache, callId, (kontext) => anrufe.beendeAnrufEinmal(kontext, callId, ende));
+      return loesen(wache, callId, (kontext) => anrufende.beendeEinmal(kontext, callId, ende));
     },
     setCallEndedAt: (callId, status, endedAtIso) =>
-      loesen(wache, callId, (kontext) => anrufe.setCallEndedAt(kontext, callId, status, endedAtIso)),
+      loesen(wache, callId, (kontext) => anrufende.beende(kontext, callId, { status, endedAt: endedAtIso })),
     beendeAnrufMitGrund: (callId, status, ende) =>
-      loesen(wache, callId, (kontext) => anrufe.beendeAnrufMitGrund(kontext, callId, status, ende)),
-    markBilled: (callId) => anrufe.markBilled(callId),
-    recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(callId, anchors),
-    markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(callId, qualifies),
-    noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
+      loesen(wache, callId, (kontext) => anrufende.beende(kontext, callId, { ...ende, status })),
+    markBilled: (callId) => marken.markBilled(callId),
+    recordWebhookAnchors: (callId, anchors) => marken.recordWebhookAnchors(callId, anchors),
+    markInboxEntry: (callId, qualifies) => marken.markInboxEntry(callId, qualifies),
+    noteConsultPoll: (callId) => marken.noteConsultPoll(callId),
     countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
 
     async takeInboxEntries(tenantId, options) {

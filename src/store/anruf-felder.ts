@@ -10,10 +10,12 @@ import {
   isTelnyxSipCallId,
   istBekanntesKostenprofil,
 } from "../begriffe/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { getCall } from "./zustand/grundzugriffe.ts";
 
 export interface Anrufbestand {
   calls: GespeicherterAnruf[];
+  zeitpunkt?: string;
 }
 
 export interface Feldaenderung {
@@ -40,6 +42,8 @@ interface ErfassteFelder {
 
 export type Feldregel<Wert> = (bestand: Anrufbestand, callId: string, wert: Wert) => Feldaenderung;
 type Leerbar<Wert> = Wert | null | undefined;
+
+export const zeitpunktDer = ({ zeitpunkt }: Pick<Anrufbestand, "zeitpunkt">): string => zeitpunkt ?? jetztDatum().toISOString();
 
 export function setzeEinmal<Feld extends keyof GespeicherterAnruf>(
   call: GespeicherterAnruf | null,
@@ -70,6 +74,19 @@ export const recordElCallControlId = einmal("elCallControlId");
 export const recordAnsweredUnclearReason = einmal("answeredUnclearReason");
 export const recordElDetectorCounts: Feldregel<Leerbar<Detektorzahlen>> = einmal("elDetectorCounts");
 export const recordBridgedAt = einmal("bridgedAt");
+
+export function markAnswered(bestand: Anrufbestand, callId: string, abgehobenUm: string | null = zeitpunktDer(bestand)): Feldaenderung {
+  return setzeEinmal(getCall(bestand, callId), "answeredAt", abgehobenUm);
+}
+
+export function markBilled(bestand: Anrufbestand, callId: string): Feldaenderung {
+  return setzeEinmal(getCall(bestand, callId), "billedAt", zeitpunktDer(bestand));
+}
+
+export function markInboxEntry(bestand: Anrufbestand, callId: string, gehoertHinein: boolean): Feldaenderung {
+  if (!gehoertHinein) return { call: null, changed: false };
+  return setzeEinmal(getCall(bestand, callId), "inboxEntryAt", zeitpunktDer(bestand));
+}
 
 export const recordSipCallId: Feldregel<Leerbar<string>> = (bestand, callId, sipCallId) => {
   const call = getCall(bestand, callId);
