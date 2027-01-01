@@ -4,7 +4,6 @@ import { makeMetering, runStuendlicherAbgleich } from "../../src/billing/eingang
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
-import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
@@ -145,7 +144,7 @@ const abgleiche = (store, orchestrator) => ({
     abgleichMitAbos({ tenant: MANDANT, store, abos: [stripeAbo({ id: "sub_ausloesen" })], provision: orchestrator.triggerTenantProvisioning }),
   stundenabgleich: () =>
     runNummernAbgleich({
-      bereiche: speicherBereiche(store),
+      store,
       provision: orchestrator.triggerTenantProvisioning,
       numberProvisioner: null,
       auditStore: { record: async () => {} },
@@ -155,7 +154,6 @@ const abgleiche = (store, orchestrator) => ({
     runStuendlicherAbgleich({
       mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
       store,
-      bereiche: speicherBereiche(store),
       provision: orchestrator.triggerTenantProvisioning,
       billing: { listEvents: async () => [] },
       abgleichDeps: {},
@@ -250,7 +248,6 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
       handleProvisionJob: mitElevenlabs ? kaufMitElevenlabs(el) : handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      classifyQueuedProvisioningJobs,
     });
     const meldeAnkunft = (_req, _res, next) => {
       eingriff.beiAnkunft?.();

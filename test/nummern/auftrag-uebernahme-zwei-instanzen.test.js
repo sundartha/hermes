@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_auftrag";
@@ -22,7 +21,7 @@ async function aufbau() {
   return { a, db };
 }
 
-const uebernimmAuftrag = (store) => speicherBereiche(store).nummernkauf.uebernimmAuftrag({ tenantId: MANDANT, jobId: JOB, alt: ALT, neu: NEU });
+const uebernimmAuftrag = (store) => store.uebernimmAuftrag({ tenantId: MANDANT, jobId: JOB, alt: ALT, neu: NEU });
 
 async function zeileIn(db) {
   const { rows } = await db.query("SELECT status, attempts, last_error, instanz FROM provisioning_job WHERE id = $1", [JOB]);

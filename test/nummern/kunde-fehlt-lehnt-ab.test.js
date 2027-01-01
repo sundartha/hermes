@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs } from "../../src/store/eingang.js";
 import { findNumber } from "../../src/begriffe/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling } from "../helpers.js";
@@ -36,7 +35,6 @@ function nummernkaufMit(store) {
     handleProvisionJob,
     resolveProvisionRetry,
     audit: () => {},
-    classifyQueuedProvisioningJobs,
     findNumber,
   });
   return { orchestrator, queue, anfragen };
