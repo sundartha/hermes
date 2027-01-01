@@ -1,0 +1,16 @@
+---
+// Sätze für den eigenen Assistenten: je ein Kopf mit Sprechblase und „Satz kopieren“. Stehen ohne Anrufe (OhneAnrufe.astro) und unter wenigen Anrufen (Anrufe.astro). Kopiert ideen.js.
+import { t } from "../../lib/i18n.js";
+
+const { saetze } = Astro.props;
+---
+
+<ul>
+  {saetze.map(({ text, kopf }) => (
+    <li class="kb-idee">
+      <q id={`kb-satz-${text.split(".").at(-1)}-${kopf}`} data-i18n={text}>{t(text, "en")}</q>
+      <span class="kb-muenze" aria-hidden="true"><img src={`/mail/bueste-${kopf}.png`} alt="" width="470" height="600" loading="lazy" /></span>
+      <button type="button" data-idee={text} aria-describedby={`kb-satz-${text.split(".").at(-1)}-${kopf}`}>{t("konto.ideeKopieren", "en")}</button>
+    </li>
+  ))}
+</ul>
