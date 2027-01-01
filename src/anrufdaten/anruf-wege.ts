@@ -121,13 +121,12 @@ function macheAnsichten({ lesend, schreibend, wache }: Abhaengigkeiten) {
     export: async (tenantId: string) => {
       const { calls, actionItems } = await anrufExport.lies(tenantId);
       const notifications = await anrufExport.meldungen(tenantId);
-      const callIds = new Set<unknown>(calls.map((call) => call.id));
       return {
         tenantId,
         exportedAt: jetztDatum().toISOString(),
         calls,
-        actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
-        notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
+        actionItems,
+        notifications,
       };
     },
     posteingangGesehen: machePosteingangGesehen(schreibend),
