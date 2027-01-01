@@ -35,6 +35,26 @@ test("setRole auf nicht-existente E-Mail -> false (kein silent-noop)", async () 
   assert.equal(await accounts.setRole("ghost@x", "admin"), false);
 });
 
+test("Wird ein Konto zum Admin, bleibt das Konto eines anderen Kunden ohne Adminrechte", async () => {
+  const { accounts } = await setup();
+  await accounts.upsertOnFirstLogin({ sub: "u1", email: "boss@x" });
+  await accounts.upsertOnFirstLogin({ sub: "u2", email: "kunde@x" });
+
+  await accounts.setRole("boss@x", "admin");
+
+  assert.equal((await accounts.resolve("u2")).role, "member");
+});
+
+test("Meldet sich ein Admin erneut an, bleibt er Admin", async () => {
+  const { accounts } = await setup();
+  await accounts.upsertOnFirstLogin({ sub: "u1", email: "boss@x" });
+  await accounts.setRole("boss@x", "admin");
+
+  const anmeldung = await accounts.upsertOnFirstLogin({ sub: "u1", email: "boss@x" });
+
+  assert.equal(anmeldung.role, "admin");
+});
+
 async function probe(tenant) {
   const app = express();
   app.use(createRateLimiter(1000));
