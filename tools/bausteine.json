@@ -329,7 +329,7 @@
       ],
       "nutzt": ["abrechnung", "posteingang"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraech-auswerten|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|auftragstexte|eroeffnungs-waechter|gespraech-auswerten|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]

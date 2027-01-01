@@ -12,6 +12,7 @@ export {
   kiSatzVorErsterFrage,
   sprachwahlAus,
 } from "./eroeffnung.ts";
+export type { Begruessung } from "./eroeffnung.ts";
 export { FAILURE_REASON_TEXTS } from "./failure-reason-texts.ts";
 export {
   ALL_GREETING_TEMPLATES,

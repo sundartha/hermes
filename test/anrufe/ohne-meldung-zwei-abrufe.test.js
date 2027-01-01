@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
@@ -195,10 +196,13 @@ async function aufgelegtVorDerKennung(t) {
   await melde("call.answered", 2);
   await melde("call.hangup", 3, NACH_GESPRAECH_AUFGELEGT);
   return {
+    id,
+    sql: srv.sql,
     kennungKommt: async () => {
       elevenLabs.resolve();
-      await start;
+      const { status } = await start;
       await fristenLauf(srv);
+      return status;
     },
     vergehen: async (sekunden) => {
       await uhrVorstellen(srv, sekunden * SEKUNDE_MS);
@@ -221,4 +225,17 @@ test("Erfährt Hermes die Gesprächskennung erst 10 Sekunden nach dem Auflegen, 
   assert.deepEqual(await anruf.stand(), { abrufe: 0, stehtAus: true, ergebnis: null }, "59 Sekunden nach dem Auflegen");
   await anruf.vergehen(1);
   assert.deepEqual(await anruf.stand(), { abrufe: 1, stehtAus: false, ergebnis: ZUSAMMENFASSUNG }, "60 Sekunden nach dem Auflegen");
+});
+
+test("Kann Hermes nach dem Auflegen den Abruf des Ergebnisses nicht einplanen, gilt der Anruf trotzdem als gestartet, und das Ergebnis kommt noch", START, async (t) => {
+  const anruf = await aufgelegtVorDerKennung(t);
+  await anruf.vergehen(10);
+  const stoerung = await stoereDatenbank(t, anruf.sql, { tabelle: "anruf_frist", bei: "UPDATE", wenn: `NEW.call_id = '${anruf.id}' AND NEW.art = 'abfrage'`, hoechstens: 1 });
+
+  const antwort = await anruf.kennungKommt();
+  await stoerung.beheben();
+  await anruf.vergehen(600);
+
+  const { stehtAus, ergebnis } = await anruf.stand();
+  assert.deepEqual({ antwort, stehtAus, ergebnis }, { antwort: 200, stehtAus: false, ergebnis: ZUSAMMENFASSUNG });
 });

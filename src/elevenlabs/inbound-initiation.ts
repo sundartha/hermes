@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LOCALES, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte, begruessungAus } from "../i18n/eingang.ts";
+import { LOCALES, EROEFFNUNG_VARIANTE, PLACEHOLDER_OPENER, inboundEroeffnungDefekte, begruessungAus } from "../i18n/eingang.ts";
 import { anrufStart, type AnrufStart, type GespeicherterAnruf, type Kundenkontext } from "../begriffe/eingang.ts";
 import { inboundElLocaleOf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
@@ -12,7 +12,8 @@ import {
   overrideValueAtPath,
   verboteneOverridePfade,
 } from "./eroeffnungs-waechter.ts";
-import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
+import { auftraggeberAusdruck } from "./auftragstexte.ts";
+import { dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
@@ -242,7 +243,7 @@ export function buildInitiationResponse({
   const eroeffnung = inboundEroeffnungFuer({ kunde, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
-  const owner = String(auftraggeberAusdruck(ownerName, bundle.disclosureOwnerFallback));
+  const owner = auftraggeberAusdruck(ownerName, bundle.disclosureOwnerFallback);
   const time = callTimeContext({
     tenantTimezone: kunde.timezone ?? null,
     callee: OHNE_GEGENSTELLE,
