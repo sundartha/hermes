@@ -3,6 +3,7 @@ import type { Laeufer } from "../kundendaten/eingang.ts";
 import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
 import type { StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
+import { type Anrufkosten, macheAnrufkostenAblage } from "./anrufkosten-ablage.ts";
 import { macheMinutenpaketAblage } from "./minutenpaket-ablage.ts";
 import type { GebuchterMonat } from "./nummernmonat.ts";
 import { gebuehrBuchen, nutzungGelesen, turnBuchen } from "./nutzung-ablage.ts";
@@ -26,6 +27,7 @@ interface Abrechnungsdaten extends MinutenpaketSpeicher {
   stripeAbgleich: StripeAbgleichSpeicher;
   stripeEreignisRegister: StripeEreignisRegister;
   preisliste: Preisliste;
+  anrufkosten: Anrufkosten;
 }
 
 export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): Abrechnungsdaten {
@@ -53,6 +55,7 @@ export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; 
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     preisliste: machePreislisteAblage(runner),
+    anrufkosten: macheAnrufkostenAblage({ runner, schreiber }),
   };
 }
 
