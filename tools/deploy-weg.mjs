@@ -16,6 +16,7 @@ import {
   hoertestIssueAnlegenOderErsetzen,
   monatspruefung,
 } from "./deploy-weg/hoertest.mjs";
+import { nachschau } from "./deploy-weg/nachschau.mjs";
 import { staging, stagingAutodeploy, stagingBauenAusloesen, stagingEntscheiden } from "./deploy-weg/staging.mjs";
 import { VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
 
@@ -132,6 +133,7 @@ const BEFEHLE = new Map([
     },
   ],
   ["ausrollen-melden", { argumente: [], ausfuehren: ausrollenMelden }],
+  ["ausrollen-nachschau", { argumente: [], ausfuehren: nachschau }],
   [
     "zurueckrollen",
     {
