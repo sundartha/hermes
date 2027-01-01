@@ -93,10 +93,10 @@ const nummernAbgleich = (bereiche, provision) =>
     logger: STUMM,
   });
 
-const stuendlicherAbgleich = (bereiche, provision) =>
+const stuendlicherAbgleich = ({ store, bereiche }, provision) =>
   runStuendlicherAbgleich({
     mandantFuerStripeKunde: async () => null,
-    store: { findTenantByCustomer: async () => null },
+    store,
     bereiche,
     provision,
     billing: { listEvents: async () => [] },
@@ -170,7 +170,7 @@ test("7c: der stuendliche Abgleich setzt einen haengenden Kauf nicht fort, wenn 
   await instanzBBeendetAbo(db, KUNDE);
 
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(a.bereiche, provision);
+  await stuendlicherAbgleich(a, provision);
   assert.deepEqual(gekauft, [], "fuer einen gekuendigten Kunden wird kein Kauf fortgesetzt");
 });
 
@@ -181,7 +181,7 @@ test("7c Gegenprobe: mit laufendem Abo setzt der stuendliche Abgleich den haenge
   const a = await instanzA(db);
 
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(a.bereiche, provision);
+  await stuendlicherAbgleich(a, provision);
   assert.deepEqual(gekauft, [KUNDE]);
 });
 
@@ -248,7 +248,7 @@ test("7f: ist die Kundentabelle nicht lesbar, setzt der stuendliche Abgleich kei
   const stoerung = await kundentabelleUnlesbar(t, db);
 
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(a.bereiche, provision);
+  await stuendlicherAbgleich(a, provision);
   assert.deepEqual(gekauft, [], "kein Kauf nach einem alten Stand");
   await stoerung.beheben();
 });
@@ -313,7 +313,7 @@ test("7h: der Nummern-Abgleich kauft fuer jeden der zwei Kunden mit Abo und ohne
 
 test("7h: der stuendliche Abgleich setzt nur den haengenden Kauf des Kunden mit Abo fort, nicht den eines Mandanten ohne Abo-Angabe", async () => {
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(lageMitUndOhneAbo.bereiche, provision);
+  await stuendlicherAbgleich(lageMitUndOhneAbo, provision);
   assert.deepEqual(gekauft, ["t_abo_haengt"]);
 });
 
