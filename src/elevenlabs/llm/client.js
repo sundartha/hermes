@@ -9,6 +9,9 @@ const LLM_UNAVAILABLE_REASON = Object.freeze({
 });
 
 export class LlmUnavailableError extends Error {
+  reason;
+  ursache;
+
   constructor(reason, ursache) {
     super(`LLM nicht verfuegbar: ${reason}`);
     this.name = "LlmUnavailableError";
@@ -24,7 +27,8 @@ export function attemptReachedProvider(err) {
 export const istSchutzschaltungOffen = (err) =>
   err instanceof LlmUnavailableError && err.reason === LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 
-export const isFristAblauf = (err) => activeLlmErrors().isTimeout(err.ursache ?? err);
+export const isFristAblauf = (err) =>
+  activeLlmErrors().isTimeout(err instanceof LlmUnavailableError ? (err.ursache ?? err) : err);
 
 function backoffDelay({ baseMs, attempt, random }) {
   const exp = baseMs * BACKOFF_FACTOR ** attempt;
@@ -77,11 +81,11 @@ async function withRetry(fn, { max, baseMs, retryable, sleep, random }, breaker)
   for (;;) {
     try {
       const out = await fn();
-      breaker?.recordSuccess();
+      breaker.recordSuccess();
       return out;
     } catch (err) {
       const transient = retryable(err);
-      if (transient) breaker?.recordFailure();
+      if (transient) breaker.recordFailure();
       if (!transient || attempt >= max) throw err;
       const delay = backoffDelay({ baseMs, attempt, random });
       attempt += 1;
@@ -90,7 +94,7 @@ async function withRetry(fn, { max, baseMs, retryable, sleep, random }, breaker)
   }
 }
 
-const noopMetrics = { llmCall() {} };
+const noopMetrics = { llmCall: () => undefined };
 const defaultSleep = (ms) => new Promise((resolve) => stelleWecker(resolve, ms));
 
 function metricsExtra(callId, usage) {
@@ -122,15 +126,16 @@ export function createLlmClient({
   sleep = defaultSleep,
   metrics = noopMetrics,
   messagesCreate,
-} = {}) {
+}) {
   const provider = createLlmProvider({
     requestTimeoutMs: config.llm.llmRequestTimeoutMs,
-    messagesCreate,
+    ...(messagesCreate && { messagesCreate }),
   });
   const messpunkt = { anbieter: activeLlmAnbieter(), vorgang: zweck };
   const providerIsTransient = (err) => provider.errors.isTransient(err);
   const breaker = makeClientBreaker(config.llm);
-  async function complete({ callId, ...params } = {}) {
+  async function complete(anfrage) {
+    const { callId, ...params } = anfrage;
     if (breaker.isOpen()) {
       metrics.llmCall({
         outcome: "breaker-open",
