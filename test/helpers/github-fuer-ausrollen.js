@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
@@ -7,7 +8,7 @@ import { ausrollen } from "../../tools/deploy-weg/ausrollen.mjs";
 import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { commitAll, probeDirectory, probeRepository, runIn, writeFiles } from "../gemeinsam/umgebung.mjs";
-import { aufLoopback } from "./hermes-fuer-auth-probe.js";
+import { aufLoopback, PROBE_SKRIPT } from "./hermes-fuer-auth-probe.js";
 import { renderUndProduktion } from "./render-fuer-ausrollen.js";
 import { workflow } from "./workflow-ausdruck.js";
 
@@ -47,7 +48,7 @@ function git(ordner, ...argumente) {
 }
 
 export function repositoryAufGithub(t, dateien = { "LIESMICH.md": "Hermes\n" }) {
-  const ordner = probeRepository(t, dateien);
+  const ordner = probeRepository(t, { "scripts/probe-auth.sh": readFileSync(PROBE_SKRIPT, "utf8"), ...dateien });
   git(ordner, "branch", "-M", "master");
   let nummer = 0;
   return {
@@ -150,5 +151,5 @@ export async function ausrollenMitTestuhr(t, { commit, ...welt }) {
   const zeilen = [];
   const ausgabe = ausgabeAnlegen((zeile) => zeilen.push(zeile));
   const gruen = await ausrollen({ einstellungen: einstellungenLesen("ausrollen", umgebung, ausgabe), commit, ausgabe, uhr });
-  return { gruen, protokoll: zeilen.join("\n"), auftraege: render.auftraege, stand: render.stand() };
+  return { gruen, protokoll: zeilen.join("\n"), auftraege: render.auftraege, verlauf: render.verlauf, proben: render.proben, stand: render.stand() };
 }

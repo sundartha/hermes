@@ -14,7 +14,7 @@ const SPALTE_WEG = { [`${ORDNER}/20270101120000_spalte_weg.sql`]: "ALTER TABLE a
 const UNBEKANNTER_COMMIT = "f".repeat(40);
 
 function erlaubt({ exit, protokoll, auftraege }, commit) {
-  assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`], protokoll);
+  assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`, `hermes-web: Deploy ${commit}`], protokoll);
   assert.equal(exit, 0, protokoll);
   assert.match(protokoll, new RegExp(`${commit}.*darf in die Produktion`));
 }

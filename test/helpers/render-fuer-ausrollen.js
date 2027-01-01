@@ -1,14 +1,20 @@
 import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { aufLoopback } from "./hermes-fuer-auth-probe.js";
+import { aufLoopback, hermesAntwortetWieErwartet, OPENAI_ADRESSE } from "./hermes-fuer-auth-probe.js";
 
 const MINUTE_MS = 60_000;
+const EIN_TAG_VORHER = -1440;
 const STEHENDE_UHR = Object.freeze({ jetzt: () => Date.parse("2027-01-01T12:00:00Z") });
-const DIENSTE = Object.freeze({ Hermes: "srv-hermes1", "hermes-web": "srv-hermesweb2", "hermes-staging": "srv-hermesstaging3" });
+const SERVER = "Hermes";
+const WEBSITE = "hermes-web";
+const DIENSTE = Object.freeze({ [SERVER]: "srv-hermes1", [WEBSITE]: "srv-hermesweb2", "hermes-staging": "srv-hermesstaging3" });
+const NEUE_DEPLOYS = Object.freeze({ [SERVER]: "dep-neu", [WEBSITE]: "dep-webneu" });
+const BISHERIGE_DEPLOYS = Object.freeze({ [SERVER]: "dep-bisher", [WEBSITE]: "dep-webbisher" });
 const DEPLOYS = /^\/services\/([^/]+)\/deploys$/;
-const DEPLOY = /^\/services\/[^/]+\/deploys\/([^/]+)$/;
-const ABBRUCH = /^\/services\/[^/]+\/deploys\/([^/]+)\/cancel$/;
+const DEPLOY = /^\/services\/([^/]+)\/deploys\/([^/]+)$/;
+const ABBRUCH = /^\/services\/([^/]+)\/deploys\/([^/]+)\/cancel$/;
 const ABGELEHNT = "abgelehnt";
-const NEUER_DEPLOY = "dep-neu";
+const AUTH_PROBE = "hermes-probe-auth";
+const NICHT_GEFUNDEN = Object.freeze([404, { message: "not found" }]);
 
 const ANTWORTEN = Object.freeze({
   "201 mit Kennung": (deploy) => [201, deploy],
@@ -17,6 +23,12 @@ const ANTWORTEN = Object.freeze({
   "500 trotz angelegtem Deploy": () => [500, { message: "internal server error" }],
   "gar nicht": () => null,
   [ABGELEHNT]: () => [400, { message: "invalid commit" }],
+});
+
+const ABBRUCH_ANTWORTEN = Object.freeze({
+  409: () => [409, { message: "deploy is not cancelable" }],
+  500: () => [500, { message: "internal server error" }],
+  "gar nicht": () => null,
 });
 
 function antworten(antwort, ergebnis) {
@@ -42,63 +54,108 @@ function dienstName(id) {
   return Object.keys(DIENSTE).find((name) => DIENSTE[name] === id) ?? id;
 }
 
+function alsDeploy({ id, commit, status, trigger, seit }) {
+  return { id, commit: { id: commit }, status, trigger, createdAt: new Date(seit).toISOString() };
+}
+
+function auftragsAblauf({ antwort = "201 mit Kennung", sichtbarNachMinuten = 0, fertigNachMinuten = 0, endet = "live", gemeldetNachMinuten = fertigNachMinuten, abbruchAntwort } = {}) {
+  return { antwort, sichtbarNachMinuten, fertigNachMinuten, endet, gemeldetNachMinuten, abbruchAntwort };
+}
+
 export async function renderUndProduktion(t, welt) {
-  const { live, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag = {}, weitereDeploys = [], gestoert } = welt;
-  const { antwort: antwortArt = "201 mit Kennung", sichtbarNachMinuten = 0, fertigNachMinuten = 0, endet = "live", gemeldetNachMinuten = fertigNachMinuten } = auftrag;
-  const schreibend = [];
+  const { live, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
+  const ablaeufe = { [SERVER]: auftragsAblauf(auftrag), [WEBSITE]: auftragsAblauf(website) };
+  const auftraege = [];
+  const verlauf = [];
+  const proben = [];
+  const neue = new Map();
   const beginn = uhr.jetzt();
-  let neu = null;
+  let healthzGelesen = false;
 
   const minuteSeit = (zeitpunkt) => (uhr.jetzt() - zeitpunkt) / MINUTE_MS;
-  const neuerStatus = () => {
-    if (neu.abgebrochen) return "canceled";
-    return minuteSeit(neu.seit) >= fertigNachMinuten ? endet : "build_in_progress";
+  const schreibend = (zeile) => {
+    auftraege.push(zeile);
+    verlauf.push(zeile);
   };
-  const alsDeploy = ({ id, commit, status, trigger, seit }) => ({ id, commit: { id: commit }, status, trigger, createdAt: new Date(seit).toISOString() });
-  const neuerDeploy = () => alsDeploy({ ...neu, status: neuerStatus() });
+  const neuerStatus = (name) => {
+    const neu = neue.get(name);
+    if (neu === undefined) return null;
+    if (neu.abgebrochen) return "canceled";
+    return minuteSeit(neu.seit) >= ablaeufe[name].fertigNachMinuten ? ablaeufe[name].endet : "build_in_progress";
+  };
+  const neuerDeploy = (name) => alsDeploy({ ...neue.get(name), status: neuerStatus(name) });
 
-  function anlegen(dienst, { commitId }) {
-    schreibend.push(`${dienstName(dienst)}: Deploy ${commitId}`);
-    if (antwortArt !== ABGELEHNT) neu = { id: NEUER_DEPLOY, commit: commitId, trigger: "api", seit: uhr.jetzt() };
-    return ANTWORTEN[antwortArt](neu === null ? null : neuerDeploy());
+  function anlegen(name, { commitId }) {
+    schreibend(`${name}: Deploy ${commitId}`);
+    const { antwort } = ablaeufe[name];
+    if (antwort === ABGELEHNT) return ANTWORTEN[antwort]();
+    neue.set(name, { id: NEUE_DEPLOYS[name], commit: commitId, trigger: "api", seit: uhr.jetzt() });
+    return ANTWORTEN[antwort](neuerDeploy(name));
   }
 
-  function abbrechen(id) {
-    schreibend.push(`Abbruch ${id} nach ${minuteSeit(neu?.seit ?? beginn)} Minuten`);
-    if (id !== neu?.id) return [404, { message: "not found" }];
+  function abbrechen(name, id) {
+    const neu = neue.get(name);
+    schreibend(`Abbruch ${id} nach ${minuteSeit(neu?.seit ?? beginn)} Minuten`);
+    if (id !== neu?.id) return NICHT_GEFUNDEN;
+    const { abbruchAntwort } = ablaeufe[name];
+    if (abbruchAntwort !== undefined) return ABBRUCH_ANTWORTEN[abbruchAntwort]();
     neu.abgebrochen = true;
-    return [200, neuerDeploy()];
+    return [200, neuerDeploy(name)];
   }
 
-  function deploysListen() {
-    const weitere = weitereDeploys
-      .map(({ minute, ...deploy }) => ({ ...deploy, seit: beginn + minute * MINUTE_MS }))
-      .filter(({ seit }) => seit <= uhr.jetzt())
-      .map(alsDeploy);
-    const eigener = neu !== null && minuteSeit(neu.seit) >= sichtbarNachMinuten ? [neuerDeploy()] : [];
-    const alle = [...weitere, ...eigener].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  function weitererDeploy({ minute, liveNachHealthz, status, ...deploy }) {
+    return { ...deploy, status: liveNachHealthz && healthzGelesen ? "live" : status, seit: beginn + minute * MINUTE_MS };
+  }
+
+  function deploysListen(name) {
+    const bisher = { id: BISHERIGE_DEPLOYS[name], minute: EIN_TAG_VORHER, commit: live, trigger: "manual", status: neuerStatus(name) === "live" ? "deactivated" : "live" };
+    const fremde = weitereDeploys.filter(({ dienst = SERVER }) => dienst === name);
+    const weitere = [bisher, ...fremde].map(weitererDeploy).filter(({ seit }) => seit <= uhr.jetzt());
+    const neu = neue.get(name);
+    const eigener = neu !== undefined && minuteSeit(neu.seit) >= ablaeufe[name].sichtbarNachMinuten ? [neuerDeploy(name)] : [];
+    const alle = [...weitere.map(alsDeploy), ...eigener].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return [200, alle.map((deploy) => ({ cursor: "c", deploy }))];
   }
 
   function lesen({ pathname, searchParams }) {
     if (pathname === "/services") return [200, diensteSuchen(dienste, searchParams.get("name") ?? "")];
-    if (DEPLOYS.test(pathname)) return deploysListen();
-    return neu !== null && DEPLOY.exec(pathname)?.[1] === neu.id ? [200, neuerDeploy()] : [404, { message: "not found" }];
+    const liste = DEPLOYS.exec(pathname);
+    if (liste !== null) return deploysListen(dienstName(liste[1]));
+    const [, dienst, id] = DEPLOY.exec(pathname) ?? [];
+    const name = dienstName(dienst);
+    return id !== undefined && neue.get(name)?.id === id ? [200, neuerDeploy(name)] : NICHT_GEFUNDEN;
   }
 
   function schreiben(methode, pathname, koerper) {
     const [, dienst] = DEPLOYS.exec(pathname) ?? [];
-    if (methode === "POST" && dienst !== undefined) return anlegen(dienst, koerper);
-    const [, abgebrochen] = ABBRUCH.exec(pathname) ?? [];
-    if (methode === "POST" && abgebrochen !== undefined) return abbrechen(abgebrochen);
-    schreibend.push(`${methode} ${pathname}`);
-    return [404, { message: "not found" }];
+    if (methode === "POST" && dienst !== undefined) return anlegen(dienstName(dienst), koerper);
+    const [, abbruchDienst, id] = ABBRUCH.exec(pathname) ?? [];
+    if (methode === "POST" && id !== undefined) return abbrechen(dienstName(abbruchDienst), id);
+    schreibend(`${methode} ${pathname}`);
+    return NICHT_GEFUNDEN;
   }
 
   const produktionFaehrt = () => {
-    const uebernommen = neu !== null && !neu.abgebrochen && endet === "live" && minuteSeit(neu.seit) >= gemeldetNachMinuten;
+    const neu = neue.get(SERVER);
+    const { endet, gemeldetNachMinuten } = ablaeufe[SERVER];
+    const uebernommen = neu !== undefined && !neu.abgebrochen && endet === "live" && minuteSeit(neu.seit) >= gemeldetNachMinuten;
     return uebernommen ? neu.commit : live;
   };
+
+  function probeTrifftAlteInstanz() {
+    proben.push(minuteSeit(beginn));
+    return proben.at(-1) - proben[0] < alteInstanzMinuten;
+  }
+
+  function gesundheit(anfrage) {
+    healthzGelesen = true;
+    if (healthz !== undefined) return healthz;
+    const alt = anfrage.headers["user-agent"] === AUTH_PROBE && probeTrifftAlteInstanz();
+    const commit = alt ? live : produktionFaehrt();
+    const meldung = `Produktion meldet ${commit}`;
+    if (commit !== live && !verlauf.includes(meldung)) verlauf.push(meldung);
+    return [200, { ok: true, commit }];
+  }
 
   const renderUrl = await aufLoopback(t, async (anfrage, antwort) => {
     const koerper = await koerperLesen(anfrage);
@@ -107,12 +164,12 @@ export async function renderUndProduktion(t, welt) {
     if (gestoert?.test(adresse.pathname)) return antworten(antwort, [500, { message: "internal server error" }]);
     return antworten(antwort, anfrage.method === "GET" ? lesen(adresse) : schreiben(anfrage.method, adresse.pathname, koerper));
   });
-  const produktionUrl = await aufLoopback(t, (anfrage, antwort) =>
-    antworten(antwort, anfrage.url === "/healthz" ? (healthz ?? [200, { ok: true, commit: produktionFaehrt() }]) : [404, {}]),
-  );
+  const produktionUrl = await hermesAntwortetWieErwartet(t, { healthz: gesundheit, abweichend: { [OPENAI_ADRESSE]: 200, ...abweichend }, werkzeugliste });
   return {
     umgebung: { RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL, RENDER_API_URL: renderUrl, PRODUKTION_URL: produktionUrl },
-    auftraege: schreibend,
-    stand: () => ({ render: neu === null ? null : neuerStatus(), produktion: produktionFaehrt() }),
+    auftraege,
+    verlauf,
+    proben,
+    stand: () => ({ server: neuerStatus(SERVER), produktion: produktionFaehrt(), website: neuerStatus(WEBSITE) }),
   };
 }
