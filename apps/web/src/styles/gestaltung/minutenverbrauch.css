@@ -3,6 +3,7 @@
    daneben trägt alle Länder, gebaut wie der Zettel der Wünsche (startseite/desktop/wuensche.css). Unter 1000 px steht die Bühne
    oben und bleibt beim Scrollen stehen, darüber links neben dem Zettel. --gr setzt scripts/minutenverbrauch.js je Uhr.
    Die Regeln nennen .titelband oder .seite mit, damit sie unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
+.seite:has(> .mv),
 .mv-band,
 .mv {
   --rand: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
@@ -52,6 +53,10 @@
   display: flow-root;
   max-width: none;
   margin: 0;
+}
+
+/* Die Wand reicht bis zum Fuß, auch wenn der Inhalt kürzer ist als das Fenster: In sie ragen die Köpfe der Gäste (fuss.css). */
+.seite:has(> .mv) {
   background: var(--aubergine) var(--korn-dunkel);
 }
 
