@@ -20,7 +20,7 @@ const GERMAN = Object.freeze({
   contact: "Kontakt",
   mailApp: "Mail-App",
   card: GERMAN_CARD,
-  hint: "Nichts passiert? Dann ist in deinen Ein\u00adstel\u00adlun\u00adgen noch keine Mail\u2011App als Standard fest\u00adge\u00adlegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere\u00a0Mail\u2011Adresse.",
+  hint: "Nichts passiert? Dann ist in deinen Ein\u00adstel\u00adlun\u00adgen noch keine Mail\u2011App als Standard fest\u00adge\u00adlegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere Mail\u2011Adresse.",
 });
 const ENGLISH = Object.freeze({
   lang: "en",
