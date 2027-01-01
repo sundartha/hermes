@@ -42,7 +42,7 @@ function spyStore(call) {
     leseCall: async () => call,
     addTranscript: () => order.push("addTranscript"),
     recordProviderCollectedFields: () => order.push("recordProviderCollectedFields"),
-    recordCalleeConfirmedTimezone: () => {},
+    merkeBestaetigteZeitzone: () => {},
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
     recordFromRegistrationSource: () => {},

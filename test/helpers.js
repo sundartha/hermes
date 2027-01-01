@@ -485,7 +485,7 @@ export function storeOpsFacade(state) {
     },
     addTranscript: (id, rolle, text) => stateOps.addTranscript(state, id, rolle, text),
     recordProviderCollectedFields: (id, felder) => stateOps.recordProviderCollectedFields(state, id, felder),
-    recordCalleeConfirmedTimezone: (id, zone) => stateOps.recordCalleeConfirmedTimezone(state, id, zone),
+    merkeBestaetigteZeitzone: (id, zone) => stateOps.merkeBestaetigteZeitzone(state, id, zone),
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
     recordFromRegistrationSource: (id, quelle) =>

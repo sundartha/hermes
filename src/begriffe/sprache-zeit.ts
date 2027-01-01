@@ -47,6 +47,22 @@ export function bestaetigteZeitzoneWerte(anruf: BestaetigteZeitzone): (string | 
   return [anruf.calleeConfirmedTimezone, anruf.calleeConfirmedTimezoneOrigin, anruf.calleeConfirmedTimezoneAt];
 }
 
+export const BESTAETIGTE_ZEITZONE_PAARE: readonly (readonly [spalte: string, eigenschaft: keyof BestaetigteZeitzone])[] = [
+  ["callee_confirmed_timezone", "calleeConfirmedTimezone"],
+  ["callee_confirmed_timezone_origin", "calleeConfirmedTimezoneOrigin"],
+  ["callee_confirmed_timezone_at", "calleeConfirmedTimezoneAt"],
+];
+
+export interface GemeldeteZeitzone {
+  timezone: string;
+  origin: string;
+  confirmedAt: string;
+}
+
+export function bestaetigteZeitzoneAus({ timezone, origin, confirmedAt }: GemeldeteZeitzone): BestaetigteZeitzone {
+  return { calleeConfirmedTimezone: timezone, calleeConfirmedTimezoneOrigin: origin, calleeConfirmedTimezoneAt: confirmedAt };
+}
+
 export interface Ortszeit {
   timezone: string | null;
 }

@@ -8,7 +8,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   createCall,
   makeDefaultState,
-  recordCalleeConfirmedTimezone,
   recordProviderCollectedFields,
 } from "../../src/store/state-ops.js";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
@@ -73,41 +72,29 @@ test("recordProviderCollectedFields: fehlende Angaben (undefined) landen als nul
   assert.equal(call.currency, null);
 });
 
-test("recordCalleeConfirmedTimezone: Wert, Herkunft und Zeitstempel werden gemeinsam gesetzt", () => {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const call = freshCall(state);
-  assert.equal(call.calleeConfirmedTimezone, null, "Vorbedingung: frischer Call ohne bestaetigte Zone");
-
-  const confirmedAt = "2026-08-16T10:00:00.000Z";
-  const { changed } = recordCalleeConfirmedTimezone(state, call.id, {
-    timezone: "Eastern time",
-    origin: "elevenlabs_data_collection",
-    confirmedAt,
+test("Bestätigt der Angerufene später eine andere Zeitzone, steht die spätere mit ihrem Zeitpunkt am Anruf", async () => {
+  const { id } = speicher.createCall({
+    direction: "outbound",
+    from: "+491700000000",
+    to: "+491701111111",
+    tenantId: BOOTSTRAP_TENANT_ID,
   });
+  await speicher.persistCall(id);
 
-  assert.equal(changed, true);
-  assert.equal(call.calleeConfirmedTimezone, "Eastern time");
-  assert.equal(call.calleeConfirmedTimezoneOrigin, "elevenlabs_data_collection");
-  assert.equal(call.calleeConfirmedTimezoneAt, confirmedAt);
-});
-
-test("recordCalleeConfirmedTimezone: UEBERSCHREIBBAR (Eigentuemer-Auflage) - ein spaeterer bestaetigter Wert ersetzt einen frueheren, kein set-once", () => {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const call = freshCall(state);
-
-  recordCalleeConfirmedTimezone(state, call.id, {
+  await speicher.merkeBestaetigteZeitzone(id, {
     timezone: "Eastern time",
     origin: "elevenlabs_data_collection",
     confirmedAt: "2026-08-16T10:00:00.000Z",
   });
-  recordCalleeConfirmedTimezone(state, call.id, {
+  await speicher.merkeBestaetigteZeitzone(id, {
     timezone: "Pacific time",
     origin: "elevenlabs_data_collection",
     confirmedAt: "2026-08-16T10:05:00.000Z",
   });
 
-  assert.equal(call.calleeConfirmedTimezone, "Pacific time", "der zweite, spaetere Wert gewinnt");
-  assert.equal(call.calleeConfirmedTimezoneAt, "2026-08-16T10:05:00.000Z");
+  const anruf = await speicher.leseCall(id);
+  assert.equal(anruf.calleeConfirmedTimezone, "Pacific time");
+  assert.equal(anruf.calleeConfirmedTimezoneAt, "2026-08-16T10:05:00.000Z");
 });
 
 async function gelesenNachGespraech(gespraech) {
