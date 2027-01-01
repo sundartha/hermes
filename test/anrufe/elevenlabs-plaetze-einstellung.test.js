@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { makeLeitungsplaetze } from "../../src/store/eingang.js";
+import { makeLeitungsplaetze } from "../gemeinsam/leitungsplaetze-im-speicher.js";
 import { makeConfigOverrides } from "../helpers.js";
 
 const FREI = "frei";
@@ -83,7 +83,7 @@ const TABELLE = [
 for (const { name, einstellung, anfragen, erwartet, kapazitaet } of TABELLE) {
   test(`ElevenLabs-Plaetze aus der Einstellung: ${name}`, async () => {
     await mitEinstellung(einstellung, async () => {
-      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+      const plaetze = makeLeitungsplaetze();
       assert.deepEqual(await ausgehendeEntscheidungen(plaetze, anfragen), erwartet, `Entscheidungen fuer ${name}`);
       assert.equal((await elevenLabsBelegung(plaetze)).kapazitaet, kapazitaet, `elevenlabs meldet Kapazitaet ${kapazitaet}`);
       assert.equal((await telnyxBelegung(plaetze)).kapazitaet, TELNYX_KAPAZITAET, "telnyx bleibt bei 100");
@@ -93,7 +93,7 @@ for (const { name, einstellung, anfragen, erwartet, kapazitaet } of TABELLE) {
 
 test("ElevenLabs-Plaetze aus der Einstellung: ELEVENLABS_PLAETZE=3, Reserve 1 und 3 eingehende belegt, dann bekommt kein ausgehender einen Platz", async () => {
   await mitEinstellung({ plaetze: 3, reserve: 1 }, async () => {
-    const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+    const plaetze = makeLeitungsplaetze();
     for (let nummer = 1; nummer <= 3; nummer += 1) await plaetze.belegenEingehend(anruf("ein", nummer));
     assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1), [VOLL], "kein ausgehender Platz, wenn 3 eingehende belegen");
     assert.deepEqual(await elevenLabsBelegung(plaetze), { anbieter: "elevenlabs", belegt: 3, kapazitaet: 3 });
@@ -102,7 +102,7 @@ test("ElevenLabs-Plaetze aus der Einstellung: ELEVENLABS_PLAETZE=3, Reserve 1 un
 
 test("Eingehende Anrufe, die nur Telnyx fuehrt, nehmen ausgehenden Anrufen keinen ElevenLabs-Platz weg", async () => {
   await mitEinstellung({ plaetze: 1, reserve: 0 }, async () => {
-    const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+    const plaetze = makeLeitungsplaetze();
     await plaetze.belegenEingehend({ ...anruf("ein", 1), weg: "telnyx" });
     assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1), [FREI]);
   });

@@ -61,6 +61,7 @@ await saeeBestand(
   }),
 );
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
+const { makeLeitungsplaetze } = await import("../gemeinsam/leitungsplaetze-im-speicher.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { voiceControl } = await import("../../src/telephony/registry.ts");
 const { config: hermesConfig } = await import("../../src/config.ts");
@@ -143,7 +144,7 @@ const einGate = {
 async function mitAnrufApp(t, finishCall, lauf) {
   const basis = await appOhneAbhaengigkeiten(t, {
     config: hermesConfig,
-    store: { ...store, leitungsplaetze: store.makeLeitungsplaetze() },
+    store: { ...store, leitungsplaetze: makeLeitungsplaetze() },
     audit: () => {},
     callFinish: { finishCall },
     auflegen: auflegenUeber(voiceControl),

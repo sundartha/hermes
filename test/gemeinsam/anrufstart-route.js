@@ -57,13 +57,14 @@ const nummerFuerJedenAbsender = async () => ({ providerAgentPhoneNumberId: "phnu
 
 export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor = freieFahrt, numberRecordByE164 = nummerFuerJedenAbsender }) {
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
+  const { makeLeitungsplaetze } = await import("./leitungsplaetze-im-speicher.js");
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
       store: { ...speicher, numberRecordByE164 },
-      leitungsplaetze: speicher.makeLeitungsplaetze(),
+      leitungsplaetze: makeLeitungsplaetze(),
       callQuotaDenial: async () => null,
       config: routenKonfiguration(withConfigNamespaces),
       audit: () => {},
