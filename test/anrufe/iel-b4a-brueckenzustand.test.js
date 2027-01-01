@@ -9,7 +9,7 @@ let reinerZustand;
 before(async () => {
   await import("../../src/config.ts");
   ops = await import("../../src/store/state-ops.js");
-  ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ makePgStore } = await import("../pg-helpers.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ publicCall } = await import("../../src/store/views.ts"));
   ({ KOSTENPROFIL } = await import("../../src/begriffe/kostenarten.ts"));

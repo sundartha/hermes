@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 async function reopen(db) {
   const store = makePgStore({

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import {
   SWEEP_FINGERABDRUCK,
   passendeLeitung,
@@ -12,7 +13,7 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 let zaehler = 0;
 

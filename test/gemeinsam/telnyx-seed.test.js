@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { findActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { makePgStore } from "../../src/store/pg.js";
-import { makePgTestStore } from ".././pg-helpers.js";
+import { makePgStore, makePgTestStore } from ".././pg-helpers.js";
 import { neueTestdatenbank } from ".././testdatenbank.js";
 
 const TELNYX_NR = "+13125550100";

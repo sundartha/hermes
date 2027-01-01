@@ -9,6 +9,7 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherKonfiguration, pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
@@ -76,13 +77,13 @@ async function aufbau(t) {
   assert.deepEqual(await instanzHolt(db.adresse), []);
   const verwaltung = await verbinde(db.adresse, t);
   await verwaltung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [A]);
-  const [speicher, uhr] = await importNachKonfiguration(
+  const [modul, uhr] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
     () => import("../../src/store/eingang.js"),
     () => import("../../src/utils/zeitquelle.ts"),
   );
-  await speicher.oeffneSpeicher();
+  const speicher = await oeffneSpeicherAn(modul);
   const datenbankJetzt = async () => {
     const { rows } = await verwaltung.query(UHR_SQL);
     return rows[0].ms;

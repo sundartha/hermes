@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 async function sharedDb() {
   const db = await neueTestdatenbank();

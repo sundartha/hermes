@@ -5,6 +5,7 @@ import test from "node:test";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
@@ -38,12 +39,12 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   const verwaltung = await verbinde(db.adresse, t);
   const flush = await verbinde(db.adresse, t);
   const sperren = await sperrAenderungen(t, db.adresse);
-  const [{ addNotification, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
+  const [modul] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
     () => import("../../src/store/eingang.js"),
   );
-  await oeffneSpeicher();
+  const { addNotification, createCall, persistCall } = await oeffneSpeicherAn(modul);
   await verwaltung.query(KONTEXT_SQL, [MANDANT]);
   await verwaltung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [MANDANT]);
   const call = createCall({ direction: "outbound", from: "+4930555000403", to: "+4915112340013", goal: "Test", tenantId: MANDANT });

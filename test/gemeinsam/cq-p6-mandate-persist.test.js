@@ -5,7 +5,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 let makePgStore, BOOTSTRAP;
 before(async () => {
   await import("../../src/config.ts");
-  ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ makePgStore } = await import("../pg-helpers.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
 

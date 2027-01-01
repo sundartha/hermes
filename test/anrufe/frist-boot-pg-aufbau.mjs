@@ -2,6 +2,7 @@ import { after } from "node:test";
 import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -68,8 +69,7 @@ export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer 
   umgebungSetzen(umgebung);
   const db = await datenbankAnlegen(() => store);
   const aufgelegt = aussenweltAbfangen();
-  store = await import("../../src/store/eingang.js");
-  await store.oeffneSpeicher();
+  store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   await mandantAnlegen(db, mandant);
   await vorDemServer(db);
   const server = await serverImportieren();
