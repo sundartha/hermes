@@ -535,11 +535,13 @@
 }
 
 .kauf input[type="checkbox"] {
+  --kante: max(1.375rem, 22px);
   flex: none;
   appearance: none;
-  width: max(1.375rem, 22px);
-  height: max(1.375rem, 22px);
-  margin: 0;
+  width: var(--kante);
+  height: var(--kante);
+  margin: calc((1lh - var(--kante)) / 2) 0 0;
+  font: inherit;
   border: 1px solid transparent;
   border-radius: 0.125rem;
   background: var(--papier);
@@ -634,7 +636,7 @@
 .kauf .haken label {
   display: flex;
   gap: 0.75rem;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .kasse .hinweis {
