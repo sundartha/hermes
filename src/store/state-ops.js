@@ -48,13 +48,6 @@ export {
 import { neuerAnruf } from "./neuer-anruf.ts";
 import { getCall } from "./zustand/grundlagen.js";
 export { newId, getCall } from "./zustand/grundlagen.js";
-export {
-  tokenCostMicroCents,
-  aiCostCents,
-  inputTokensOf,
-  baueUsageEvent,
-  convertProviderMicroToBucketCents,
-} from "./zustand/nutzung.js";
 
 export function makeDefaultState() {
   return {

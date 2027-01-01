@@ -125,6 +125,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
+        "^src/store/nutzung-regeln\\.[jt]s$",
         "^src/store/stripe-ereignis-regeln\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
@@ -426,7 +427,6 @@
     "src/store/vorspann-zustand.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
-    "src/store/zustand/nutzung.js",
     "src/utils/brand-icon-data.js",
     "src/utils/config-fingerprint.js",
     "src/utils/healthz-route.js",

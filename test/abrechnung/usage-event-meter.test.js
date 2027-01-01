@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baueUsageEvent } from "../../src/store/state-ops.js";
+import { baueUsageEvent } from "../../src/store/nutzung-regeln.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 

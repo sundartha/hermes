@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Verbindung } from "../db/arbeitsschritt.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import * as ops from "./state-ops.js";
-import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
-import { inMandantTransaktion } from "./nutzung-pg.js";
+import { MAX_NOTIFICATIONS, NUTZUNG_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { jetztDatum } from "../utils/eingang.ts";
 
@@ -59,10 +59,6 @@ interface Abhaengigkeiten {
   findeAnrufZuKennung: (client: Verbindung, kennung: string) => Promise<Anruf | null>;
 }
 
-type InTransaktion = <T>(client: Verbindung, tenantId: string, arbeit: () => Promise<T>) => Promise<T>;
-
-const inTransaktion: InTransaktion = inMandantTransaktion;
-
 interface Angelegt {
   item: Zeile;
   duplicate?: boolean;
@@ -110,18 +106,18 @@ export function macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }
       return anruf ? arbeit(client, anruf) : null;
     });
   const amMandanten = (tenantId: string, sql: string): Promise<unknown[]> =>
-    runner.withClient((client) => inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows));
+    runner.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => (await client.query(sql, [tenantId])).rows));
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
       const meldung = neueBenachrichtigung({ title, body, reason });
-      await amAnruf(callId, (client, anruf) => inTransaktion(client, anruf.tenantId, () => meldungEinfuegen(client, anruf, meldung)));
+      await amAnruf(callId, (client, anruf) => imMandantenArbeit(client, { tenantId: anruf.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, () => meldungEinfuegen(client, anruf, meldung)));
     },
     umschalten: (tenantId: string, id: string) =>
       schreiber.withClient((client) =>
-        inTransaktion(client, tenantId, async () => AUFGABEN.parse((await client.query(UMSCHALTEN_SQL, [tenantId, id])).rows)[0] ?? null)),
+        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => AUFGABEN.parse((await client.query(UMSCHALTEN_SQL, [tenantId, id])).rows)[0] ?? null)),
     anlegen: (callId: string, eingabe: { text: string; type: string }) =>
       amAnruf(callId, (client, anruf) =>
-        inTransaktion(client, anruf.tenantId, async (): Promise<Angelegt | null> => {
+        imMandantenArbeit(client, { tenantId: anruf.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async (): Promise<Angelegt | null> => {
           const neu = neuerAktionspunkt(callId, eingabe);
           const ergebnis = await einfuegen(client, anruf, neu);
           if (ergebnis.zeile) return { item: ergebnis.zeile, duplicate: true };
