@@ -171,7 +171,7 @@ to an external party on at least one path is `true`, even if some invocations se
     an acknowledgement time on the question (`src/store/state-ops.js#ackConsult`).
   - `destructiveHint: true` - the answer goes to the phone agent while it is on a live call
     with a third party. It reaches the agent as background information (the description:
-    "Answers reach the agent as background information only"), can influence what the agent
+    "Answers reach the agent as background information"), can influence what the agent
     then says to the other person, and cannot be withdrawn once given.
   - `openWorldHint: true` (O2) - the write itself goes to Hermes' own call record, but the
     answer is passed to the phone agent during the live call and can reach an external
@@ -257,8 +257,9 @@ to an external party on at least one path is `true`, even if some invocations se
   `POST /api/feedback`, `src/kundenkonto/feedback.ts#makeFeedbackRoutes`).
   - `readOnlyHint: false` - it stores one feedback text for the team that builds Hermes.
   - `destructiveHint: false` - it only adds a row; it changes nothing in the account and places
-    no call. The description tells the model to show the user the exact text first and to send
-    it only once the user agrees; the server cannot check that.
+    no call. The description says that it is meant for text the user has approved word for word;
+    the server instructions tell the model to show the user the exact text first and to send it
+    only after they agree (`src/mcp/mcp-server-info.js#WORKING_RULES`). The server cannot check that.
   - `openWorldHint: false` (O3) - the text stays in Hermes' own database, where only the
     operators read it. The operators get an email that something arrived, without the text and
     without an address.
@@ -271,9 +272,10 @@ to an external party on at least one path is `true`, even if some invocations se
 
 ### No confirmation step before placing a call
 
-`place_call` starts the call as soon as it is called. Its description says so to the model ("there
-is no confirmation step, so only call it once the user has asked for this call",
-`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`). There is no preview tool, no confirmation
+`place_call` starts the call as soon as it is called. Its description says so ("there is no
+confirmation step") and names what it is for ("Meant for a call the user has asked for",
+`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); the server instructions tell the model to place
+calls only when the user asks for them (`src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE`). There is no preview tool, no confirmation
 code, no confirmation card and no server secret for such a code. What protects against an unwanted
 call is the server side, unchanged: the check of the call arguments for restricted data before
 the call starts (`src/mcp/gateway.ts#placeCallHop`), the outbound permission checks
@@ -281,10 +283,10 @@ the call starts (`src/mcp/gateway.ts#placeCallHop`), the outbound permission che
 per-account cost cap, maximum duration, the global freeze switch), and provider signature
 verification. What is missing compared with the former confirmation step is a human click per
 call; the volume limits above are what slows a model down that works through a list of numbers.
-For contracts, loans, insurance, tenancy, employment or legal matters the same description tells
-the model to let `decide_freely` cover appointment times only
-(`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); this is a hint to the model only, no server
-check enforces it.
+For contracts, loans, insurance, tenancy, employment or legal matters the field `decide_freely` is
+described as meant to cover appointment times only (`src/mcp/schemata.ts#mandateFields`), and the
+server instructions tell the model to keep to that (`src/mcp/mcp-server-info.js#WORKING_RULES`);
+this is a hint to the model only, no server check enforces it.
 
 `cancel_call` and `answer_consult` do not get a second confirmation step. `cancel_call` only
 reduces harm - delaying it adds no new cost and starts no new contact. `answer_consult` is
