@@ -20,7 +20,7 @@ const GERMAN = Object.freeze({
   contact: "Kontakt",
   mailApp: "Mail-App",
   card: GERMAN_CARD,
-  hint: "Nichts passiert? Dann ist in deinen Einstellungen keine Standard\u2011Mail\u2011App festgelegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere Mail\u2011Adresse.",
+  hint: "Nichts passiert? Dann ist in deinen Ein\u00adstel\u00adlun\u00adgen noch keine Mail\u2011App als Standard fest\u00adge\u00adlegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere\u00a0Mail\u2011Adresse.",
 });
 const ENGLISH = Object.freeze({
   lang: "en",
@@ -64,6 +64,14 @@ function wordsInLastLine(element) {
     return Math.round(range.getBoundingClientRect().top);
   });
   return lines.filter((line) => line === lines.at(-1)).length;
+}
+
+function gapAtRightEdgePx(element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const edge = element.getBoundingClientRect().right;
+  const fullLines = [...range.getClientRects()].slice(0, -1);
+  return Math.max(...fullLines.map(({ right }) => edge - right));
 }
 
 const PROGRAM_OPENS = [
@@ -139,12 +147,24 @@ function nothingOpens() {
     }));
 }
 
-function lastLine() {
-  for (const { language, where, size } of [
-    { language: GERMAN, where: "am Computer", size: DESKTOP },
-    { language: GERMAN, where: "am Handy", size: PHONE },
-    { language: ENGLISH, where: "am großen Handy", size: LARGE_PHONE },
-  ]) {
+const SIZES = [
+  { language: GERMAN, where: "am Computer", size: DESKTOP },
+  { language: GERMAN, where: "am Handy", size: PHONE },
+  { language: ENGLISH, where: "am Computer", size: DESKTOP },
+  { language: ENGLISH, where: "am großen Handy", size: LARGE_PHONE },
+];
+
+function typesetting() {
+  for (const { language, where, size } of SIZES) {
+    test(`Der Hinweis steht ${where} (${size.width} px, ${language.lang}) in Blocksatz und füllt die Karte bis zum rechten Rand`, () =>
+      withCard({ language, size }, async (tab) => {
+        await clickMailApp(tab, language);
+        await uhrVorstellen(tab, THREE_SECONDS_MS);
+        await assertHint(tab, language.hint);
+        const gap = await tab.evaluate(`(${gapAtRightEdgePx})(${HINT_ELEMENT})`);
+        assert.ok(gap <= ROUNDING_PX, `Rechts bleiben ${gap} px frei, erlaubt ist höchstens ${ROUNDING_PX} px`);
+      }));
+
     test(`In der letzten Zeile des Hinweises steht ${where} (${size.width} px, ${language.lang}) nie ein Wort allein`, () =>
       withCard({ language, size }, async (tab) => {
         await clickMailApp(tab, language);
@@ -242,7 +262,7 @@ describe("Kontakt: „Mail-App“ auf der Karte „Schreib uns“", { skip: SKIP
   after(stopAccountSite);
 
   nothingOpens();
-  lastLine();
+  typesetting();
   programOpens();
   cardIsClosed();
   smallWindows();
