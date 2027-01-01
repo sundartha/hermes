@@ -7,6 +7,11 @@
   max-width: none;
 }
 
+/* Passt die Seite ganz ins Fenster, hat body die helle Farbe des Fußes (fuss.css). Der Kopf bleibt dunkel. */
+.kopf {
+  background: var(--aubergine);
+}
+
 .titelband {
   background: var(--aubergine);
   padding: 2.75rem 0 2.25rem;
