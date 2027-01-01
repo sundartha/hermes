@@ -1,3 +1,5 @@
+import type { GespeicherterAnruf } from "./anruf.ts";
+
 export const MAX_NOTIFICATIONS = 50;
 
 export const WEBHOOK_ANCHOR_HISTORY = 6;
@@ -35,11 +37,6 @@ export const TTS_ABLAGE_DB_FRIST_MS = 5_000;
 export const TTS_ABLAGE_TAKT_MS = 100;
 export const NUTZUNG_DB_FRIST_MS = 5_000;
 
-export interface Anruf {
-  id: string;
-  tenantId: string;
-}
-
 export interface Leser<A = unknown> {
   aktiveAnrufe: () => Promise<A[]>;
   zaehleAusgehend: (sinceIso: string, filter: { tenantId: string; requestedBy?: string | null; to?: string | null }) => Promise<number>;
@@ -71,7 +68,7 @@ export interface AnspruchAnfrage<A = unknown, V = object> {
   messung: Messung;
 }
 
-export type AnspruchErgebnis<A = Anruf, V = object> =
+export type AnspruchErgebnis<A = Pick<GespeicherterAnruf, "id" | "tenantId">, V = object> =
   | { vorab: V }
   | { abgelehnt: string }
   | { call: A; wartet: boolean };

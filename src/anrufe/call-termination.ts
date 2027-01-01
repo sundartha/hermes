@@ -154,7 +154,7 @@ export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCall
   return null;
 }
 
-type Beine = Pick<BeendeterAnruf, "callControlId" | "elCallControlId">;
+type Beine = Partial<Pick<BeendeterAnruf, "callControlId" | "elCallControlId">>;
 
 export function auflegenNachEnde<Gelesen extends Beine>(call: Gelesen, wegFuer: (mitBeinen: Gelesen) => HangUp): NonNullable<HangUp> {
   return async (beendet) => {

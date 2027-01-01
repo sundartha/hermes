@@ -18,9 +18,7 @@ import {
   resolveProfileFrom,
 
   ANRUF_AKTIV,
-  anrufZustandVon,
   DEFAULT_PROVIDER,
-  ergebnisAusBestand,
 
   NUMBER_STATUS,
 
@@ -37,6 +35,7 @@ import { macheWacheRegister } from "./wache-register.ts";
 import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
+import { anrufAusSpalten } from "./anruf-aus-zeile.ts";
 import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
@@ -903,44 +902,16 @@ function groupActionItemIds(itemRows) {
   return byCall;
 }
 
-function mikroCentAusZeile(raw) {
-  return raw === null || raw === undefined ? null : Number(raw);
-}
-
-function absenderWahrheitFelder(r) {
-  return {
-    fromActualE164: r.from_actual_e164 ?? null,
-    fromSource: r.from_source ?? null,
-  };
-}
 function absenderWahrheitWerte(call) {
   return [call.fromActualE164 ?? null, call.fromSource ?? null];
 }
 
-function elDetektorFelder(zeile) {
-  return { elDetectorCounts: zeile.el_detector_counts ?? null };
-}
 function elDetektorWerte(call) {
   return [call.elDetectorCounts ? JSON.stringify(call.elDetectorCounts) : null];
 }
 
-function isoZeitpunktOderNull(wert) {
-  return wert instanceof Date ? wert.toISOString() : (wert ?? null);
-}
-function brueckenZustandFelder(zeile) {
-  return {
-    elBoundAt: isoZeitpunktOderNull(zeile.el_bound_at),
-    elFallbackAt: isoZeitpunktOderNull(zeile.el_fallback_at),
-  };
-}
 function brueckenZustandWerte(call) {
   return [call.elBoundAt ?? null, call.elFallbackAt ?? null];
-}
-function brueckenKennungFelder(zeile) {
-  return {
-    bridgedAt: isoZeitpunktOderNull(zeile.bridged_at),
-    elCallControlId: zeile.el_call_control_id ?? null,
-  };
 }
 function brueckenKennungWerte(call) {
   return [call.bridgedAt ?? null, call.elCallControlId ?? null];
@@ -1003,92 +974,12 @@ function brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert,
     markInboundElFallback: rueckfall,
   };
 }
-function anrufStammFelder(zeile) {
+function bestaetigteZeitzone(zeile) {
   return {
-    id: zeile.id,
-    tenantId: zeile.tenant_id,
-    streamToken: zeile.stream_token,
-    twilioSid: zeile.twilio_sid,
-    direction: zeile.direction,
-    from: zeile.from_e164,
-    to: zeile.to_e164,
-    goal: zeile.goal,
-    openingLine: zeile.opening_line ?? null,
-    openingLineSha256: zeile.opening_line_sha256 ?? null,
-    briefing: zeile.briefing,
-    constraints: zeile.constraints,
-    context: zeile.context ?? null,
-    mandate: zeile.mandate ?? null,
-    callerName: zeile.caller_name,
-    language: zeile.language,
-    languageExplicit: zeile.language_explicit === true,
-    recipientName: zeile.recipient_name ?? null,
-    maxDurationS: zeile.max_duration_s,
-    minutenfaktor: Number(zeile.minutenfaktor),
-    requestedBy: zeile.requested_by,
-    provider: zeile.provider,
-    status: zeile.status,
-  };
-}
-
-function anrufVerlaufFelder(zeile) {
-  return {
-    startedAt: zeile.started_at,
-    answeredAt: zeile.answered_at,
-    answeredUnclearReason: zeile.answered_unclear_reason ?? null,
-    appointmentDate: zeile.appointment_date ?? null,
-    appointmentTime: zeile.appointment_time ?? null,
-    amount: zeile.amount ?? null,
-    currency: zeile.currency ?? null,
     calleeConfirmedTimezone: zeile.callee_confirmed_timezone ?? null,
     calleeConfirmedTimezoneOrigin: zeile.callee_confirmed_timezone_origin ?? null,
     calleeConfirmedTimezoneAt: zeile.callee_confirmed_timezone_at ?? null,
   };
-}
-
-function anrufAbschlussFelder(zeile) {
-  return {
-    summary: zeile.summary,
-    failureReason: zeile.failure_reason ?? null,
-    billedAt: zeile.billed_at ?? null,
-    callControlId: zeile.call_control_id ?? null,
-    assistantId: zeile.assistant_id ?? null,
-    calleeIsOwner: zeile.callee_is_owner === true,
-    callerIsOwner: zeile.caller_is_owner === true,
-    inboxEntryAt: zeile.inbox_entry_at ?? null,
-    inboxSeenAt: zeile.inbox_seen_at ?? null,
-  };
-}
-
-function anrufKostenFelder(zeile) {
-  return {
-    actualCostMicroCents: mikroCentAusZeile(zeile.actual_cost_micro_cents),
-    costTruedAt: zeile.cost_trued_at ?? null,
-    costTruedSource: zeile.cost_trued_source ?? null,
-    costTruingAttempts: zeile.cost_truing_attempts ?? 0,
-  };
-}
-
-function anrufKennungenFelder(zeile) {
-  return {
-    telnyxConversationId: zeile.telnyx_conversation_id ?? null,
-    elevenlabsConversationId: zeile.elevenlabs_conversation_id ?? null,
-    sipCallId: zeile.sip_call_id ?? null,
-    instanz: zeile.instanz ?? null,
-    costProfile: zeile.cost_profile ?? null,
-    callerTurns: zeile.caller_turns ?? 0,
-    result: ergebnisAusBestand(zeile),
-    consults: zeile.consults ?? null,
-    lookupLog: zeile.lookup_log ?? null,
-    noSpeechStreak: Number(zeile.no_speech_streak),
-    consultPolledAtMs: Number(zeile.consult_polled_at_ms),
-  };
-}
-
-function pruefeAnrufZustand(zeile) {
-  if (anrufZustandVon(zeile.status) === null) {
-    throw new Error(`Anruf ${zeile.id}: unbekannter Zustand "${zeile.status}"`);
-  }
 }
 
 const ANSICHT_SPALTEN = [
@@ -1103,24 +994,11 @@ const ANSICHT_SPALTEN = [
 ];
 
 function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
-  pruefeAnrufZustand(zeile);
-  return {
-    ...anrufStammFelder(zeile),
-    ...anrufVerlaufFelder(zeile),
-    endedAt: zeile.ended_at,
-    menuOnly: zeile.menu_only ?? null,
-    auswertung: zeile.auswertung ?? null,
+  return anrufAusSpalten(zeile, {
+    ...bestaetigteZeitzone(zeile),
     transcript: segmentsByCall.get(zeile.id) || [],
-    ...anrufAbschlussFelder(zeile),
-    ...anrufKostenFelder(zeile),
-    ...anrufKennungenFelder(zeile),
     actionItemIds: itemIdsByCall.get(zeile.id) || [],
-    webhookAnchors: zeile.webhook_anchors ?? [],
-    ...absenderWahrheitFelder(zeile),
-    ...elDetektorFelder(zeile),
-    ...brueckenZustandFelder(zeile),
-    ...brueckenKennungFelder(zeile),
-  };
+  });
 }
 
 function anrufStammWerte(call, tenantId) {
