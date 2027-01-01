@@ -234,7 +234,7 @@
     },
     {
       "baustein": "nummern",
-      "zweck": "Nummern bestellen, binden und freigeben.",
+      "zweck": "Nummern bestellen, binden und freigeben. Besitzt die Bindungen der Plattform-Nummern (Tabelle `platform_number_use`), jede Abfrage darauf gehört hierher. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
       "quellen": [
         "src/nummern/"
       ],

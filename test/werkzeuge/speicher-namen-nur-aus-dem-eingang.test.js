@@ -13,6 +13,7 @@ for (const [fall, quelltext] of [
   ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
   ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
   ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
+  ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
   test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
@@ -40,6 +41,11 @@ for (const [fall, name, quelltext] of [
     "eine Funktion der Anrufdaten am selbst importierten Speicher",
     "rueckfrageGelesen",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.rueckfrageGelesen("call_1", "kunde_1", null);\n`,
+  ],
+  [
+    "eine Funktion der Nummern am selbst importierten Speicher",
+    "plattformBindungenLesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.plattformBindungenLesen();\n`,
   ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {

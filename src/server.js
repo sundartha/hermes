@@ -39,6 +39,7 @@ import {
   hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
+  nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
 import { macheMinutenverbrauch } from "./billing/eingang.ts";
@@ -65,7 +66,7 @@ import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
-const store = { ...speicher, ...kundendaten, ...anrufdaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 
