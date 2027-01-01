@@ -8,6 +8,7 @@ import {
   jetztMs,
 } from "../utils/eingang.ts";
 import type { Leitungsende, Leitungsstand, LeitungAuflegen } from "./leitung-auflegen.ts";
+import type { FaelligeNachfrage, LeitungNachfrageSpeicher } from "./leitung-nachfrage-sql.ts";
 
 const LOG_TAG = "[leitung-nachfrage]";
 const LIMIT = 20;
@@ -27,15 +28,8 @@ type Anruf = Pick<
   | "twilioSid"
 >;
 
-interface Nachfrage {
-  callId: string;
-  lebteUm: string | null;
-}
-
 interface Abhaengigkeiten {
-  store: {
-    faelligeNachfragen: (anfrage: { limit: number }) => Promise<Nachfrage[]>;
-    vermerkeLeitungLebt: (vermerk: { callId: string; tenantId: string; lebteUm: string }) => Promise<void>;
+  store: LeitungNachfrageSpeicher & {
     leseCallUngebunden: (callId: string) => Promise<Anruf | null>;
   };
   voiceControl: (provider: Anruf["provider"]) => {
@@ -88,7 +82,7 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     });
   }
 
-  async function frage({ callId, lebteUm }: Nachfrage): Promise<void> {
+  async function frage({ callId, lebteUm }: FaelligeNachfrage): Promise<void> {
     const gefragt = laufendeLeitung(await store.leseCallUngebunden(callId), lebteUm);
     if (!gefragt) return;
     const gefragtUm = jetztDatum().toISOString();
@@ -98,7 +92,7 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, () => beendeUndLegeDanachAuf(gefragt, ergebnis.status));
   }
 
-  async function frageGemeinsam(faellige: Nachfrage[]): Promise<unknown[]> {
+  async function frageGemeinsam(faellige: FaelligeNachfrage[]): Promise<unknown[]> {
     const fehler: unknown[] = [];
     await Promise.all(
       faellige.map((nachfrage) =>
@@ -112,7 +106,7 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
 
   async function runde(): Promise<void> {
     const fehler: unknown[] = [];
-    let faellige: Nachfrage[];
+    let faellige: FaelligeNachfrage[];
     do {
       faellige = await store.faelligeNachfragen({ limit: LIMIT });
       fehler.push(...(await frageGemeinsam(faellige)));

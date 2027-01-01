@@ -1,15 +1,20 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
-import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
+import { z } from "zod";
 
-interface Zeile extends Record<string, unknown> {
-  leitung: string;
-  tenant_id: string;
-}
+import { beanspruecheJeKunde, imMandanten } from "../store/eingang.js";
+import type { Laeufer } from "./fristen-sql.ts";
+import { kundeDerLeitung } from "./ueber-alle-kunden.ts";
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
-}
+const VERMERKE = z.array(
+  z.object({
+    leitung: z.string(),
+    weg: z.enum(["callControl", "texml"]),
+    provider: z.string().nullable(),
+    call_id: z.string(),
+    tenant_id: z.string(),
+    gewollt_um: z.coerce.date(),
+    versuche: z.coerce.number(),
+  }),
+);
 
 export interface Vermerk {
   leitung: string;
@@ -38,17 +43,17 @@ const BEANSPRUCHEN_SQL = `UPDATE leitung_auflegen SET lease_bis = ${inMs("$3")},
   RETURNING ${SPALTEN}`;
 const VERSCHIEBEN_SQL = `UPDATE leitung_auflegen SET faellig_um = ${inMs("$3")}, lease_bis = NULL WHERE tenant_id = $1 AND leitung = $2`;
 const ERLEDIGEN_SQL = "DELETE FROM leitung_auflegen WHERE tenant_id = $1 AND leitung = $2";
-const KUNDE_SQL = "SELECT leitung, tenant_id FROM leitung_auflegen WHERE leitung = $1";
 
-const vermerkVon = (zeile: Zeile): Vermerk => ({
-  leitung: zeile.leitung,
-  weg: zeile["weg"] === "texml" ? "texml" : "callControl",
-  provider: typeof zeile["provider"] === "string" ? zeile["provider"] : null,
-  callId: String(zeile["call_id"]),
-  tenantId: zeile.tenant_id,
-  gewolltUm: new Date(Number(zeile["gewollt_um"])).toISOString(),
-  versuche: Number(zeile["versuche"]),
-});
+const vermerkeAus = (zeilen: unknown[]): Vermerk[] =>
+  VERMERKE.parse(zeilen).map((zeile) => ({
+    leitung: zeile.leitung,
+    weg: zeile.weg,
+    provider: zeile.provider,
+    callId: zeile.call_id,
+    tenantId: zeile.tenant_id,
+    gewolltUm: zeile.gewollt_um.toISOString(),
+    versuche: zeile.versuche,
+  }));
 
 export interface LeitungAuflegenSpeicher {
   vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
@@ -60,20 +65,20 @@ export interface LeitungAuflegenSpeicher {
 
 export function macheLeitungAuflegenSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): LeitungAuflegenSpeicher {
   const beimKunden = (tenantId: string, sql: string, werte: unknown[]) =>
-    schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => (await client.query(sql, werte)).rows));
+    schreiber.withClient((client) => imMandanten(client, tenantId, [sql, werte]));
   return {
     vermerkeAuflegen: async ({ leitung, weg, provider, callId, tenantId, leaseMs, meldetSichNoch }) => {
-      const [zeile] = await beimKunden(tenantId, VERMERKEN_SQL, [leitung, weg, provider ?? null, callId, tenantId, leaseMs, meldetSichNoch]);
-      return zeile ? vermerkVon(zeile) : null;
+      const zeilen = await beimKunden(tenantId, VERMERKEN_SQL, [leitung, weg, provider ?? null, callId, tenantId, leaseMs, meldetSichNoch]);
+      return vermerkeAus(zeilen)[0] ?? null;
     },
     faelligeAuflegungen: async ({ limit, leaseMs }) => {
       const beansprucht = await beanspruecheJeKunde({ runner, schreiber }, {
         grund: GRUND,
         suche: FAELLIGE_SUCHEN_SQL,
         werte: [limit],
-        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map(({ leitung }) => leitung), leaseMs]),
+        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map((zeile) => zeile["leitung"]), leaseMs]),
       });
-      return beansprucht.map(vermerkVon);
+      return vermerkeAus(beansprucht);
     },
     verschiebeAuflegen: async ({ leitung, tenantId, wartenMs }) => {
       await beimKunden(tenantId, VERSCHIEBEN_SQL, [tenantId, leitung, wartenMs]);
@@ -81,6 +86,6 @@ export function macheLeitungAuflegenSql({ runner, schreiber }: { runner: Laeufer
     auflegenErledigt: async ({ leitung, tenantId }) => {
       await beimKunden(tenantId, ERLEDIGEN_SQL, [tenantId, leitung]);
     },
-    kundeDerLeitung: async (leitung) => (await liesUeberAlleKunden(runner, KUNDE_SQL, { werte: [leitung] }))[0]?.tenant_id,
+    kundeDerLeitung: (leitung) => kundeDerLeitung(runner, leitung),
   };
 }

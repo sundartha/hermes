@@ -79,6 +79,7 @@ import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
 import { auflegenNachEnde } from "../call-termination.ts";
+import type { AnrufstartMarker } from "../anrufstart-marker-sql.ts";
 import type { LeitungAuflegen } from "../leitung-auflegen.ts";
 import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
 import {
@@ -226,10 +227,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
   resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
-  anrufstartMarker: {
-    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string | null; an: string | null; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
-    nimmAusZuordnung: (callId: string) => Promise<void>;
-  };
+  anrufstartMarker: Pick<AnrufstartMarker, "vermerkeAuftrag" | "nimmAusZuordnung">;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
 

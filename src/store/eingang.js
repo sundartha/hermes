@@ -11,10 +11,6 @@ import {
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.ts";
-import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
-import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
-import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
-import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 
 import * as anrufFelder from "./anruf-felder.ts";
@@ -60,10 +56,6 @@ async function createPgBackend() {
     datenbankzustand: macheDatenbankzustand(runner),
 
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
-    anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
-    anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
-    ...macheLeitungAuflegenSql({ runner, schreiber }),
-    ...macheLeitungNachfrageSql({ runner, schreiber }),
     texteErzeugt: makePostgresTexteErzeugt(runner),
   };
 }
@@ -119,23 +111,6 @@ export const leitungsplaetze = {
   belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
 };
 
-const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
-
-export const anrufstartMarker = {
-  setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
-  lies: (callId) => aktiverAnrufstartMarker().lies(callId),
-  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
-  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
-  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
-};
-
-const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
-
-export const anrufstartFehler = {
-  ablegen: (meldung) => aktiveAnrufstartFehler().ablegen(meldung),
-  grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
-};
-
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
 export const {
@@ -149,13 +124,6 @@ export const {
 
   newId,
 
-  vermerkeAuflegen,
-  faelligeAuflegungen,
-  verschiebeAuflegen,
-  auflegenErledigt,
-  kundeDerLeitung,
-  faelligeNachfragen,
-  vermerkeLeitungLebt,
   getCalendar,
 
   ausfallSql,
@@ -218,7 +186,7 @@ export {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.ts";
-export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
+export { makePostgresLeitungsplaetze };
 
 export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.ts";
 export { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE, macheAnrufendeSql } from "./anrufe.js";

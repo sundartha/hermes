@@ -1,16 +1,10 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import type { Leser } from "../db/ueber-alle-kunden.ts";
+import { z } from "zod";
+
+import { beanspruecheJeKunde, imMandanten } from "../store/eingang.js";
 import { MS_PER_MINUTE, angehalteneZeit } from "../utils/eingang.ts";
-import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
+import type { Laeufer } from "./fristen-sql.ts";
 
-interface Zeile extends Record<string, unknown> {
-  call_id: string;
-  tenant_id: string;
-}
-
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
-}
+const BEANSPRUCHTE = z.array(z.object({ call_id: z.string(), lebte_um: z.coerce.date().nullable() }));
 
 export interface FaelligeNachfrage {
   callId: string;
@@ -45,15 +39,15 @@ export function macheLeitungNachfrageSql({ runner, schreiber }: { runner: Laeufe
         grund: GRUND,
         suche: SUCHEN_SQL,
         werte: [limit, jetzt],
-        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map(({ call_id: callId }) => callId), jetzt, ABSTAND_MS]),
+        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map((zeile) => zeile["call_id"]), jetzt, ABSTAND_MS]),
       });
-      return beansprucht.map((zeile) => ({
+      return BEANSPRUCHTE.parse(beansprucht).map((zeile) => ({
         callId: zeile.call_id,
-        lebteUm: zeile["lebte_um"] == null ? null : new Date(Number(zeile["lebte_um"])).toISOString(),
+        lebteUm: zeile.lebte_um?.toISOString() ?? null,
       }));
     },
     vermerkeLeitungLebt: async ({ callId, tenantId, lebteUm }) => {
-      await schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, () => client.query(LEBT_SQL, [tenantId, callId, lebteUm])));
+      await schreiber.withClient((client) => imMandanten(client, tenantId, [LEBT_SQL, [tenantId, callId, lebteUm]]));
     },
   };
 }

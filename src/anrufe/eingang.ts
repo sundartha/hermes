@@ -1,4 +1,6 @@
 import { besitzLage, leseVerbindung, schreibreihe, schreibVerbindung } from "../store/eingang.js";
+import { type AnrufstartFehlerAblage, macheAnrufstartFehlerSql } from "./anrufstart-fehler-sql.ts";
+import { type AnrufstartMarker, macheAnrufstartMarkerSql } from "./anrufstart-marker-sql.ts";
 import {
   type Abhaengigkeiten as Fristenabhaengigkeiten,
   type FaelligeFrist,
@@ -7,6 +9,8 @@ import {
   type Laeufer,
   macheFristenSql,
 } from "./fristen-sql.ts";
+import { type LeitungAuflegenSpeicher, macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
+import { type LeitungNachfrageSpeicher, macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { type FaelligeVorspannfrist, macheVorspannFristenSql, type VorspannFristenSpeicher } from "./vorspann-fristen-sql.ts";
 import { macheVorspannZustandSql, type VorspannZustandAblage } from "./vorspann-zustand-sql.ts";
 
@@ -85,7 +89,7 @@ export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";
 
 type Abhaengigkeiten = Omit<Fristenabhaengigkeiten, "runner"> & { lesend: Laeufer; schreibend: Laeufer };
 
-interface Anrufedaten {
+interface Anrufedaten extends LeitungAuflegenSpeicher, LeitungNachfrageSpeicher {
   faelligeFristen: (anfrage: Fristanfrage) => Promise<(FaelligeFrist | FaelligeVorspannfrist)[]>;
   setzeHoechstdauerFrist: FristenSpeicher["setzeHoechstdauer"];
   setzeGeldFrist: FristenSpeicher["setzeGeld"];
@@ -94,11 +98,15 @@ interface Anrufedaten {
   setzeVorspannFrist: VorspannFristenSpeicher["setze"];
   leereVorspannFrist: VorspannFristenSpeicher["leere"];
   vorspannZustand: VorspannZustandAblage;
+  anrufstartMarker: AnrufstartMarker;
+  anrufstartFehler: AnrufstartFehlerAblage;
 }
 
 export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnruf }: Abhaengigkeiten): Anrufedaten {
   const fristen = macheFristenSql({ runner: lesend, besitzLage, schreibeJeAnruf });
   const vorspann = macheVorspannFristenSql({ runner: lesend, schreiber: schreibend });
+  const auflegen = macheLeitungAuflegenSql({ runner: lesend, schreiber: schreibend });
+  const nachfrage = macheLeitungNachfrageSql({ runner: lesend, schreiber: schreibend });
   return {
     faelligeFristen: (anfrage) => (anfrage.art === "vorspann" ? vorspann.faellige(anfrage) : fristen.faellige(anfrage)),
     setzeHoechstdauerFrist: fristen.setzeHoechstdauer,
@@ -108,6 +116,15 @@ export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnr
     setzeVorspannFrist: vorspann.setze,
     leereVorspannFrist: vorspann.leere,
     vorspannZustand: macheVorspannZustandSql({ runner: lesend, schreiber: schreibend }),
+    vermerkeAuflegen: auflegen.vermerkeAuflegen,
+    faelligeAuflegungen: auflegen.faelligeAuflegungen,
+    verschiebeAuflegen: auflegen.verschiebeAuflegen,
+    auflegenErledigt: auflegen.auflegenErledigt,
+    kundeDerLeitung: auflegen.kundeDerLeitung,
+    faelligeNachfragen: nachfrage.faelligeNachfragen,
+    vermerkeLeitungLebt: nachfrage.vermerkeLeitungLebt,
+    anrufstartMarker: macheAnrufstartMarkerSql(schreibend),
+    anrufstartFehler: macheAnrufstartFehlerSql(schreibend),
   };
 }
 
