@@ -53,6 +53,24 @@ test("Roter Probe-Lauf: von 30 Zeilen kommen nur die letzten 20 ins Log", async 
   assert.equal(zeilen.at(-1), "Probe: zeile 30");
 });
 
+test("Roter Probe-Lauf: eine Abweichung kommt auch ins Log, wenn danach mehr als 20 andere Zeilen folgen", async () => {
+  const abweichung = "Abweichung: GET /pfad erwartet 404, ist 200, ABWEICHUNG";
+  const { zeilen } = await laufen(`echo "${abweichung}"\nfor i in $(seq 1 30); do echo "zeile $i"; done\nexit 1\n`);
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes("Abweichung")), [`Probe: ${abweichung}`]);
+});
+
+test("Roter Probe-Lauf: auch eine Abweichung mit Mail, Bearer oder Telefonnummer bleibt draussen", async () => {
+  const { zeilen } = await laufen(
+    [
+      'echo "Abweichung: GET /pfad erwartet 404, ist 200, mail a@b.de"',
+      'echo "Abweichung: GET /pfad erwartet 404, ist 200, Bearer abc"',
+      'echo "Abweichung: GET /pfad erwartet 404, ist 200, ruf +49 170 1234567"',
+      "exit 1",
+    ].join("\n"),
+  );
+  assert.deepEqual(zeilen, []);
+});
+
 test("Gruener Probe-Lauf schreibt nichts ins Log", async () => {
   const { exit, zeilen } = await laufen('echo "alles gut"\nexit 0\n');
   assert.equal(exit, 0);
