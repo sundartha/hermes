@@ -1,6 +1,10 @@
+import { z } from "zod";
+
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+import type { Runner } from "./schreibvorgaenge.ts";
 
 const KLEINSTER_ABSTAND = "5 minutes";
 const GROESSTER_ABSTAND = "1 hour";
@@ -36,10 +40,7 @@ export interface KundenmailVerwurf {
   jetzt: Date;
 }
 
-interface Anhang {
-  name: string;
-  inhalt: string;
-}
+type Anhang = z.infer<typeof ANHANG>;
 
 export interface OffeneKundenmail {
   id: string;
@@ -57,26 +58,27 @@ export interface OffeneKundenmail {
   anhang: Anhang | null;
 }
 
-interface Zeile {
-  id: string;
-  anlass: string;
-  tenant_id: string;
-  abo_kennung: string;
-  sprache: "de" | "en";
-  plan_slug: string | null;
-  vertragsschluss_at: Date;
-  daten: Record<string, unknown>;
-  empfaenger: string | null;
-  betreff: string | null;
-  text: string | null;
-  html: string | null;
-  anhang: Anhang | null;
-  zu_alarmieren?: boolean;
-}
-
-export interface KundenmailRunner {
-  withClient: <T>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
-}
+const ANHANG = z.object({ name: z.string(), inhalt: z.string() });
+const OFFENE = z.array(
+  z.object({
+    id: z.string(),
+    anlass: z.string(),
+    tenant_id: z.string(),
+    abo_kennung: z.string(),
+    sprache: z.enum(["de", "en"]),
+    plan_slug: z.string().nullable(),
+    vertragsschluss_at: z.date(),
+    daten: z.record(z.unknown()),
+    empfaenger: z.string().nullable(),
+    betreff: z.string().nullable(),
+    text: z.string().nullable(),
+    html: z.string().nullable(),
+    anhang: ANHANG.nullable(),
+  }),
+);
+const GEFUNDENE = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
+const ABGELEGTE = z.array(z.object({ zu_alarmieren: z.boolean() }));
+const ALARMIERTE = z.array(z.object({ id: z.string(), tenant_id: z.string(), anlass: z.string() }));
 
 const VORMERKEN_SQL = `INSERT INTO kundenmail
     (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, daten,
@@ -165,7 +167,7 @@ function ohneNummer(anlass: string): string {
   return anlass.split(":")[0] ?? anlass;
 }
 
-function alsOffene(zeile: Zeile): OffeneKundenmail {
+function alsOffene(zeile: z.infer<typeof OFFENE>[number]): OffeneKundenmail {
   return {
     id: zeile.id,
     anlass: ohneNummer(zeile.anlass),
@@ -183,7 +185,7 @@ function alsOffene(zeile: Zeile): OffeneKundenmail {
   };
 }
 
-export async function kundenmailEintragen(client: Leser<Zeile>, auftrag: KundenmailAuftrag): Promise<void> {
+export async function kundenmailEintragen(client: Verbindung, auftrag: KundenmailAuftrag): Promise<void> {
   const { anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, daten, freigeben, jetzt } = auftrag;
   const { thema = anlass, stand = "" } = auftrag;
   await kundeFestlegen(client, tenantId);
@@ -202,7 +204,7 @@ export async function kundenmailEintragen(client: Leser<Zeile>, auftrag: Kundenm
   ]);
 }
 
-export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage {
+export function makeKundenmailAblage(runner: Runner<[client: Verbindung]>): KundenmailAblage {
   const laeufer = { runner, schreiber: runner };
   const beimKunden = (tenantId: string, sql: string, werte: unknown[]) =>
     runner.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => (await client.query(sql, [tenantId, ...werte])).rows));
@@ -220,9 +222,9 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       return (await beimKunden(tenantId, ENTFALLEN_SQL, [id])).length > 0;
     },
     async naechsteOffene(jetzt) {
-      const suchen = async () => (await liesUeberAlleKunden(runner, NAECHSTE_SUCHEN_SQL, { werte: [jetzt] }))[0];
+      const suchen = async () => GEFUNDENE.parse(await liesUeberAlleKunden(runner, NAECHSTE_SUCHEN_SQL, { werte: [jetzt] }))[0];
       for (let gefunden = await suchen(); gefunden; gefunden = await suchen()) {
-        const [reserviert] = await beimKunden(gefunden.tenant_id, RESERVIEREN_SQL, [gefunden.id, jetzt]);
+        const [reserviert] = OFFENE.parse(await beimKunden(gefunden.tenant_id, RESERVIEREN_SQL, [gefunden.id, jetzt]));
         if (reserviert) return alsOffene(reserviert);
       }
       return null;
@@ -234,12 +236,12 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       await beimKunden(tenantId, VERSENDET_SQL, [id, jetzt, anbieterKennung]);
     },
     async ablegen({ id, tenantId }, grund, jetzt) {
-      const [abgelegt] = await beimKunden(tenantId, ABLEGEN_SQL, [id, grund, jetzt]);
+      const [abgelegt] = ABGELEGTE.parse(await beimKunden(tenantId, ABLEGEN_SQL, [id, grund, jetzt]));
       return { zuAlarmieren: abgelegt?.zu_alarmieren === true };
     },
     async ueberfaelligeAlarmieren(jetzt, alarmieren) {
       const { zeilen, fehler } = await jeKundeMitFaelligem(laeufer, { ...UEBERFAELLIGE, werte: [jetzt] });
-      for (const { id, tenant_id: tenantId, anlass } of zeilen) alarmieren({ id, tenantId, anlass: ohneNummer(anlass) });
+      for (const { id, tenant_id: tenantId, anlass } of ALARMIERTE.parse(zeilen)) alarmieren({ id, tenantId, anlass: ohneNummer(anlass) });
       wirfGesammelt(UEBERFAELLIGE.name, fehler);
     },
     async abgelaufeneLoeschen(jetzt) {

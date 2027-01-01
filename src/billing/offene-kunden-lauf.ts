@@ -1,4 +1,5 @@
-import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis, type MandantFuerStripeKunde } from "./abo-abgleich.ts";
+import { aboAbgleichen, type AbgleichAbhaengigkeiten, type MandantFuerStripeKunde } from "./abo-abgleich.ts";
+import type { AbgleichErgebnis } from "../begriffe/eingang.ts";
 import { ALARM_AB_VERSUCHEN, naechsterVersuchInS, sammelalarm, type GescheiterterKunde } from "./offene-kunden.ts";
 import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.ts";
 import { MS_PER_DAY, MS_PER_SECOND, jetztDatum, jetztMs } from "../utils/eingang.ts";

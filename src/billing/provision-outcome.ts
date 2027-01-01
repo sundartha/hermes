@@ -1,11 +1,4 @@
-import { REQUEST_NUMBER_REASON } from "../begriffe/eingang.ts";
-import type { Ergebnis } from "../utils/eingang.ts";
-
-interface Grund {
-  reason?: string;
-}
-
-export type Provisionsergebnis = Ergebnis<Grund, string | Grund>;
+import { REQUEST_NUMBER_REASON, type Provisionsergebnis } from "../begriffe/eingang.ts";
 
 export const PROVISION_REASON = Object.freeze({
   QUEUED: "queued",
