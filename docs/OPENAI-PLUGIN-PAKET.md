@@ -42,7 +42,7 @@ Das öffentliche Schema `https://agent-plugins.org/schemas/1.0.0/mcp.schema.json
 verlangt die Auth-Angabe genau dort (`extensions["com.openai"].auth`). Das Paket folgt der
 OpenAI-Quelle. Lehnt der Upload `mcp.json` deswegen ab: den Block `extensions` entfernen; die
 OAuth-Erkennung läuft dann über `/.well-known/oauth-protected-resource` und den 401 mit
-`WWW-Authenticate` (`src/kundenkonto/auth.js`).
+`WWW-Authenticate` (`src/kundenkonto/auth.ts`).
 
 `authorizationUrl` und `tokenUrl` stehen in `mcp.json`, weil die Quelle beide für `oauth` verlangt,
 auch wenn der Anbieter sie veröffentlicht. Die Werte kommen aus

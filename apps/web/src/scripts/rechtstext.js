@@ -1,5 +1,3 @@
-import { faerbeUnterDemFuss } from "./startseite/fuss.js";
-
 const NEBEN_DEM_TEXT = "screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px)";
 const LESEZEILE = 0.25;
 const RESTPIXEL = 4;
@@ -65,5 +63,3 @@ weiter.addEventListener("click", () => text.scrollBy({ top: BLAETTERN * text.cli
 text.addEventListener("scroll", messe, { passive: true });
 const groessen = new ResizeObserver(messe);
 [document.body, text, ...text.children].forEach((teil) => groessen.observe(teil));
-
-faerbeUnterDemFuss(document.querySelector("body > .fu"));

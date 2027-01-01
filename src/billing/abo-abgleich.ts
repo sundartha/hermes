@@ -4,8 +4,7 @@ import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { tenantGeoForCountry, type KundenAbo, type KundenStripe } from "../begriffe/eingang.ts";
-import { tenantHasLiveNumber } from "../store/eingang.js";
+import { tenantGeoForCountry, tenantHasLiveNumber, type KundenAbo, type KundenStripe } from "../begriffe/eingang.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";

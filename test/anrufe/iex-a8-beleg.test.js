@@ -12,12 +12,13 @@ import { testdatenbankAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAuf
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
-let beleg, ops, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
+let beleg, ops, findNumber, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
   beleg = await import("../../src/nummern/eingang.ts");
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
+  ({ findNumber } = await import("../../src/begriffe/eingang.ts"));
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ speicherBereiche } = await import("../../src/store/eingang.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
@@ -97,13 +98,13 @@ function fakeStore(numbers) {
   return {
     aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
     async trunkBelegSetzen({ numberId, nowIso, zugangFp }) {
-      const nummer = ops.findNumber(state, numberId);
+      const nummer = findNumber(state, numberId);
       const schonBelegt = nummer?.elInboundTrunkBelegtAt && nummer.elInboundTrunkZugangFp === zugangFp;
       if (nummer?.status === NUMBER_STATUS.ACTIVE && !schonBelegt)
         Object.assign(nummer, { elInboundTrunkBelegtAt: nowIso, elInboundTrunkZugangFp: zugangFp });
     },
     async trunkBelegLoeschen({ numberId }) {
-      const nummer = ops.findNumber(state, numberId);
+      const nummer = findNumber(state, numberId);
       delete nummer.elInboundTrunkBelegtAt;
       delete nummer.elInboundTrunkZugangFp;
     },

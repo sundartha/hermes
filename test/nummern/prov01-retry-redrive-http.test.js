@@ -11,10 +11,8 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makeMetering } from "../../src/billing/eingang.ts";
-import {
-  classifyQueuedProvisioningJobs,
-  findNumber,
-} from "../../src/store/state-ops.js";
+import { classifyQueuedProvisioningJobs } from "../../src/store/state-ops.js";
+import { findNumber } from "../../src/begriffe/eingang.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";

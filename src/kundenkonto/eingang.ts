@@ -1,4 +1,4 @@
-export { makeMcpAuth, OAUTH_SCOPES, oauthBearerChallenge, registerWellKnown } from "./auth.js";
+export { makeMcpAuth, OAUTH_SCOPES, oauthBearerChallenge, registerWellKnown } from "./auth.ts";
 export { makeWorkosManagement } from "./workos-management.ts";
 export { reconcileOrphanAccounts } from "./orphan-account-reconcile.ts";
 export { createPortalRunner } from "./portal-pool.ts";
@@ -10,7 +10,7 @@ export {
   OWNER_ID,
   TENANT_REJECT,
   tenantOwnsCall,
-} from "./request-tenant.js";
+} from "./request-tenant.ts";
 export {
   adminOnly,
   claimsFromPayload,

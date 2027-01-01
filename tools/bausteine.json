@@ -229,7 +229,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|nummernmonat|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
       ]
     },
     {
@@ -383,8 +383,6 @@
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/precall-briefing.js",
     "src/elevenlabs/research/adapters/exa-search.js",
-    "src/kundenkonto/auth.js",
-    "src/kundenkonto/request-tenant.js",
     "src/kundenkonto/routen/api-onboard.js",
     "src/kundenkonto/routen/self-service-routes.js",
     "src/kundenkonto/web-auth.js",

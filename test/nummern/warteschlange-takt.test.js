@@ -7,7 +7,7 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { findNumber } from "../../src/store/eingang.js";
+import { findNumber } from "../../src/begriffe/eingang.ts";
 import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);

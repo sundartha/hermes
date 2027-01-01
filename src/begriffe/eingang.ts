@@ -29,6 +29,7 @@ export * from "./minuten-pakete.ts";
 export * from "./number-denylist.ts";
 export * from "./nummern-vergabe.ts";
 export * from "./nummern.ts";
+export * from "./nummernbestand.ts";
 export * from "./period.ts";
 export * from "./plans.ts";
 export * from "./preisliste.ts";

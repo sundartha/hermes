@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { startIdp, mcpPost as post, readToolResult, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
-import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
+import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/kundenkonto/auth.ts";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -151,3 +151,17 @@ test("OpenAI-T2-23-B4: Token ganz ohne scope/scp -> 403 insufficient_scope (fail
   assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
   await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email, logVorher });
 });
+
+for (const { fall, angaben, status } of [
+  { fall: "scp als Text mit allen Scopes", angaben: { scope: null, scp: "openid email" }, status: HTTP_OK },
+  { fall: "leerem scope und scp als Text mit allen Scopes", angaben: { scope: " ", scp: "openid email" }, status: HTTP_OK },
+  { fall: "leerem scope und scp als Liste mit allen Scopes", angaben: { scope: "", scp: ["openid", "email"] }, status: HTTP_OK },
+  { fall: "scp als Text ohne email", angaben: { scope: null, scp: "openid" }, status: HTTP_FORBIDDEN },
+  { fall: "scp als Liste ohne email", angaben: { scope: null, scp: ["openid"] }, status: HTTP_FORBIDDEN },
+  { fall: "scope ohne email, auch wenn scp alle Scopes nennt,", angaben: { scope: "openid", scp: ["openid", "email"] }, status: HTTP_FORBIDDEN },
+]) {
+  test(`Ein Token mit ${fall} bekommt an /mcp ${status}`, async () => {
+    const res = await post(`${oauthHermes.localUrl}/mcp`, await idp.sign(angaben), TOOLS_LIST_BODY);
+    assert.equal(res.status, status);
+  });
+}

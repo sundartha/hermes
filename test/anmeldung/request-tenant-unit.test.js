@@ -108,6 +108,18 @@ test("requestTenant: verifiziertes Token OHNE sub -> TENANT_REJECT, auch von loc
   assert.notEqual(out, BOOTSTRAP_TENANT_ID, "subloses Token darf NIE auf Owner fallen");
 });
 
+for (const { fall, auth } of [
+  { fall: "ohne sub", auth: { email: "evil@attacker.test" } },
+  { fall: "mit leerem sub", auth: { sub: "" } },
+]) {
+  test(`requestTenant: Ein Token ${fall} wird abgelehnt, auch wenn ein interner Kopf einen Kunden nennt`, async () => {
+    const store = makeStore({ [ANMELDUNG]: KUNDE });
+    const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+    const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-identity": ANMELDUNG }, auth });
+    assert.equal(await requestTenant(req), TENANT_REJECT);
+  });
+}
+
 test("requestTenant: localhost internalIdentity, unbekannt -> TENANT_REJECT", async () => {
   const store = makeStore();
   const { requestTenant } = mitAufloesung(makeRequestTenant(store));
