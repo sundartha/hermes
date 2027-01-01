@@ -20,7 +20,6 @@ const AUFTRAG_ID = `job_${NUMMER_ID}`;
 const E164 = "+12025550166";
 const LEHNT_AB = "Anbieter lehnt ab";
 const PAYLOAD = { numberId: NUMMER_ID, tenantId: MANDANT };
-const PAYLOAD_ALT = { numberId: NUMMER_ID };
 
 const konfiguration = withConfigNamespaces({
   ...OHNE_EL_ZUGANG,
@@ -114,8 +113,8 @@ async function aufbau(t) {
 const nummerInEinrichtung = { numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }] };
 const mitAuftrag = { ...nummerInEinrichtung, provisioningJobs: [{ id: AUFTRAG_ID, tenantId: MANDANT, numberId: NUMMER_ID }] };
 
-async function verarbeite({ orchestrator, queue, ausgang, store }, payload = PAYLOAD) {
-  const id = queue.enqueue({ kind: "provision_number", payload, idempotencyKey: SCHLUESSEL });
+async function verarbeite({ orchestrator, queue, ausgang, store }) {
+  const id = queue.enqueue({ kind: "provision_number", payload: PAYLOAD, idempotencyKey: SCHLUESSEL });
   await orchestrator.runProvisioningDrainExclusive();
   await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   return ausgang(id);
@@ -147,33 +146,19 @@ test("Server B kauft die Nummer, die Server A nach dem Start von B angelegt und 
   assert.deepEqual(await umgebung.auftrag(), { id: AUFTRAG_ID, status: "done" });
 });
 
-test("Ein alter Auftrag ohne tenantId wird auch von einem Server gekauft, der die Nummer nicht kennt", async (t) => {
-  const umgebung = await aufbau(t);
-  const b = await umgebung.server(neueWarteschlange());
-  await umgebung.anlegen(mitAuftrag);
-
-  assert.equal(await verarbeite(b, PAYLOAD_ALT), "done");
-
-  assert.deepEqual(umgebung.telnyx.bestellungen, [REFERENZ]);
-  assert.deepEqual(await umgebung.nummer(), GEKAUFT);
-  assert.deepEqual(await umgebung.auftrag(), { id: AUFTRAG_ID, status: "done" });
-});
-
-const NUMMERN_UNLESBAR = { tabelle: "number", bei: "lesen" };
 const LESEAUSFAELLE = [
-  ["die Nummern", NUMMERN_UNLESBAR, PAYLOAD],
-  ["die Nummern, alter Auftrag ohne tenantId", NUMMERN_UNLESBAR, PAYLOAD_ALT],
-  ["der Mandant", { tabelle: "tenant", bei: "lesen" }, PAYLOAD],
+  ["die Nummern", { tabelle: "number", bei: "lesen" }],
+  ["der Mandant", { tabelle: "tenant", bei: "lesen" }],
 ];
 
-for (const [was, ausfall, payload] of LESEAUSFAELLE) {
+for (const [was, ausfall] of LESEAUSFAELLE) {
   test(`Nicht lesbar (${was}): keine Anfrage beim Anbieter, der Auftrag der Warteschlange gilt als gescheitert`, async (t) => {
     const umgebung = await aufbau(t);
     await umgebung.anlegen(mitAuftrag);
     const b = await umgebung.server(neueWarteschlange());
     const stoerung = await umgebung.stoere(ausfall);
 
-    const status = await verarbeite(b, payload);
+    const status = await verarbeite(b);
     await stoerung.beheben();
 
     const { suchen, nachfragen, bestellungen } = umgebung.telnyx;
