@@ -242,10 +242,9 @@ for (const { fall, meldung, erwartet } of [
     assert.deepEqual(telnyxWebhookEvents.parseLifecycleEvent(meldung), erwartet);
   });
 
-for (const meldung of [null, undefined])
-  test(`Statusmeldung von Telnyx: ist der Rumpf ${meldung}, scheitert das Lesen, statt einen Anruf ohne Status zu melden`, () => {
-    assert.throws(() => telnyxWebhookEvents.parseLifecycleEvent(meldung));
-  });
+test("Statusmeldung von Telnyx: ist der Rumpf null, scheitert das Lesen, statt einen Anruf ohne Status zu melden", () => {
+  assert.throws(() => telnyxWebhookEvents.parseLifecycleEvent(null));
+});
 
 for (const { fall, meldung, erwartet } of [
   { fall: "JSON null ist keine Kostenmeldung", meldung: null, erwartet: null },

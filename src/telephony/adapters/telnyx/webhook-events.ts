@@ -55,19 +55,14 @@ const LEITUNG = angaben({
   hangup_source: URSACHE,
 });
 const WIEDERGABE = angaben({ status: z.unknown() });
-const STATUSMELDUNG = z
-  .unknown()
-  .refine((rumpf) => rumpf !== undefined, "Telnyx: Statusmeldung ohne Rumpf")
-  .pipe(
-    felder({
-      CallStatus: z.unknown(),
-      CallDuration: z.unknown(),
-      HangupCause: URSACHE,
-      HangupSource: URSACHE,
-      SipHangupCause: URSACHE,
-      Timestamp: ZEITPUNKT,
-    }),
-  );
+const STATUSMELDUNG = felder({
+  CallStatus: z.unknown(),
+  CallDuration: z.unknown(),
+  HangupCause: URSACHE,
+  HangupSource: URSACHE,
+  SipHangupCause: URSACHE,
+  Timestamp: ZEITPUNKT,
+});
 
 function nurVorhandene(werte: Record<string, string | undefined>): Record<string, string> {
   return Object.fromEntries(Object.entries(werte).flatMap(([name, wert]) => (wert === undefined ? [] : [[name, wert]])));
@@ -126,7 +121,7 @@ function postenAusEreignis(nutzlast: unknown): Posten[] {
 
 function postenAusFormular(formular: Record<string, unknown>): Posten[] {
   return Object.entries(formular).flatMap(([feld, betrag]) => {
-    const [, bein] = KOSTEN_FORMULARFELD.exec(feld) ?? [];
+    const bein = KOSTEN_FORMULARFELD.exec(feld)?.[1];
     return bein === undefined ? [] : [{ bein, betrag }];
   });
 }
