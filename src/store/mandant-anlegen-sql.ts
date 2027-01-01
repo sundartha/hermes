@@ -1,5 +1,4 @@
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
-import type { Mandant } from "./zustand/mandant.ts";
+import { BOOTSTRAP_TENANT_ID, type Mandant } from "../begriffe/eingang.ts";
 
 const ERSTER_PLATZHALTER = 1;
 

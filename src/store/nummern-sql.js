@@ -8,6 +8,7 @@ import {
   NUMBER_SWAP_JOB,
   PROVISION_NUMBER_JOB,
   normNum,
+  tenantMayRequestNumber,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
 } from "../begriffe/eingang.ts";
 import { innerhalbFrist, jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
@@ -18,7 +19,6 @@ import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const SPERRE_GRUND = "Eine Ablehnung nimmt auch den neu angelegten Kunden zurueck";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
@@ -103,8 +103,8 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
 
 async function anmelden(client, optionen, { zeile, eingabe }) {
   const { tenantId, idpSubject } = eingabe;
-  const gesperrt = { id: tenantId, status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
-  if (!tenantMayRequestNumber({ tenants: [gesperrt] }, tenantId)) return { ok: false, grund: "inaktiv" };
+  const gesperrt = { status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
+  if (!tenantMayRequestNumber(gesperrt)) return { ok: false, grund: "inaktiv" };
   const gebucht = await nummerAnlegen(client, optionen, eingabe);
   if (idpSubject) await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
   return gebucht;

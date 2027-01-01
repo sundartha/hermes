@@ -1,5 +1,4 @@
 import * as ops from "./state-ops.js";
-import { neueBenachrichtigung } from "./zustand/einstellungen.ts";
 import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { newId } from "./zustand/grundlagen.js";
@@ -77,6 +76,10 @@ export function neuerAktionspunkt(callId: string, { text, type }: { text: string
   return { id: newId("ai"), callId, text, type, done: false, createdAt: jetztDatum().toISOString() };
 }
 
+function neueBenachrichtigung({ title, body, reason = null }: { title: string; body: string; reason?: string | null | undefined }): Meldung {
+  return { id: newId("nt"), title, body, reason, at: jetztDatum().toISOString() };
+}
+
 async function meldungEinfuegen(client: Client, anruf: Anruf, meldung: Meldung): Promise<boolean> {
   await client.query(MANDANT_SPERRE_SQL, [anruf.tenantId]);
   const { rows } = await client.query(MELDUNG_ANLEGEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, anruf.callId, anruf.tenantId, meldung.reason ?? null]);
@@ -112,7 +115,7 @@ export function macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }
     runner.withClient((client) => inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows));
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
-      const meldung = neueBenachrichtigung({ title, body, reason: reason ?? null });
+      const meldung = neueBenachrichtigung({ title, body, reason });
       await amAnruf(callId, (client, anruf) => inTransaktion(client, anruf.tenantId, () => meldungEinfuegen(client, anruf, meldung)));
     },
     umschalten: (tenantId: string, id: string) =>

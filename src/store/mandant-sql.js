@@ -1,13 +1,6 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import {
-  tenantSubscription,
-  tenantStripe,
-  tenantAboZustand,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  tenantSuspendedAt,
-} from "./zustand/mandant.ts";
+import { kycReached, tenantActiveSubscriber, tenantInactive } from "../begriffe/eingang.ts";
+import { tenantSubscription, tenantStripe } from "./zustand/mandant.ts";
 
 export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
@@ -41,13 +34,13 @@ function zeileZuSperre(zeile) {
   };
 }
 
-function sperreAusZustand(zustand, tenantId) {
+function sperreAus(kunde) {
   return {
-    kycReached: (minLevel) => kycReached(zustand, tenantId, minLevel),
-    inactive: () => tenantInactive(zustand, tenantId),
-    activeSubscriber: (minLevel) => tenantActiveSubscriber(zustand, tenantId, minLevel),
-    aboZustand: () => tenantAboZustand(zustand, tenantId),
-    suspendedAt: () => tenantSuspendedAt(zustand, tenantId),
+    kycReached: (minLevel) => kycReached(kunde, minLevel),
+    inactive: () => tenantInactive(kunde),
+    activeSubscriber: (minLevel) => tenantActiveSubscriber(kunde, minLevel),
+    aboZustand: () => kunde.stripeAboZustand ?? null,
+    suspendedAt: () => kunde.suspendedAt ?? null,
   };
 }
 
@@ -201,7 +194,7 @@ export function macheMandantSql({ runner, schreiber = runner }) {
   async function sperreLesen(tenantId) {
     const zeile = await sperreZeile(runner, tenantId);
     const felder = zeileZuSperre(zeile ?? {});
-    return { ...sperreAusZustand({ tenants: [{ id: tenantId, ...felder }] }, tenantId), felder: zeile ? felder : null };
+    return { ...sperreAus(felder), felder: zeile ? felder : null };
   }
 
   return {

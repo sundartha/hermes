@@ -22,6 +22,7 @@ export * from "./inbound-path-decision.ts";
 export * from "./kontakt.ts";
 export * from "./kosten-umrechnung.ts";
 export * from "./kostenarten.ts";
+export * from "./kundenstand.ts";
 export * from "./llm-provider.ts";
 export * from "./mandant.ts";
 export * from "./minuten-pakete.ts";

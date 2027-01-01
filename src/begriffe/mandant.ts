@@ -51,6 +51,14 @@ export interface GespeicherterKunde extends Standort {
   numberReleasePending: boolean | null;
 }
 
+export type Mandant = Pick<GespeicherterKunde, "id" | "status"> & Partial<GespeicherterKunde>;
+
+export function ownerIdentity(firstName: unknown, lastName: unknown): Pick<GespeicherterKunde, "firstName" | "ownerName"> {
+  const vorname = typeof firstName === "string" ? firstName.trim() : "";
+  const nachname = typeof lastName === "string" ? lastName.trim() : "";
+  return { firstName: vorname || null, ownerName: [vorname, nachname].filter(Boolean).join(" ") || null };
+}
+
 export const SUBSCRIPTION_PATCH_FIELDS = Object.freeze({
   subscriptionId: "stripeSubscriptionId",
   planSlug: "stripePlanSlug",

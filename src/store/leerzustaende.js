@@ -1,6 +1,5 @@
 import { DEFAULT_GREETING } from "../i18n/eingang.ts";
 import { defaultSettings, demoCalendar } from "../db/migrate.js";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
 
 export function emptyUsage() {
   return {
@@ -16,8 +15,4 @@ export function emptyUsage() {
 }
 
 export { DEFAULT_GREETING, defaultSettings, demoCalendar };
-
-export function defaultSettingsMap() {
-  return { [BOOTSTRAP_TENANT_ID]: defaultSettings() };
-}
 
