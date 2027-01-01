@@ -60,6 +60,13 @@ test("MCP_AUTH=oauth: Ein gültiges Token bekommt 200 mit Ergebnis", async () =>
   assert.match(await res.text(), /"result"/);
 });
 
+test("MCP_AUTH=oauth: Ein gültiges Token bekommt auch mit zwei Leerzeichen nach Bearer 200 mit Ergebnis", async () => {
+  const token = await idp.sign({ email: "alice@team.test" });
+  const res = await werkzeugeAbfragen(srv.localUrl, ` ${token}`);
+  assert.equal(res.status, HTTP_OK);
+  assert.match(await res.text(), /"result"/);
+});
+
 test("MCP_AUTH=oauth: divergenter OAUTH_AUDIENCE -> Boot verweigert (exit 1)", async () => {
   const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: {
