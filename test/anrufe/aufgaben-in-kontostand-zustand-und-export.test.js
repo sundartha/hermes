@@ -11,6 +11,7 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const HTTP_OK = 200;
 const SUB = "sub-aufgaben";
@@ -102,7 +103,7 @@ async function starte(t, speicherLaeufer = (runner) => runner, saeen = legeDaten
     }),
   );
   t.after(lesen.close);
-  await saeen(db);
+  await saeen(db, store);
   return async (pfad) => {
     const base = pfad.startsWith("/api/self-service/") ? konto.base : lesen.base;
     const antwort = await abrufMitFrist(`${base}${pfad}`, { headers: { cookie: konto.cookie } });
@@ -362,4 +363,29 @@ test("Einzelner Anruf: Zeigen Aufgabe und Verlauf eines anderen Kunden auf den e
   const abrufen = await starte(t, undefined, legeFremdesAmEigenenAnrufAn);
   const { id, actionItemIds, transcript } = await abrufen(`/api/calls/${LAUFEND}`);
   assert.deepEqual({ id, actionItemIds, transcript }, { id: LAUFEND, actionItemIds: [EIGENE_AUFGABE.id], transcript: VERLAUF });
+});
+
+test("Datenexport: Ist ein Anruf nach 30 Tagen gelöscht, stehen seine wenige Minuten jüngere Aufgabe und Meldung weiter im Auszug", async (t) => {
+  steuereTestUhr({ art: "anhalten" });
+  const dreissigTage = 30 * 24 * 60 * 60_000;
+  const fuenfMinuten = 5 * 60_000;
+  const anrufende = new Date(jetztMs() - dreissigTage - fuenfMinuten).toISOString();
+  const kurzDanach = new Date(jetztMs() - dreissigTage + fuenfMinuten).toISOString();
+  const abrufen = await starte(t, undefined, async (db, store) => {
+    await legeAnrufAn(db, { id: "anruf_geloescht", tenantId: KUNDE, direction: "outbound", status: "completed", startedAt: anrufende, endedAt: anrufende, streamToken: "strom_geloescht" });
+    await db.query(AUFGABE_SQL, ["aufgabe_bleibt", KUNDE, "anruf_geloescht", "Unterlagen senden", "todo", false, kurzDanach]);
+    await db.query(MELDUNG_SQL, ["meldung_bleibt", KUNDE, "Anruf beendet", "Bitte ansehen", "anruf_geloescht", kurzDanach, null]);
+    await store.pruneOldData(30, 30);
+  });
+
+  const { calls, actionItems, notifications } = await abrufen(AUSZUG);
+
+  assert.deepEqual(
+    { calls, actionItems, notifications },
+    {
+      calls: [],
+      actionItems: [{ id: "aufgabe_bleibt", callId: "anruf_geloescht", text: "Unterlagen senden", type: "todo", done: false, createdAt: kurzDanach }],
+      notifications: [{ id: "meldung_bleibt", title: "Anruf beendet", body: "Bitte ansehen", callId: "anruf_geloescht", reason: null, at: kurzDanach }],
+    },
+  );
 });
