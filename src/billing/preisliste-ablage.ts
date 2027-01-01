@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 import { istKurzwahl, vorwahlenVon, waehlePreis, type BeschriebenePreiszeile, type Preiszeile } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
 import { DATENBANKZAHL, inPaketen } from "../utils/eingang.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
 
 const PAKET_ZEILEN = 1000;
 const LESEPAKET_ZEILEN = 500;
@@ -60,7 +59,7 @@ export interface PreislisteStand {
   ohneBeschreibungen: boolean;
 }
 
-interface Fassung {
+export interface Fassung {
   link: string;
   preiszeilen: AsyncIterable<BeschriebenePreiszeile>;
   bisherGeprueftAtMs: number | null;
@@ -126,7 +125,7 @@ async function* liesVorwahlpreise(client: Verbindung): AsyncGenerator<Beschriebe
   } while (gelesen.length === LESEPAKET_ZEILEN);
 }
 
-export function makePostgresPreisliste(runner: Runner<[client: Verbindung]>): Preisliste {
+export function machePreislisteAblage(runner: Laeufer): Preisliste {
   return {
     stand: () => runner.withClient(liesStand),
     hatPreise: () => runner.withClient(async (client) => (await client.query(HAT_PREISE_SQL)).rows.length > 0),

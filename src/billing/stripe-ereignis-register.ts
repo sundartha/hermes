@@ -3,11 +3,10 @@ import {
   STRIPE_EREIGNIS_ABFRAGE_FRIST_MS,
   STRIPE_EREIGNIS_SPERRE_ABLAUF_MS,
 } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
-import { wartenBisFrei } from "./stripe-ereignis-regeln.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
 import { jetztMs, schlafe } from "../utils/eingang.ts";
+import { wartenBisFrei } from "./stripe-ereignis-regeln.ts";
 
 const GRUND = "Die Sperre muss für andere Instanzen sofort sichtbar sein";
 const NEHMEN_SQL = `
@@ -26,7 +25,7 @@ export interface StripeEreignisRegister {
   mitSchluessel: <T>(schluessel: string, arbeit: () => Promise<T>) => Promise<T>;
 }
 
-export function makeStripeEreignisRegister(runner: Runner<[client: Verbindung]>): StripeEreignisRegister {
+export function makeStripeEreignisRegister(runner: Laeufer): StripeEreignisRegister {
   const abfrage = (sql: string, werte: unknown[]) =>
     runner.withClient((client) =>
       inEigenerTransaktion(client, { grund: GRUND, fristMs: STRIPE_EREIGNIS_ABFRAGE_FRIST_MS }, () =>

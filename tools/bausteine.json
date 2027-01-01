@@ -125,7 +125,6 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/store/stripe-ereignis-regeln\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
@@ -235,7 +234,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|nummernmonat|nutzung-regeln|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|nummernmonat|nutzung-regeln|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|stripe-ereignis-regeln|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
       ]
     },
     {
