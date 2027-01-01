@@ -156,9 +156,9 @@ test("#8555 K2.1: normaler Anruf, Zusammenfassung gespeichert -> kein Transkript
   const ergebnis = await ergebnisVon(srv, "Normal");
   assert.equal(ergebnis.result_summary, ZUSAMMENFASSUNG, "get_call_result zeigt die gespeicherte Zusammenfassung");
   assert.deepEqual(
-    stand.actionItems.filter((aufgabe) => aufgabe.callId === callId("Normal")).map((aufgabe) => aufgabe.text),
-    [AUFGABE],
-    "die Aufgabe aus der Zusammenfassung steht im Posteingang",
+    stand.actionItems.filter((aufgabe) => aufgabe.callId === callId("Normal")).map(({ text, type, done }) => ({ text, type, done })),
+    [{ text: AUFGABE, type: "todo", done: false }],
+    "die Aufgabe aus der Zusammenfassung steht offen im Posteingang",
   );
 });
 

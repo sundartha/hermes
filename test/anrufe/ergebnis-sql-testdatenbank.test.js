@@ -15,13 +15,15 @@ steuereTestUhr({ art: "anhalten" });
 const vergehen = (ms) => steuereTestUhr({ art: "vorstellen", ms });
 const inMs = (ms) => new Date(jetztMs() + ms).toISOString();
 
-async function aufgelegt(store) {
+const NUR_AGENT = [["agent", "Guten Tag, hier spricht ein KI-Assistent."]];
+const BEIDE_SPRECHEN = [...NUR_AGENT, ["caller", "Dienstag um 14 Uhr passt."]];
+
+async function aufgelegt(store, gespraech = BEIDE_SPRECHEN) {
   const { id } = store.createCall({ direction: "outbound", from: "+4930555000300", to: "+4915112349923", goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(id);
   await store.recordCostProfile(id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT);
   await store.markAnswered(id);
-  await store.addTranscript(id, "agent", "Guten Tag, hier spricht ein KI-Assistent.");
-  await store.addTranscript(id, "caller", "Dienstag um 14 Uhr passt.");
+  for (const [rolle, text] of gespraech) await store.addTranscript(id, rolle, text);
   await store.endCallRecord(id, "completed");
   return store.leseCall(id);
 }
@@ -96,6 +98,36 @@ test("Steht fest, dass keine Auswertung möglich ist, macht ein späteres Schlie
 
   assert.equal((await store.leseCall(call.id)).auswertung, AUSWERTUNG.NICHT_MOEGLICH);
 });
+
+const NUR_AGENT_IM_EXPORT = [
+  ["Ist das Gespräch ausgewertet und nur der Agent hat gesprochen, steht im Datenexport, dass niemand geantwortet hat", AUSWERTUNG.FERTIG, true],
+  ["Fehlt ein Teil des Gesprächs, lässt der Datenexport offen, ob jemand geantwortet hat", AUSWERTUNG.NICHT_MOEGLICH, null],
+];
+for (const [verhalten, abschluss, menuOnly] of NUR_AGENT_IM_EXPORT) {
+  test(verhalten, async () => {
+    const { store } = await makePgTestStore();
+    const call = await aufgelegt(store, NUR_AGENT);
+
+    await store.ergebnisSchliessen(call, abschluss);
+
+    const { calls } = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+    assert.deepEqual(calls.map((anruf) => ({ id: anruf.id, menuOnly: anruf.menuOnly })), [{ id: call.id, menuOnly }]);
+  });
+}
+
+const NACH_DER_LOESCHUNG = [
+  ["beginnt keine Bewertung mehr", (store, id) => store.zusammenfassungBelegen(id)],
+  ["gilt ein spät eintreffendes Ergebnis nicht als gespeichert", (store, id) => store.zusammenfassungAbschliessen(id, ergebnis({ actionItems: ["Termin eintragen"] }))],
+];
+for (const [folge, versuchen] of NACH_DER_LOESCHUNG) {
+  test(`Sind die Anrufe eines Kunden gelöscht, während einer noch ausgewertet wird, ${folge}`, async () => {
+    const { store } = await makePgTestStore();
+    const { id } = await aufgelegt(store);
+    await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
+
+    assert.equal(await versuchen(store, id), false);
+  });
+}
 
 test("Eine gescheiterte Bewertung wird nach 5 Minuten und dann nach 30 Minuten wiederholt, ein viertes Mal nicht", async () => {
   const { store } = await makePgTestStore();
