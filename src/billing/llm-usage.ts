@@ -10,6 +10,8 @@ interface Zuordnung {
   callId: string | null;
 }
 
+type MoeglicheZuordnung = Pick<Zuordnung, "tenantId"> & Partial<Zuordnung>;
+
 type Modellverbrauch = Omit<Tokens, "model"> & { billingModelId: string };
 
 function meterAiTokens({ tenantId, callId, tokens }: Zuordnung & { tokens: Tokens }): Promise<void> {
@@ -33,11 +35,12 @@ function billedTokens(usage: Modellverbrauch): Tokens {
   };
 }
 
-async function ohneAbbruch(verlust: Verlust, buchung: () => Promise<void>): Promise<void> {
+async function ohneAbbruch(verlust: Verlust, buchung: () => Promise<unknown>): Promise<unknown> {
   try {
-    await buchung();
+    return await buchung();
   } catch (fehler) {
     buchungVerloren(verlust, fehler);
+    return false;
   }
 }
 
@@ -55,7 +58,7 @@ async function ereignisBuchen({ tenantId, callId, tokens }: Zuordnung & { tokens
   }
 }
 
-function tokenBuchen({ tenantId, callId, tokens }: Zuordnung & { tokens: Tokens }): Promise<void> {
+function tokenBuchen({ tenantId, callId = null, tokens }: MoeglicheZuordnung & { tokens: Tokens }): Promise<unknown> {
   const cfg = konfiguration().llm;
   return ohneAbbruch(
     { tenantId, callId, kante: "trackUsage", betrag: tokenCostMicroCents(tokens, cfg) },
@@ -73,11 +76,11 @@ export async function bookTokenUsage({ tenantId, callId, usage }: Zuordnung & { 
   }
 }
 
-export async function bookEstimatedTokenUsage({ tenantId, usage }: { tenantId: string; usage: Modellverbrauch }): Promise<void> {
-  await tokenBuchen({ tenantId, callId: null, tokens: billedTokens(usage) });
+export async function bookEstimatedTokenUsage({ tenantId, usage }: { tenantId: string; usage: Modellverbrauch }): Promise<unknown> {
+  return tokenBuchen({ tenantId, tokens: billedTokens(usage) });
 }
 
-function gebuehrBuchen({ tenantId, callId, cents }: Zuordnung & { cents: number }): Promise<void> {
+function gebuehrBuchen({ tenantId, callId = null, cents }: MoeglicheZuordnung & { cents: number }): Promise<unknown> {
   return ohneAbbruch({ tenantId, callId, kante: "addResearchFeeCostCents", betrag: cents }, () =>
     abrechnungsdaten.addResearchFeeCostCents(tenantId, cents),
   );
@@ -104,11 +107,11 @@ export function estimatedAbortUsage({
   };
 }
 
-export async function bookResearchSearchFee({ tenantId, callId, searches }: Zuordnung & { searches: number }): Promise<void> {
-  if (!searches) return;
-  await gebuehrBuchen({ tenantId, callId, cents: searches * konfiguration().research.researchSearchFeeCents });
+export function bookResearchSearchFee({ tenantId, callId, searches }: Zuordnung & { searches: number }): Promise<unknown> {
+  if (!searches) return Promise.resolve(false);
+  return gebuehrBuchen({ tenantId, callId, cents: searches * konfiguration().research.researchSearchFeeCents });
 }
 
-export function bookLookupSearchFee({ tenantId, callId }: Zuordnung): Promise<void> {
+export function bookLookupSearchFee({ tenantId, callId }: Zuordnung): Promise<unknown> {
   return gebuehrBuchen({ tenantId, callId, cents: konfiguration().research.lookupSearchFeeCents });
 }

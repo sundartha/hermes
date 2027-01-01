@@ -18,11 +18,19 @@ interface Anzeigeeingabe extends Partial<Abo> {
   minutenJeTarif: MinutenJeTarif;
 }
 
-export function quotaView({ usedMinutes, zusatzminuten = 0, minutenJeTarif, ...abo }: Anzeigeeingabe): Kontingentstand | null {
-  const plan = abo.planSlug ? findPlan(abo.planSlug) : null;
+export function quotaView({
+  usedMinutes,
+  zusatzminuten = 0,
+  planSlug,
+  preisKennung,
+  currentPeriodStart,
+  currentPeriodEnd,
+  minutenJeTarif,
+}: Anzeigeeingabe): Kontingentstand | null {
+  const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) return null;
-  const includedMinutes = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten) ?? 0;
-  const periodStartIso = resolvePeriodStartIso(abo);
+  const includedMinutes = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, planSlug, preisKennung), zusatzminuten) ?? 0;
+  const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const remainingMinutes = periodStartIso
     ? restminuten({ kontingent: includedMinutes, gebuchteMinuten: usedMinutes, laufende: [], jetztMs: 0 })
     : 0;
@@ -34,11 +42,20 @@ export async function tenantQuotaView(
   tenantId: string,
   { abo, minutenJeTarif }: { abo: Abo; minutenJeTarif: MinutenJeTarif },
 ): Promise<Kontingentstand | null> {
-  const periodStartIso = resolvePeriodStartIso(abo);
-  const mitTarif = periodStartIso && abo.planSlug;
+  const { planSlug, preisKennung, currentPeriodStart, currentPeriodEnd } = abo;
+  const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
+  const mitTarif = periodStartIso && planSlug;
   const usedMinutes = mitTarif ? await store.gebuchteSprachminuten(tenantId, periodStartIso) : 0;
   const zusatzminuten = mitTarif ? await store.zusatzminuten(tenantId, periodStartIso) : 0;
-  return quotaView({ ...abo, usedMinutes, zusatzminuten, minutenJeTarif });
+  return quotaView({
+    usedMinutes,
+    zusatzminuten,
+    planSlug,
+    preisKennung,
+    currentPeriodStart,
+    currentPeriodEnd,
+    minutenJeTarif,
+  });
 }
 
 const FULL_PERCENT = 100;
