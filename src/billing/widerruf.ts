@@ -1,4 +1,5 @@
 import type { Express, RequestHandler } from "express";
+import type { Kundenkontext } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store/eingang.js";
 import type { ZaehleVersuch } from "../utils/eingang.ts";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
@@ -12,7 +13,7 @@ const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
 
 interface Bereiche {
   konto: { tenantSubscription: ZustellDienste["leseAbo"] };
-  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: string }> };
+  mandant: { tenantContext: (tenantId: string) => Promise<Pick<Kundenkontext, "ownerName">> };
 }
 
 export function mountWiderruf({

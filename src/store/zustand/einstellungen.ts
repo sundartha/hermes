@@ -2,6 +2,7 @@ import { defaultSettings } from "../leerzustaende.js";
 import { PERSONA_STYLE_IDS, hasInboundNotice } from "../../i18n/eingang.ts";
 import { newId } from "./grundlagen.js";
 import type { MandantRef } from "./grundzugriffe.ts";
+import type { Kundeneinstellungen } from "../../begriffe/eingang.ts";
 import { jetztDatum } from "../../utils/eingang.ts";
 
 type Einstellungen = Record<string, unknown>;
@@ -27,9 +28,11 @@ function resolveOptionalEnumOverride(
 
 const OPTIONAL_ENUM_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   agentStyle: PERSONA_STYLE_IDS,
-});
+} satisfies Partial<Record<keyof Kundeneinstellungen, readonly string[]>>);
 
-const FIELD_GUARDS: Readonly<Record<string, Pruefung>> = Object.freeze({ greeting: hasInboundNotice });
+const FIELD_GUARDS: Readonly<Record<string, Pruefung>> = Object.freeze({
+  greeting: hasInboundNotice,
+} satisfies Partial<Record<keyof Kundeneinstellungen, Pruefung>>);
 
 function neuerWert(key: string, value: unknown, allowed: Einstellungen): Neuer | null {
   const enumValues = OPTIONAL_ENUM_FIELDS[key];
@@ -43,12 +46,12 @@ function neuerWert(key: string, value: unknown, allowed: Einstellungen): Neuer |
 }
 
 export function einstellungenPatch(
-  aktuell: Einstellungen,
+  aktuell: Kundeneinstellungen,
   patch?: Einstellungen | null,
 ): { settings: Einstellungen; changed: string[] } {
   const allowed = defaultSettings();
   const changed: string[] = [];
-  const settings = { ...aktuell };
+  const settings: Einstellungen = { ...aktuell };
   for (const [key, value] of Object.entries(patch ?? {})) {
     if (!(key in allowed)) continue;
     const neu = neuerWert(key, value, allowed);

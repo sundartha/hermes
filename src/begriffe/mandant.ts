@@ -1,3 +1,5 @@
+import type { Ortszeit, Standort } from "./sprache-zeit.ts";
+
 export const BOOTSTRAP_TENANT_ID = "owner";
 
 export const TENANT_STATUS = Object.freeze({
@@ -22,4 +24,50 @@ export const KYC_ORDER = Object.freeze([
   KYC_LEVEL.ID_VERIFIED,
 ]);
 
+export type KycStufe = (typeof KYC_ORDER)[number];
+
 export const KYC_OUTBOUND_MIN = KYC_LEVEL.CARD;
+
+export interface GespeicherterKunde extends Standort {
+  id: string;
+  status: string;
+  ownerName: string | null;
+  firstName: string | null;
+  privateNumber: string | null;
+  idpSubject: string | null;
+  kycLevel: KycStufe | null;
+  suspendedAt: string | null;
+  stripeCustomerId: string | null;
+  stripePaymentMethodId: string | null;
+  stripePaymentMethodType: string | null;
+  stripeSubscriptionId: string | null;
+  stripePlanSlug: string | null;
+  stripePreisKennung: string | null;
+  stripeCurrentPeriodEnd: number | null;
+  stripeCurrentPeriodStart: number | null;
+  stripeCancelAtPeriodEnd: boolean | null;
+  stripeAboZustand: string | null;
+  stripeEndetAm: number | null;
+  numberReleasePending: boolean | null;
+}
+
+export interface Kundeneinstellungen {
+  agentName: string;
+  greeting: string;
+  allowCalendar: boolean;
+  allowBooking: boolean;
+  allowSummaries: boolean;
+  smsSummaryOptIn: boolean;
+  allowPersonalData: boolean;
+  allowBankData: boolean;
+  allowResearch: boolean;
+  allowCallMemory: boolean;
+  agentStyle: string | null;
+}
+
+export interface Kundenkontext extends Partial<Ortszeit> {
+  tenantId: GespeicherterKunde["id"];
+  ownerName: NonNullable<GespeicherterKunde["ownerName"]>;
+  firstName: NonNullable<GespeicherterKunde["firstName"]>;
+  settings: Kundeneinstellungen;
+}

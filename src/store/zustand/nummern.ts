@@ -15,6 +15,7 @@ import {
   hatKaufbareVorwahl,
   normNum,
   type GespeicherterAnruf,
+  type KycStufe,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
@@ -26,7 +27,6 @@ import {
   findTenant,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
-  type KycStufe,
   type Mandant,
   type MandantZustand,
   type Nummer,

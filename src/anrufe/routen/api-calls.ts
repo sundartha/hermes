@@ -34,6 +34,7 @@ import {
   openingSentenceSchema,
   ANRUF_AKTIV,
   type GespeicherterAnruf,
+  type Kundenkontext,
   CONSULT_ANSWER,
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
@@ -246,7 +247,7 @@ interface Bereiche {
   rueckfrageAbschluss: {
     zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
   };
-  mandant: { tenantContext: (tenantId: string | undefined) => Promise<{ ownerName: string | null }> };
+  mandant: { tenantContext: (tenantId: string | undefined) => Promise<Pick<Kundenkontext, "ownerName">> };
   einstellungen: {
     recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
     resolveProfile: (tenantId: string | undefined) => Promise<unknown>;

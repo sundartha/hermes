@@ -5,14 +5,11 @@ import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT, anzeigeInputSchema } from "./sch
 import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MCP_TEXTS, kundentext, type Textpaket, spracheVon } from "../i18n/eingang.ts";
+import type { Kundeneinstellungen } from "../begriffe/eingang.ts";
 import type { Bestand, Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
-interface Einstellungen {
-  allowSummaries?: boolean | undefined;
-  allowPersonalData?: boolean | undefined;
-  allowBankData?: boolean | undefined;
-}
+type Einstellungen = Partial<Pick<Kundeneinstellungen, "allowSummaries" | "allowPersonalData" | "allowBankData">>;
 
 interface Zustand {
   agent: { number?: string | null; owner?: string | null; numberStatusText?: string };

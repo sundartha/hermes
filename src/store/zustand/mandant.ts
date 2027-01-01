@@ -4,6 +4,8 @@ import {
   KYC_ORDER,
   KUNDENZUSTAND,
   isKnownPlanSlug,
+  type KycStufe,
+  type Standort,
 } from "../../begriffe/eingang.ts";
 import { tenantsOf } from "./grundlagen.js";
 import type { EinstellungenZustand } from "./einstellungen.ts";
@@ -39,7 +41,6 @@ export interface MandantZustand extends EinstellungenZustand {
   numbers: Nummer[];
 }
 
-export type KycStufe = (typeof KYC_ORDER)[number];
 type Kennung = string | null | undefined;
 
 const NUMBER_TRANSITION_MAP = new Map<string, readonly string[]>(Object.entries(NUMBER_TRANSITIONS));
@@ -54,6 +55,10 @@ export function findNumber<N extends Nummer>(state: { numbers: N[] }, id: string
 
 export function findTenant(state: MandantZustand, id: string): Mandant | null {
   return tenantsOf(state).find((tenant) => tenant.id === id) ?? null;
+}
+
+export function standortAus(lies: (feld: keyof Standort) => string | null): Standort {
+  return { country: lies("country"), timezone: lies("timezone") };
 }
 
 export function applyOwnerIdentity(tenant: Mandant, firstName: unknown, lastName: unknown): void {
