@@ -16,11 +16,10 @@
   background: var(--aubergine);
 }
 
-/* Beginnt auf der Linie von Logo und Überschrift (--rand, seitenkopf.css). */
+/* Steht zwischen den Kanten des Kopfs (--rand, seitenkopf.css). */
 .seite > .lesespalte {
-  width: min(100% - 2 * var(--rand), 45rem);
   max-width: none;
-  margin-inline: var(--rand) auto;
+  margin-inline: var(--rand);
 }
 
 .seite .titelband h1 {
@@ -184,7 +183,90 @@
   outline-offset: 0.125rem;
 }
 
+.lesespalte noscript p,
 .lesespalte .form-status,
 .lesespalte .form-result {
   margin-top: 1.5rem;
+}
+
+/* ---------------------------------------------------------------- Ab 1000 px: links der Einleitungssatz, rechts was man hier tut */
+@media (min-width: 1000px) {
+  .lesespalte {
+    display: grid;
+    grid-template: auto auto auto 1fr / 34fr 66fr;
+    column-gap: clamp(3rem, 5vw, 6rem);
+    padding-block: 3.25rem 5rem;
+  }
+
+  /* Die Hüllen der Sprachfassungen und des Angebots, den Widerruf zurückzunehmen: Ihr Inhalt steht selbst im Raster. */
+  .lesespalte > [data-lang-only],
+  .lesespalte > [data-widerruf-undo]:not([hidden]) {
+    display: contents;
+  }
+
+  .lesespalte > *,
+  .lesespalte > * > .doc-block,
+  .lesespalte > * > .doc-actions {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  /* Der Satz reicht über alle Zeilen, damit eine Meldung direkt unter dem Knopf steht, auch wenn er höher ist als der Knopf. */
+  .lesespalte .doc-lead {
+    grid-area: 1 / 1 / -1 / 2;
+    margin: 0;
+    font: 400 clamp(1.5rem, 1.9vw, 2.125rem) / 1.32 var(--serif);
+    color: var(--tinte);
+    text-wrap: pretty;
+  }
+
+  .lesespalte .doc-actions {
+    margin: 0;
+  }
+
+  .lesespalte .doc-lead + .doc-actions > .btn-solid {
+    margin-top: 0;
+  }
+
+  /* Ist das Formular oder der Knopf weg, steht das Ergebnis allein und beginnt links. */
+  .lesespalte > [hidden] ~ .form-result {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
+  .lesespalte .step {
+    margin-top: 0;
+  }
+
+  .lesespalte .sheet__card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: clamp(2rem, 3vw, 4rem);
+  }
+
+  /* Die Hilfe: der Satz über die ganze Breite, darunter die Themen in fließenden Spalten. */
+  .lesespalte .doc-lead:has(+ .doc-themen) {
+    grid-area: 1 / 1 / 2 / -1;
+    margin-bottom: 2.75rem;
+  }
+
+  .lesespalte .doc-themen {
+    grid-column: 1 / -1;
+  }
+
+  .lesespalte .doc-themen > .sheet__card {
+    display: block;
+    columns: 2;
+  }
+
+  .lesespalte .doc-themen .step {
+    margin-bottom: 2.75rem;
+    break-inside: avoid;
+  }
+}
+
+@media (min-width: 1280px) {
+  .lesespalte .doc-themen > .sheet__card {
+    columns: 3;
+  }
 }
