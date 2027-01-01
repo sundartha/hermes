@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
 import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
-import { jobGelaufen } from "./herkunft.mjs";
+import { jobGelaufen, STAGING_LAEUFE } from "./herkunft.mjs";
 import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
@@ -23,7 +23,6 @@ const EXIT_NICHT_GESTARTET = 127;
 const PIN_VERLETZT = "Ziel-Pin verletzt";
 const ERREICHT = "erreicht";
 const UEBERHOLT = "ueberholt";
-const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
 const LAEUFE_JE_SEITE = 100;
 const LAEUFE_SEITEN_HOECHSTENS = 5;
 const VERGLEICH_HOECHSTENS = 250;

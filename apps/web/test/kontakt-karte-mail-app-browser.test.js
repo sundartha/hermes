@@ -21,6 +21,7 @@ const WIDTH_PX = Object.freeze({
 });
 const TALL_WINDOW_PX = 900;
 const MIN_WORDS_IN_LAST_LINE = 2;
+const PHONE = Object.freeze({ width: 402, height: 714 });
 const SMALL_PHONE = Object.freeze({ width: 360, height: 640 });
 const SMALL_PHONE_LANDSCAPE = Object.freeze({ width: 640, height: 360 });
 
@@ -91,8 +92,10 @@ function gapAtRightEdgePx(element) {
   return Math.max(...fullLines.map(({ right }) => edge - right));
 }
 
+const LOSE_FOCUS = `dispatchEvent(new Event("blur"))`;
+const REGAIN_FOCUS = `dispatchEvent(new Event("focus"))`;
 const PROGRAM_OPENS = [
-  { what: "verliert die Seite dabei den Fokus", leave: `dispatchEvent(new Event("blur"))`, comeBack: `dispatchEvent(new Event("focus"))` },
+  { what: "verliert die Seite dabei den Fokus", leave: LOSE_FOCUS, comeBack: REGAIN_FOCUS },
   { what: "verdeckt es die Seite", leave: LEAVE_TAB, comeBack: RETURN_TO_TAB },
 ];
 
@@ -242,6 +245,46 @@ function programOpens() {
     }));
 }
 
+function browserMessageOnPhone() {
+  const onPhone = { size: PHONE, touch: true, beforeScripts: [HIDEABLE_TAB] };
+
+  test("Zeigt der Browser am Handy nach dem Tippen auf „Mail-App“ eine eigene Meldung, steht der Hinweis nach dem Schließen der Meldung trotzdem da", () =>
+    withCard(onPhone, async (tab) => {
+      await clickMailApp(tab);
+      await tab.evaluate(LOSE_FOCUS);
+      await uhrVorstellen(tab, FIVE_SECONDS_MS);
+      await tab.evaluate(REGAIN_FOCUS);
+      await uhrVorstellen(tab, THREE_SECONDS_MS);
+      await assertHint(tab, GERMAN.hint, "Die Meldung des Browsers ist zu, aber der Hinweis fehlt");
+    }));
+
+  test("Geht am Handy nach dem Tippen auf „Mail-App“ ein Mailprogramm auf, erscheint kein Hinweis, auch nicht nach der Rückkehr", () =>
+    withCard(onPhone, async (tab) => {
+      await clickMailApp(tab);
+      await tab.evaluate(LOSE_FOCUS);
+      await tab.evaluate(LEAVE_TAB);
+      await uhrVorstellen(tab, FIVE_SECONDS_MS);
+      await assertHint(tab, NO_HINT, "Der Hinweis steht da, während das Mailprogramm offen ist");
+      await tab.evaluate(RETURN_TO_TAB);
+      await tab.evaluate(REGAIN_FOCUS);
+      await uhrVorstellen(tab, FIVE_SECONDS_MS);
+      await assertHint(tab, NO_HINT, "Der Hinweis steht nach der Rückkehr da");
+    }));
+
+  test("Bestätigt jemand am Handy die Rückfrage des Browsers erst nach drei Sekunden und dann geht das Mailprogramm auf, steht nach der Rückkehr kein Hinweis da", () =>
+    withCard(onPhone, async (tab) => {
+      await clickMailApp(tab);
+      await tab.evaluate(LOSE_FOCUS);
+      await uhrVorstellen(tab, THREE_SECONDS_MS);
+      await tab.evaluate(REGAIN_FOCUS);
+      await tab.evaluate(LEAVE_TAB);
+      await uhrVorstellen(tab, FIVE_SECONDS_MS);
+      await tab.evaluate(RETURN_TO_TAB);
+      await uhrVorstellen(tab, FIVE_SECONDS_MS);
+      await assertHint(tab, NO_HINT, "Der Hinweis steht nach der Rückkehr da");
+    }));
+}
+
 function cardIsClosed() {
   test("Wer die Karte mit dem Hinweis schließt und wieder öffnet, sieht ihn nicht mehr", () =>
     withCard({}, async (tab) => {
@@ -306,6 +349,7 @@ describe("Kontakt: „Mail-App“ auf der Karte „Schreib uns“", { skip: SKIP
   nothingOpens();
   typesetting();
   programOpens();
+  browserMessageOnPhone();
   cardIsClosed();
   smallWindows();
 });

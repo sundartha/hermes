@@ -6,26 +6,9 @@ import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
 import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store/eingang.js";
 import type { GespeicherteNummer } from "../begriffe/eingang.ts";
-import type { Ergebnis } from "../utils/eingang.ts";
-
-type Anspruch = Ergebnis<{ number: GespeicherteNummer; purchase: boolean }>;
-
-interface NummernBereich {
-  nummerntauschKandidaten: () => Promise<GespeicherteNummer[]>;
-  ersatzAnfordern: (eingabe: {
-    tenantId: string;
-    oldNumberId: string;
-    lauf: string;
-  }) => Promise<Anspruch>;
-  registrierungEintragen: (eingabe: {
-    tenantId: string;
-    numberId: string;
-    phoneNumberId: string;
-  }) => Promise<GespeicherteNummer>;
-}
+import type { NummernAblage } from "./nummern-ablage.ts";
 
 interface Bereiche {
-  nummern: NummernBereich;
   nummernkauf: Nummernkauf & {
     nummernbild: (tenantId: string) => Promise<{ numbers: GespeicherteNummer[] }>;
   };
@@ -40,7 +23,7 @@ type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
-type Speicher = FreigabeDeps["store"];
+type Speicher = FreigabeDeps["store"] & Pick<NummernAblage, "nummerntauschKandidaten" | "ersatzAnfordern" | "registrierungEintragen">;
 
 interface Logger {
   log: (zeile: string) => void;
@@ -84,14 +67,6 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
   );
 }
 
-async function fordereErsatzAn({ bereiche }: Kontext, alt: GespeicherteNummer, lauf: string): Promise<Anspruch> {
-  return bereiche.nummern.ersatzAnfordern({
-    tenantId: alt.tenantId,
-    oldNumberId: alt.id,
-    lauf,
-  });
-}
-
 async function kaufeErsatz(
   { bereiche, deps }: Kontext,
   number: GespeicherteNummer,
@@ -114,7 +89,7 @@ async function kaufeErsatz(
 }
 
 async function sichereRegistrierung(
-  { bereiche, deps }: Kontext,
+  { store, deps }: Kontext,
   sipRegistrar: SipRegistrar,
   number: GespeicherteNummer,
 ): Promise<Ausgang> {
@@ -123,7 +98,7 @@ async function sichereRegistrierung(
       e164: number.e164,
       numberId: number.id,
     });
-    await bereiche.nummern.registrierungEintragen({
+    await store.registrierungEintragen({
       tenantId: number.tenantId,
       numberId: number.id,
       phoneNumberId,
@@ -188,7 +163,7 @@ async function tausche(
   alt: GespeicherteNummer,
 ): Promise<Pick<Eintrag, "ergebnis"> & { neu?: GespeicherteNummer }> {
   const lauf = randomUUID();
-  const anspruch = await fordereErsatzAn(kontext, alt, lauf);
+  const anspruch = await kontext.store.ersatzAnfordern({ tenantId: alt.tenantId, oldNumberId: alt.id, lauf });
   if (!anspruch.ok) return { ergebnis: anspruch.fehler };
   const { purchase } = anspruch.wert;
   const { ergebnis: gekauft, number } = purchase
@@ -250,7 +225,7 @@ export async function runNummerntausch({
     logger,
   };
   const bereiche: Bereiche = speicherBereiche(store);
-  const kandidaten = await bereiche.nummern.nummerntauschKandidaten();
+  const kandidaten = await store.nummerntauschKandidaten();
   logger.log(`${BESTAND_PREFIX} aktive_ausserhalb_plus1=${String(kandidaten.length)}`);
   const ergebnisse: Eintrag[] = [];
   for (const alt of kandidaten)

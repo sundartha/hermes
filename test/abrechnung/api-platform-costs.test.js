@@ -26,14 +26,14 @@ const PLATFORM_COSTS_CONFIG = withConfigNamespaces({
 const PII_PHONE = "+4915155599999";
 const PII_TENANT = "kunde-pii-klarname";
 
-const nummernAus = (state) => async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status);
+const aktiveAus = (state) => async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE);
 
-async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG, alleNummern = nummernAus(state)) {
+async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG, aktiveNummern = aktiveAus(state)) {
   const app = express();
   app.use(
     makeBillingRoutes({
       config,
-      store: { alleNummern },
+      store: { aktiveNummern },
       audit: () => {},
       billing: {},
       tenant: {},

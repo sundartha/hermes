@@ -268,7 +268,7 @@ async function laufeStoreModus(modus) {
   try {
     const store = await import("../src/store/eingang.js");
     await store.oeffneSpeicher();
-    nummern = store.speicherBereiche(store).nummern;
+    ({ nummerndaten: nummern } = await import("../src/nummern/eingang.ts"));
     state = { numbers: await store.nummernSql().alleNummern() };
   } catch (err) {
     console.error(`${LOG_PREFIX} Fehler (fail-closed): Store nicht erreichbar: ${err.message}`);

@@ -1,6 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { MICRO_CENTS_PER_CENT, providerMicroCentsToBucketCents } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store/eingang.js";
 import { operatorRoutes, HTTP_SERVER_ERROR, antworteFehler } from "../utils/eingang.ts";
 
 interface Abrechnung {
@@ -8,7 +7,9 @@ interface Abrechnung {
   platformFixedCostUsdCentsPerMonth: number;
   numberMonthlyCostCents: number;
 }
-type Speicher = object;
+interface Speicher {
+  aktiveNummern: () => Promise<unknown[]>;
+}
 
 type Weiter = (fehler?: unknown) => void;
 
@@ -16,11 +17,6 @@ interface Konfiguration {
   billing: Abrechnung;
 }
 
-interface Bereiche {
-  nummern: { aktiveNummern: () => Promise<unknown[]> };
-}
-
-const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 interface Abhaengigkeiten {
   config: Konfiguration;
   store: Speicher;
@@ -29,14 +25,14 @@ interface Abhaengigkeiten {
 
 async function zeigePlattformkosten({
   config,
-  bereiche,
+  store,
   res,
 }: {
   config: Konfiguration;
-  bereiche: Bereiche;
+  store: Speicher;
   res: Response;
 }): Promise<void> {
-  const activeNumbers = (await bereiche.nummern.aktiveNummern()).length;
+  const activeNumbers = (await store.aktiveNummern()).length;
   const elevenLabsUsdCents = config.billing.platformFixedCostUsdCentsPerMonth;
   const elevenLabsCents =
     providerMicroCentsToBucketCents(elevenLabsUsdCents * MICRO_CENTS_PER_CENT, config.billing.providerToBucketRateMicro);
@@ -68,11 +64,10 @@ export function makeBillingRoutes({
   operatorAuth,
 }: Abhaengigkeiten): Router {
   const router = Router();
-  const bereiche = bereicheVon(store);
   const operator = operatorRoutes({ router, operatorAuth });
 
   operator.get("/api/billing/platform-costs", (req: Request, res: Response, next: Weiter) => {
-    zeigePlattformkosten({ config, bereiche, res }).catch(next);
+    zeigePlattformkosten({ config, store, res }).catch(next);
   });
 
   return router;

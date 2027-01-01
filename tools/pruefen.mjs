@@ -406,7 +406,7 @@ function migrationsNamenImOrdner() {
   return existsSync(MIGRATIONEN) ? readdirSync(MIGRATIONEN).filter((name) => SQUAWK_ENDUNG.test(name)) : null;
 }
 
-function ohneSqlKommentare(sql) {
+export function ohneSqlKommentare(sql) {
   if (UNSICHERES_SQL.test(sql)) return sql;
   return sql.replace(SQL_KOMMENTAR, (treffer) => (treffer.startsWith("--") || treffer.startsWith("/*") ? " " : treffer));
 }

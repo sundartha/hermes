@@ -1,7 +1,19 @@
-import { NUMBER_STATUS, type GespeicherteNummer, type Nummernauftrag } from "./nummern.ts";
+import { NUMBER_STATUS, type GespeicherteNummer, type Nummernauftrag, type PlattformBindung } from "./nummern.ts";
 import { NUMBER_SWAP_JOB } from "./nummern-vergabe.ts";
 
 export interface MitNummern { numbers: GespeicherteNummer[] }
+
+export interface Freigabebild extends MitNummern {
+  provisioningJobs: Nummernauftrag[];
+  platformNumberUse: PlattformBindung[];
+  calls: { status?: unknown; from?: unknown; to?: unknown }[];
+}
+
+export interface Freigabespeicher {
+  freigabeBild: (tenantId: string) => Promise<Freigabebild>;
+  nummerBelegt: (e164: string | null) => Promise<boolean>;
+  nummerFreigeben: (nummer: Pick<GespeicherteNummer, "id" | "tenantId" | "e164">) => Promise<GespeicherteNummer | null>;
+}
 
 type TauschJob = Pick<Nummernauftrag, "kind" | "numberId" | "idempotencyKey">;
 

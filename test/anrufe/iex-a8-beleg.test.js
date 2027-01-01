@@ -8,19 +8,17 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { testdatenbankAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
-let beleg, ops, findNumber, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
+let beleg, ops, findNumber, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
   beleg = await import("../../src/nummern/eingang.ts");
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
   ({ findNumber } = await import("../../src/begriffe/eingang.ts"));
-  ({ makePgStore } = await import("../pg-helpers.js"));
-  ({ speicherBereiche } = await import("../../src/store/eingang.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
@@ -232,7 +230,7 @@ const PG_BELEG = { id: "num_a8_beleg", tenantId: "t_a8_beleg" };
 
 async function belegSpeicher(nummern) {
   const { store } = await speicherMitNummern({ numbers: nummern.map((eintrag) => ({ tenantId: PG_BELEG.tenantId, providerNumberId: `ext_${eintrag.id}`, ...eintrag })) });
-  return { store, nummern: speicherBereiche(store).nummern };
+  return { store };
 }
 
 async function belegVon(store, numberId) {
@@ -241,25 +239,25 @@ async function belegVon(store, numberId) {
 }
 
 test("IEX-A8-5: ein Fingerabdruck ohne Zeitpunkt zaehlt nicht als Beleg, der naechste Lauf setzt den Zeitpunkt", async () => {
-  const { store, nummern } = await belegSpeicher([{ ...PG_BELEG, e164: didFuer(1), status: "active", elInboundTrunkZugangFp: "fp_eins" }]);
-  await nummern.trunkBelegSetzen({ tenantId: PG_BELEG.tenantId, numberId: PG_BELEG.id, nowIso: T0_ISO, zugangFp: "fp_eins" });
+  const { store } = await belegSpeicher([{ ...PG_BELEG, e164: didFuer(1), status: "active", elInboundTrunkZugangFp: "fp_eins" }]);
+  await store.trunkBelegSetzen({ tenantId: PG_BELEG.tenantId, numberId: PG_BELEG.id, nowIso: T0_ISO, zugangFp: "fp_eins" });
   assert.deepEqual(await belegVon(store, PG_BELEG.id), { belegtAt: T0_ISO, zugangFp: "fp_eins" });
 });
 
 test("IEX-A8-5: eine Nummer in Einrichtung, eine freigegebene und eine unbekannte Nummer bekommen keinen Beleg", async () => {
   const inEinrichtung = { id: "num_a8_prov", status: NUMBER_STATUS.PROVISIONING, e164: null };
   const freigegeben = { id: "num_a8_frei", status: NUMBER_STATUS.RELEASED, e164: null };
-  const { store, nummern } = await belegSpeicher([inEinrichtung, freigegeben]);
+  const { store } = await belegSpeicher([inEinrichtung, freigegeben]);
   for (const numberId of [inEinrichtung.id, freigegeben.id, "num_unbekannt"])
-    await nummern.trunkBelegSetzen({ tenantId: PG_BELEG.tenantId, numberId, nowIso: T0_ISO, zugangFp: "fp" });
+    await store.trunkBelegSetzen({ tenantId: PG_BELEG.tenantId, numberId, nowIso: T0_ISO, zugangFp: "fp" });
   assert.deepEqual(await belegVon(store, inEinrichtung.id), { belegtAt: null, zugangFp: null });
   assert.deepEqual(await belegVon(store, freigegeben.id), { belegtAt: null, zugangFp: null });
 });
 
 test("IEX-A8-7: die Freigabe einer Nummer entfernt den Beleg zusammen mit der Registrierung", async () => {
   const belegt = { ...PG_BELEG, e164: didFuer(1), status: "active", providerAgentPhoneNumberId: "phnum_a8_frei", elInboundTrunkBelegtAt: T0_ISO, elInboundTrunkZugangFp: "fp" };
-  const { store, nummern } = await belegSpeicher([belegt]);
-  await nummern.nummerFreigeben({ id: belegt.id, tenantId: belegt.tenantId, e164: belegt.e164 });
+  const { store } = await belegSpeicher([belegt]);
+  await store.nummerFreigeben({ id: belegt.id, tenantId: belegt.tenantId, e164: belegt.e164 });
   const gelesen = (await store.nummernbildVon(PG_BELEG.tenantId)).numbers.find((eintrag) => eintrag.id === belegt.id);
   assert.equal(gelesen.status, NUMBER_STATUS.RELEASED);
   assert.equal("elInboundTrunkBelegtAt" in gelesen, false);
@@ -306,7 +304,7 @@ async function sweepSpeicher(nummern) {
       zugangFp: zeile.el_inbound_trunk_zugang_fp,
     }]));
   };
-  return { nummern: speicherBereiche(store).nummern, belege, sql: (text, werte) => db.query(text, werte) };
+  return { nummern: store, belege, sql: (text, werte) => db.query(text, werte) };
 }
 
 test("IEX-A8-11: der Lauf belegt eine passende Leitung, entfernt den Beleg einer beim Anbieter fehlenden und laesst ihn stehen, wenn der Anbieter nicht antwortet", async () => {
@@ -530,7 +528,7 @@ test("IEX-A8-16: der Sweep prueft die laut Datenbank aktiven Nummern, auch die e
   await db.aktiveNummer({ id: "num_a8_neu", tenantId: SWEEP_ANDERER, e164: didFuer(ZWEITE_NUMMER), registrierung: "phnum_a8_neu" });
 
   const elRead = fakeElRead({ phnum_a8_alt: () => passendeRegistrierung(didFuer(1)), phnum_a8_neu: () => passendeRegistrierung(didFuer(ZWEITE_NUMMER)) }, { listeOhneAngaben: true });
-  const { laeuft } = lauf({ store: speicherBereiche(b).nummern, elRead });
+  const { laeuft } = lauf({ store: b, elRead });
   await laeuft;
   assert.deepEqual(elRead.abrufe, [LISTE, "phnum_a8_neu"], "geprueft wird genau die Nummer, die laut Datenbank aktiv ist");
 });
@@ -542,7 +540,7 @@ test("IEX-A8-14: scheitert das Lesen der aktiven Nummern, gilt der Lauf als gesc
   const store = await db.instanzStarten();
   const stoerung = await stoereDatenbank(t, db.sql, { tabelle: "number", bei: "lesen" });
   const elRead = fakeElRead({ phnum_a8_1: () => passendeRegistrierung(didFuer(1)) });
-  const { logger, laeuft } = lauf({ store: speicherBereiche(store).nummern, elRead });
+  const { logger, laeuft } = lauf({ store, elRead });
   await assert.rejects(laeuft);
   await stoerung.beheben();
   assert.deepEqual(elRead.abrufe, []);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import {
   SWEEP_FINGERABDRUCK,
   abweichendeLeitung,
@@ -81,7 +80,7 @@ async function kundeMitNummerAufZweiInstanzen({ beleg = OHNE_BELEG } = {}) {
 
 const sweepe = (store, leitung) =>
   sweepeLeitungen({
-    nummern: speicherBereiche(store).nummern,
+    nummern: store,
     leitungen: { [LEITUNG]: leitung },
     jetztIso: JETZT,
   });

@@ -43,12 +43,10 @@ function makeMockStore({ listSize = 1 } = {}) {
         { tenantId: BOOTSTRAP_TENANT_ID, e164: "+4915200000001", status: NUMBER_STATUS.ACTIVE },
       ],
     }),
-    nummernbildVon: async (tenantId) => ({
-      numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, e164: "+4915200000001", status: NUMBER_STATUS.ACTIVE }].filter(
-        (nummer) => nummer.tenantId === tenantId,
-      ),
-      provisioningJobs: [],
-    }),
+    nummernsicht: async (tenantId) =>
+      tenantId === BOOTSTRAP_TENANT_ID
+        ? { number: "+4915200000001", numberStatus: "active", numberCountry: "DE" }
+        : { number: "", numberStatus: "none", numberCountry: null },
     gebuchteSprachminuten: async () => 0,
     zusatzminuten: async () => 0,
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),

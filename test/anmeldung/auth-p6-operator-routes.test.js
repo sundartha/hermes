@@ -79,7 +79,7 @@ async function setup() {
     mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) =>
       tenantActiveSubscriber(state.tenants.find(({ id }) => id === tenantId), minLevel),
-    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
+    aktiveNummern: async () => state.numbers.filter(({ status }) => status === "active"),
   };
 
   const billingDouble = { log: [] };

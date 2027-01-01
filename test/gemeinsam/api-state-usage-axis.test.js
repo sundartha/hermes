@@ -13,7 +13,7 @@ const PLATFORM_CAP_EUR_TEXT = "7.79";
 function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 350, calls: 3 }) {
   return mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
-    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    nummernsicht: async () => ({ number: "", numberStatus: "none", numberCountry: null }),
     gebuchteSprachminuten: async () => 0,
     zusatzminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),

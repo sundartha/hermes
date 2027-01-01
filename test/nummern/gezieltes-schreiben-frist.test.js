@@ -98,7 +98,7 @@ test("Haengt das Schreiben eines Trunk-Belegs, gilt der Sweep nach der Frist als
   );
   const sweepe = () =>
     sweepeLeitungen({
-      nummern: speicher.speicherBereiche(speicher).nummern,
+      nummern: speicher,
       leitungen: { phnum_frist_beleg: () => passendeLeitung(e164) },
       jetztIso: "2026-12-23T09:30:00.000Z",
     });

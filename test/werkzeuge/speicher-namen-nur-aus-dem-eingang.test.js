@@ -14,6 +14,7 @@ for (const [fall, quelltext] of [
   ["das Lesen des Kunden am übergebenen store", "export const lies = (store, kunde) => store.tenantContext(kunde);\n"],
   ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
+  ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
   test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
@@ -46,6 +47,11 @@ for (const [fall, name, quelltext] of [
     "eine Funktion der Nummern am selbst importierten Speicher",
     "plattformBindungenLesen",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.plattformBindungenLesen();\n`,
+  ],
+  [
+    "die Suche nach der angerufenen Nummer am selbst importierten Speicher",
+    "numberRecordByE164",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (nummer) => store.numberRecordByE164(nummer);\n`,
   ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {
