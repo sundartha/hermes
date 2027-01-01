@@ -134,8 +134,9 @@ Operator commitment: no administrator override is set for this account. Every ou
 - a maximum call duration (src/anrufe/outbound-gates.ts#gate "compute_reserve").
 
 There is no confirmation step: `place_call` starts the call as soon as it is called, and its
-description tells the model to call it only once the user has asked for this call
-(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). The checks above run before every call.
+description says that it is meant for a call the user has asked for
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). The server instructions tell the model to place
+calls only when the user asks for them (src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE). The checks above run before every call.
 
 ### 7. Test calls
 
@@ -284,8 +285,9 @@ jedem Kunden:
 - eine maximale Gespraechsdauer (src/anrufe/outbound-gates.ts#gate "compute_reserve").
 
 Es gibt keinen Bestaetigungsschritt: `place_call` startet den Anruf, sobald es aufgerufen wird, und
-seine Beschreibung weist das Modell an, es nur aufzurufen, wenn der Nutzer diesen Anruf verlangt hat
-(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). Die Pruefungen oben laufen vor jedem Anruf.
+seine Beschreibung sagt, dass es fuer einen Anruf gedacht ist, den der Nutzer verlangt hat
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). Die Server-Anweisungen weisen das Modell an, nur
+anzurufen, wenn der Nutzer es verlangt (src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE). Die Pruefungen oben laufen vor jedem Anruf.
 
 ### 7. Testanrufe
 
