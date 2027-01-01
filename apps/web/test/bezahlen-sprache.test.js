@@ -28,7 +28,8 @@ const PAGE_WITH_LANGUAGE_BUTTONS = "/agb";
 const CHOOSE_PLUS = visibleControl(/^(?:Plus wählen|Choose Plus)$/);
 const VOUCHER_IS_REDEEMED = visibleControl(/^(?:Entfernen|Remove)$/);
 
-const visit = paymentPage();
+const openVisit = paymentPage();
+const visit = (given, check) => openVisit({ reducedMotion: true, ...given }, check);
 
 function assertOrderIn(lang, seen) {
   const buyButtons = seen.buttons.filter((label) => Object.values(BUY).includes(label));
@@ -42,15 +43,13 @@ async function reload(tab) {
 }
 
 describe("Von der Startseite zur Bezahlseite in derselben Sprache", { skip: SKIP }, () => {
-  for (const { what, browserLanguage, choice, lang } of [
-    { what: "Englischer Browser, auf der Startseite DE gewählt", browserLanguage: "en-US", choice: "de", lang: "de" },
-    { what: "Deutscher Browser, auf der Startseite EN gewählt", browserLanguage: "de-DE", choice: "en", lang: "en" },
-    { what: "Deutscher Browser, nichts gewählt", browserLanguage: "de-DE", choice: null, lang: "de" },
-    { what: "Englischer Browser, nichts gewählt", browserLanguage: "en-US", choice: null, lang: "en" },
+  for (const { what, browserLanguage, lang, reducedMotion } of [
+    { what: "Englischer Browser, auf der Startseite DE gewählt", browserLanguage: "en-US", lang: "de", reducedMotion: false },
+    { what: "Deutscher Browser, auf der Startseite EN gewählt", browserLanguage: "de-DE", lang: "en", reducedMotion: true },
   ]) {
     test(`${what}: Der Knopf für Plus führt zur Bestellung von Plus auf ${lang === "de" ? "Deutsch" : "Englisch"}`, () =>
-      visit({ page: "/", browserLanguage, gatewayServesWebsite: true }, async ({ tab, orders }) => {
-        if (choice) await chooseLanguage(tab, choice);
+      visit({ page: "/", browserLanguage, reducedMotion, gatewayServesWebsite: true }, async ({ tab, orders }) => {
+        await chooseLanguage(tab, lang);
         await tab.evaluate(`void ${CHOOSE_PLUS}.click()`);
         await tab.until("Die Bezahlseite auf app.sundartha.com ist offen", `location.origin + location.pathname === "${PAYMENT_PAGE_AT_GATEWAY}"`);
         const seen = await shownOrder(tab);

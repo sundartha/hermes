@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
 import { NO_SHEET, WAYS_TO_CLOSE_WINDOW, WINDOW_OPEN, WINDOW_TEXTS, inPage, windowSays } from "./neuer-kundenbereich-blatt.js";
 import {
   ANDROID, DESKTOP, EVERYTHING_IN_DOCUMENT, IPHONE, PHONE, SKIP, TAB_AND_CLOCK, account, answerStateWith, assertTranslated, cardSays, clickLanguage,
-  comeBackAfterAMinute, dialLinks, lookWhen, openPage, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
+  comeBackAfterAMinute, dialLinks, lookWhen, openAccountTab, openPage, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const TITLE = "Wenn du nicht rangehst";
@@ -32,7 +33,7 @@ const IPHONE_PRO = { width: 402, height: PHONE_HEIGHT };
 const LARGEST_PHONE = { width: 440, height: PHONE_HEIGHT };
 const SMALLEST_FONT_PX = 14;
 const SMALLEST_TAP_PX = 44;
-const LONGER_THAN_COPIED_STAYS_MS = 2000;
+const UNTIL_THE_NEXT_LOOK_MS = 4000;
 const ROUNDING_PX = 1;
 const US_NUMBER = { number: "+14155550123", numberCountry: "US" };
 const US_CODE = "**61*+14155550123**15#";
@@ -65,6 +66,12 @@ const windowButton = (name) => `shownButton(${JSON.stringify(name)}, { scope: do
 const buttonBox = (name) => inPage(`boxOf(${windowButton(name)})`);
 const codeIn = (code) => `[...document.querySelectorAll("dialog[open] *")].findLast((one) => isShown(one) && oneLine(one.textContent) === ${JSON.stringify(code)})`;
 const codeBox = (code) => inPage(`boxOf(${codeIn(code)})`);
+const buttonForFinger = (name) => inPage(`(() => {
+  const button = ${windowButton(name)};
+  button.scrollIntoView({ block: "center", behavior: "instant" });
+  const { left, right, top, bottom, height } = boxOf(button);
+  return { height, hit: button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) };
+})()`);
 const buttonSeenFromCode = (name, code) => inPage(`(() => {
   const button = boxOf(${windowButton(name)});
   const shownCode = boxOf(${codeIn(code)});
@@ -112,6 +119,19 @@ async function withForwardingWindow({ opener, code, ...options }, check) {
     await check(tab);
   });
 }
+
+const { onShared, describePages } = sharedPages(async ({ width, height, lang, opener, code, ...options }) => {
+  const tab = await openAccountTab({ size: { width, height }, lang, reply: customer(options) });
+  await openPage(tab);
+  await openForwardingWindow(tab, { opener, code });
+  return tab;
+});
+
+const onForwardingWindow = (name, check) =>
+  onShared(name, { ...DESKTOP, lang: "de", opener: SHOW_CODE, code: CODE }, async (tab) => {
+    if (!(await tab.evaluate(WINDOW_OPEN))) await openForwardingWindow(tab);
+    await check(tab);
+  });
 
 async function atEachPhoneWidth(tab, look) {
   const seen = {};
@@ -163,9 +183,11 @@ function cardTests() {
   }
 
   test(`Trifft die Hermes-Nummer ein, erscheint die Zeile ohne Neuladen, und „${SHOW_CODE}“ zeigt den Code`, async () => {
-    await withCustomer({ numberStatus: "provisioning" }, async (tab) => {
+    await withCustomer({ numberStatus: "provisioning", testuhr: true }, async (tab) => {
       await tab.until("Die Zeile zum Handy steht in der Karte", cardSays("Noch keins"));
       answerStateWith(customer({ numberStatus: "active" }));
+      await uhrVorstellen(tab, UNTIL_THE_NEXT_LOOK_MS);
+      assert.ok(await tab.evaluate(cardSays(SHOW_CODE)), `Nach ${UNTIL_THE_NEXT_LOOK_MS} ms steht „${SHOW_CODE}“ noch nicht in der Karte`);
       await openForwardingWindow(tab);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
     });
@@ -173,25 +195,21 @@ function cardTests() {
 }
 
 function windowTests() {
-  test(`Das Fenster heißt „${TITLE}“ und nennt den Code, den Weg zum Ausschalten und Gebühren für das Ausland`, async () => {
-    await withForwardingWindow({}, async (tab) => {
-      const texts = await tab.evaluate(WINDOW_TEXTS);
-      assert.deepEqual(texts.filter((text) => text === TITLE), [TITLE], "Die Überschrift steht nicht genau einmal im Fenster");
-      assert.ok(texts.includes(CODE), `Der Code steht nicht für sich da (gesehen: ${texts.join(" | ")})`);
-      assert.ok(texts.join(" ").includes(SWITCH_OFF_CODE), `„${SWITCH_OFF_CODE}“ fehlt (gesehen: ${texts.join(" | ")})`);
-      assert.ok(sentences(texts).some((one) => /Ausland/i.test(one) && /Gebühr/i.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
-    });
+  onForwardingWindow(`Das Fenster heißt „${TITLE}“ und nennt den Code, den Weg zum Ausschalten und Gebühren für das Ausland`, async (tab) => {
+    const texts = await tab.evaluate(WINDOW_TEXTS);
+    assert.deepEqual(texts.filter((text) => text === TITLE), [TITLE], "Die Überschrift steht nicht genau einmal im Fenster");
+    assert.ok(texts.includes(CODE), `Der Code steht nicht für sich da (gesehen: ${texts.join(" | ")})`);
+    assert.ok(texts.join(" ").includes(SWITCH_OFF_CODE), `„${SWITCH_OFF_CODE}“ fehlt (gesehen: ${texts.join(" | ")})`);
+    assert.ok(sentences(texts).some((one) => /Ausland/i.test(one) && /Gebühr/i.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
   });
 
   for (const [way, close] of WAYS_TO_CLOSE_WINDOW) {
-    test(`Das Fenster schließt durch ${way}. Danach steht der Fokus auf „${SHOW_CODE}“, und es lässt sich wieder öffnen`, async () => {
-      await withForwardingWindow({}, async (tab) => {
-        await tab.settle();
-        await close(tab);
-        await tab.until("Das Fenster ist zu", NO_SHEET);
-        assert.ok(await tab.evaluate(OPENER_FOCUSED), `Der Fokus steht nicht auf „${SHOW_CODE}“`);
-        await openForwardingWindow(tab);
-      });
+    onForwardingWindow(`Das Fenster schließt durch ${way}. Danach steht der Fokus auf „${SHOW_CODE}“, und es lässt sich wieder öffnen`, async (tab) => {
+      await tab.settle();
+      await close(tab);
+      await tab.until("Das Fenster ist zu", NO_SHEET);
+      assert.ok(await tab.evaluate(OPENER_FOCUSED), `Der Fokus steht nicht auf „${SHOW_CODE}“`);
+      await openForwardingWindow(tab);
     });
   }
 
@@ -261,37 +279,26 @@ function smallPhoneTests() {
     ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, ENGLISH_PAGE],
   ]) {
     const { lang, opener, copy } = page;
-    const options = { ...hermesNumber, code, lang, opener, size: SMALLEST_PHONE };
+    const view = { ...SMALLEST_PHONE, ...hermesNumber, code, lang, opener };
 
-    test(`${numbers} (${lang}): Auf jedem Handy steht der Code in einer Zeile, ganz zu sehen und groß genug zum Ablesen`, async () => {
-      await withForwardingWindow(options, async (tab) => {
-        const seen = await atEachPhoneWidth(tab, () => tab.evaluate(codeAsRead(code)));
-        const each = (value) => Object.fromEntries(Object.entries(seen).map(([width, read]) => [width, value(read)]));
-        assert.deepEqual(each(({ lines }) => lines), { "320 px": 1, "375 px": 1, "402 px": 1, "440 px": 1 }, `Zeilen, auf die sich ${code} je Handybreite verteilt`);
-        assert.deepEqual(each(({ bothEndsVisible }) => bothEndsVisible), { "320 px": true, "375 px": true, "402 px": true, "440 px": true }, `Anfang und Ende von ${code} sind je Handybreite zu sehen`);
-        assert.ok(Object.values(seen).every(({ fontPx }) => fontPx >= SMALLEST_FONT_PX), `Die Schrift ist kleiner als ${SMALLEST_FONT_PX} px: ${JSON.stringify(each(({ fontPx }) => fontPx))}`);
-      });
+    onShared(`${numbers} (${lang}): Auf jedem Handy steht der Code in einer Zeile, ganz zu sehen und groß genug zum Ablesen`, view, async (tab) => {
+      const seen = await atEachPhoneWidth(tab, () => tab.evaluate(codeAsRead(code)));
+      const each = (value) => Object.fromEntries(Object.entries(seen).map(([width, read]) => [width, value(read)]));
+      assert.deepEqual(each(({ lines }) => lines), { "320 px": 1, "375 px": 1, "402 px": 1, "440 px": 1 }, `Zeilen, auf die sich ${code} je Handybreite verteilt`);
+      assert.deepEqual(each(({ bothEndsVisible }) => bothEndsVisible), { "320 px": true, "375 px": true, "402 px": true, "440 px": true }, `Anfang und Ende von ${code} sind je Handybreite zu sehen`);
+      assert.ok(Object.values(seen).every(({ fontPx }) => fontPx >= SMALLEST_FONT_PX), `Die Schrift ist kleiner als ${SMALLEST_FONT_PX} px: ${JSON.stringify(each(({ fontPx }) => fontPx))}`);
     });
 
-    test(`${numbers} (${lang}): Auf keinem Handy lassen sich Fenster oder Seite zur Seite schieben`, async () => {
-      await withForwardingWindow(options, async (tab) => {
-        const overhang = await atEachPhoneWidth(tab, () => tab.evaluate(SIDEWAYS_OVERHANG_PX));
-        assert.deepEqual(overhang, { "320 px": 0, "375 px": 0, "402 px": 0, "440 px": 0 }, "So viele Pixel ragen je Handybreite zur Seite hinaus");
-      });
+    onShared(`${numbers} (${lang}): Auf keinem Handy lassen sich Fenster oder Seite zur Seite schieben`, view, async (tab) => {
+      const overhang = await atEachPhoneWidth(tab, () => tab.evaluate(SIDEWAYS_OVERHANG_PX));
+      assert.deepEqual(overhang, { "320 px": 0, "375 px": 0, "402 px": 0, "440 px": 0 }, "So viele Pixel ragen je Handybreite zur Seite hinaus");
     });
 
-    test(`${numbers} (${lang}): Auf jedem Handy ist „${copy}“ groß genug für den Finger, und ein Tipp kopiert genau den angezeigten Code`, async () => {
-      await withForwardingWindow({ ...options, testuhr: true, beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
-        const heights = await atEachPhoneWidth(tab, async () => {
-          const { height } = await tab.evaluate(buttonBox(copy));
-          await tapCopy(tab, page);
-          await uhrVorstellen(tab, LONGER_THAN_COPIED_STAYS_MS);
-          await tab.until(`Auf dem Knopf steht wieder „${copy}“`, inPage(`Boolean(${windowButton(copy)})`));
-          return height;
-        });
-        assert.deepEqual(await tab.evaluate("window.__kopiert"), [code, code, code, code], "Ein Tipp je Handybreite legt genau einmal den Code in die Zwischenablage");
-        assert.ok(Object.values(heights).every((height) => height >= SMALLEST_TAP_PX), `„${copy}“ ist niedriger als ${SMALLEST_TAP_PX} px: ${JSON.stringify(heights)}`);
-      });
+    onShared(`${numbers} (${lang}): Auf jedem Handy ist „${copy}“ hoch genug für den Finger, und nichts liegt darüber`, view, async (tab) => {
+      const seen = await atEachPhoneWidth(tab, () => tab.evaluate(buttonForFinger(copy)));
+      const hits = Object.fromEntries(Object.entries(seen).map(([width, { hit }]) => [width, hit]));
+      assert.deepEqual(hits, { "320 px": true, "375 px": true, "402 px": true, "440 px": true }, `Ein Tipp in die Mitte trifft je Handybreite „${copy}“`);
+      assert.ok(Object.values(seen).every(({ height }) => height >= SMALLEST_TAP_PX), `„${copy}“ ist niedriger als ${SMALLEST_TAP_PX} px: ${JSON.stringify(seen)}`);
     });
   }
 
@@ -300,7 +307,7 @@ function smallPhoneTests() {
     ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, ENGLISH_PAGE],
   ]) {
     const { lang, opener, copy, copied } = page;
-    test(`${numbers} (${lang}): Der Knopf bleibt beim Tippen an seinem Platz beim Code, auch wenn „${copied}“ statt „${copy}“ darauf steht`, async () => {
+    test(`${numbers} (${lang}): Der Knopf bleibt beim Tippen an seinem Platz beim Code, auch wenn „${copied}“ statt „${copy}“ darauf steht, und kopiert ist genau der angezeigte Code`, async () => {
       const options = { ...hermesNumber, code, lang, opener, size: IPHONE_PRO, testuhr: true, beforeScripts: [CLIPBOARD_ALLOWED] };
       await withForwardingWindow(options, async (tab) => {
         const before = await tab.evaluate(buttonSeenFromCode(copy, code));
@@ -308,6 +315,7 @@ function smallPhoneTests() {
         const after = await tab.evaluate(buttonSeenFromCode(copied, code));
         const moved = { right: after.right - before.right, down: after.down - before.down };
         assert.ok(Math.abs(moved.right) <= ROUNDING_PX && Math.abs(moved.down) <= ROUNDING_PX, `Der Knopf ist gegenüber dem Code um ${moved.right} px nach rechts und ${moved.down} px nach unten gesprungen`);
+        assert.deepEqual(await tab.evaluate("window.__kopiert"), [code], "In der Zwischenablage liegt etwas anderes als der angezeigte Code");
       });
     });
   }
@@ -380,4 +388,5 @@ describe("Neuer Kundenbereich /app: Code für die Rufumleitung auf Hermes", { sk
   smallPhoneTests();
   deviceTests();
   languageTests();
+  describePages();
 });

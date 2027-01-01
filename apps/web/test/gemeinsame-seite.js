@@ -4,9 +4,9 @@ const TO_TOP = `scrollTo({ top: 0, behavior: "instant" })`;
 
 const keyOf = (options) => JSON.stringify(Object.entries(options).sort(([one], [other]) => one.localeCompare(other)));
 
-function nameOf({ path, width, height, browserLanguage, lang, touch, reducedMotion, scripts }) {
+function nameOf({ situation, path, width, height, browserLanguage, lang, touch, reducedMotion, scripts }) {
   const size = width && `${width}×${height}`;
-  return [path, size, browserLanguage, lang, touch && "Touchscreen", reducedMotion && "weniger Bewegung", scripts === false && "ohne JavaScript"].filter(Boolean).join(", ") || "übliche Größe";
+  return [situation, path, size, browserLanguage, lang, touch && "Touchscreen", reducedMotion && "weniger Bewegung", scripts === false && "ohne JavaScript"].filter(Boolean).join(", ") || "übliche Größe";
 }
 
 export function sharedPages(openPage) {
@@ -43,4 +43,20 @@ export function sharedPages(openPage) {
   }
 
   return { onShared, describePages };
+}
+
+export function resizablePages(openPage) {
+  const firstSizes = new Map();
+  const { onShared, describePages } = sharedPages((options) => openPage({ size: firstSizes.get(keyOf(options)), ...options }));
+
+  function onResized(name, { size, ...options }, check) {
+    const key = keyOf(options);
+    if (!firstSizes.has(key)) firstSizes.set(key, size);
+    onShared(name, options, async (tab) => {
+      await tab.resize(size);
+      await check(tab);
+    });
+  }
+
+  return { onResized, describePages };
 }
