@@ -19,7 +19,7 @@ interface UebersetzungsClient {
   complete: (anfrage: { [key: string]: unknown; model: string }) => Promise<{ toolCalls: Werkzeugaufruf[]; usage?: unknown }>;
 }
 
-type Uebersetzer = (anfrage: { system: string; texte: readonly string[] }) => Promise<{ antwort: unknown; usage: unknown }>;
+export type Uebersetzer = (anfrage: { system: string; texte: readonly string[] }) => Promise<{ antwort: unknown; usage: unknown }>;
 
 export const spracheBekannt = (code: string): boolean => SPRACHNAMEN.of(code) !== undefined;
 
