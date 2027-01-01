@@ -1,5 +1,5 @@
 import { anthropicWebSearch } from "./adapters/anthropic-web-search.ts";
-import { exaSearch } from "./adapters/exa-search.js";
+import { exaSearch } from "./adapters/exa-search.ts";
 import { config } from "../../config.ts";
 import { ANRUF_AKTIV, type GespeicherterAnruf } from "../../begriffe/eingang.ts";
 

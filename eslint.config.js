@@ -107,7 +107,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     name: "kein-anrufzeit-gate",
     nurIn: [
       "src/billing/mail-hilfen.ts",
-      "src/elevenlabs/claude.js",
+      "src/elevenlabs/claude.ts",
       "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
       "src/elevenlabs/outbound.js",

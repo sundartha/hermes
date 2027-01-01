@@ -16,7 +16,7 @@ interface Werkzeugaufruf {
 }
 
 interface UebersetzungsClient {
-  complete: (anfrage: Record<string, unknown>) => Promise<{ toolCalls: Werkzeugaufruf[]; usage?: unknown }>;
+  complete: (anfrage: { [key: string]: unknown; model: string }) => Promise<{ toolCalls: Werkzeugaufruf[]; usage?: unknown }>;
 }
 
 type Uebersetzer = (anfrage: { system: string; texte: readonly string[] }) => Promise<{ antwort: unknown; usage: unknown }>;
