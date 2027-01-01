@@ -34,7 +34,7 @@ export function macheHandyVerbinden(schreibend: Laeufer): HandyVerbinden {
     },
     handyAnruferMerken: async (tenantId, anrufer) => (await geaenderteZeilen(tenantId, HANDY_ANRUFER_MERKEN_SQL, [anrufer])) > 0,
     handyBestaetigen: async (tenantId, nummer) =>
-      (await geaenderteZeilen(tenantId, HANDY_BESTAETIGEN_SQL, [typeof nummer === "string" ? nummer : null])) > 0,
+      (await geaenderteZeilen(tenantId, HANDY_BESTAETIGEN_SQL, [nummer])) > 0,
     privateNummerLoeschen: (tenantId) => geaenderteZeilen(tenantId, NUMMER_LOESCHEN_SQL, []),
   };
 }
