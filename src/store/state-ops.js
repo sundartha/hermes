@@ -6,15 +6,12 @@ import {
 } from "../begriffe/eingang.ts";
 import { setzeEnde } from "./anruf-ende.ts";
 export {
-  callStartAnchorMs,
   remainingMaxDurationMs,
   classifyCallTime,
   cappedEndedAtMs,
-  FROM_SOURCE,
   openingLineHash,
   hasOpenInCallConsult,
   isInCallConsult,
-  istKlingelRueckfrage,
 } from "../begriffe/eingang.ts";
 import { neueTranskriptzeile, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
 export {
@@ -58,7 +55,6 @@ export {
   aiCostCents,
   inputTokensOf,
   baueUsageEvent,
-  PLATFORM_TTS_COST_CENTER_ID,
   convertProviderMicroToBucketCents,
 } from "./zustand/nutzung.js";
 

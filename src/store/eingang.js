@@ -73,8 +73,6 @@ async function createPgBackend() {
       mitAblage: Boolean(webhookZustellung),
     });
   const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
-  const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const startBestand = () => startSperre.startBestand(runner);
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
     await takt.starten();
@@ -88,8 +86,6 @@ async function createPgBackend() {
     poolZustand,
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     mitStartSperre,
-    nummernVorhanden,
-    startBestand,
     besitzLage: () => besitzLageVon(runner, kennung),
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
@@ -260,8 +256,6 @@ export const {
   poolZustand,
   pruefeVerbindung,
   mitStartSperre,
-  nummernVorhanden,
-  startBestand,
   besitzLage,
   starteInstanzTakt,
   datenbankzustand,
@@ -447,15 +441,7 @@ export {
   hasOpenInCallConsult,
 } from "./state-ops.js";
 
-export {
-  NUMBER_STATUS,
-  TAUSCH_ERGEBNIS,
-  assertKaufbareRufnummer,
-  assertKaufbaresLand,
-  kauflandFuer,
-
-  ELEVENLABS_HOECHSTDAUER_S,
-} from "../begriffe/eingang.ts";
+export { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/eingang.ts";
 
 export {
   publicCall,
