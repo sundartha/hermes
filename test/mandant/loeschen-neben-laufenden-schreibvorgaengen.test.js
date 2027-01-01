@@ -29,8 +29,11 @@ async function neuerKunde({ sql }) {
   return tenantId;
 }
 
-const legeAn = ({ store }, tenantId) =>
-  store.createCall({ direction: "outbound", from: "+4930555000431", to: "+4915112340031", goal: "Termin", tenantId, provider: "telnyx" }).id;
+const anrufFelder = (tenantId) => ({ direction: "outbound", from: "+4930555000431", to: "+4915112340031", goal: "Termin", tenantId, provider: "telnyx" });
+
+const legeAn = ({ store }, tenantId) => store.createCall(anrufFelder(tenantId)).id;
+
+const nochKeinAnruf = async () => null;
 
 const nurBegonnenerAnruf = async (lage, tenantId) => legeAn(lage, tenantId);
 
@@ -67,8 +70,24 @@ const LAUFENDE = [
   {
     name: "das Anlegen eines Anrufs",
     schreibt: /^\s*INSERT INTO call\b/,
+    haeltNachKunde: true,
     vorher: nurBegonnenerAnruf,
     starte: ({ store }, { callId }) => store.persistCall(callId),
+  },
+  {
+    name: "der Start eines ausgehenden Anrufs",
+    schreibt: /^\s*INSERT INTO call\b/,
+    haeltNachKunde: true,
+    vorher: nochKeinAnruf,
+    starte: ({ store }, { tenantId }) =>
+      store.beanspruecheAnruf({
+        felder: anrufFelder(tenantId),
+        tenantId,
+        platz: { tenantId, weg: "telnyx", hoechstzahlKunde: 5 },
+        wartet: false,
+        pruefe: async () => null,
+        messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
+      }),
   },
   {
     name: "das Ende eines Anrufs",
@@ -95,11 +114,11 @@ const LOESCHWEGE = [
   { name: "seines Kontos", loesche: ({ store }, tenantId) => store.kontoLoeschen(tenantId, GESPERRT_SEIT) },
 ];
 
-async function haltenderSchreibvorgang(lage, { schreibt, vorher, starte }) {
+async function haltenderSchreibvorgang(lage, { schreibt, haeltNachKunde = false, vorher, starte }) {
   const tenantId = await neuerKunde(lage);
-  const haltBeimAnlegen = vorher === nurBegonnenerAnruf ? halteAn(schreibt, { betrifft: tenantId }) : null;
+  const haltNachKunde = haeltNachKunde ? halteAn(schreibt, { betrifft: tenantId }) : null;
   const callId = await vorher(lage, tenantId);
-  const halt = haltBeimAnlegen ?? halteAn(schreibt, { betrifft: callId });
+  const halt = haltNachKunde ?? halteAn(schreibt, { betrifft: callId });
   const vorgang = starte(lage, { callId, tenantId });
   await bisAngehalten(halt, vorgang);
   return { tenantId, halt, vorgang };
