@@ -1,7 +1,8 @@
-import { macheAnrufdaten } from "../../src/anrufdaten/eingang.ts";
+import { macheAnrufAnlegen, macheAnrufdaten } from "../../src/anrufdaten/eingang.ts";
 import { macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
 import { macheSchreibstand, makePgStore } from "../../src/store/pg.js";
+import { anrufZaehlen } from "../../src/store/eingang.js";
 import { migrate } from "../../src/db/migrate.js";
 import { createPgPoolRunner } from "../../src/store/pg-runner.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -89,6 +90,7 @@ export async function openPgStoreWithoutMigration(runner, expected) {
     ...store,
     ...macheKundendaten(verbindungen),
     ...macheAnrufdaten({ ...verbindungen, ...schreibstand }),
+    ...macheAnrufAnlegen({ runner, schreiber: verbindungen.schreibend, ...schreibstand, anrufZaehlen }),
     ...macheAbrechnungsdaten({ runner }),
   };
 }

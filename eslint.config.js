@@ -285,6 +285,7 @@ const SPEICHER_FASSADE = {
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
+    { datei: "src/anrufdaten/anruf-anlegen.ts", fabrik: "macheAnrufAnlegen" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
     { datei: "src/consult/eingang.ts", fabrik: "macheRueckfragedaten" },
     { datei: "src/posteingang/eingang.ts", fabrik: "machePosteingangsdaten" },
