@@ -114,23 +114,29 @@ ohne die Var bricht der Build ab).
        ausliefern und koennte Gespraeche kappen.
      - Abweichungen: Den Lauf lesen und bei einem Schaden nach Schritt 6
        zurueckrollen.
-   - **Eine Stunde danach in Slack:** Ist der Server live, liest der Job
-     `nachschau` eine Stunde spaeter die Messwerte der Produktion. Neu ist ein
-     Serverfehler (5xx) auf einer Adresse, die in den 24 Stunden davor bei der
-     alten Version keinen hatte. Schon einer zaehlt.
+   - **In der Stunde danach in Slack:** Ist der Server live, liest der Job
+     `nachschau` eine Stunde lang jede Minute die Messwerte der Produktion. Neu
+     ist ein Serverfehler (5xx) auf einer Adresse, die in den 24 Stunden davor
+     bei der alten Version keinen hatte. Schon einer zaehlt. Am Ende kommt immer
+     eine Abschlussmeldung.
+     - "Neue Serverfehler nach dem Ausrollen": Kommt wenige Minuten nach dem
+       ersten Fehler, je Adresse nur einmal. Weitere Fehler auf derselben
+       Adresse zaehlt erst die Abschlussmeldung.
      - "in Ordnung": Gemessen, keine neuen Serverfehler.
-     - "neue Serverfehler": Die Nachricht nennt Adressen und Anzahl. Ob es ein
-       Vorfall ist, entscheidet ein Mensch; der Link oeffnet die Vorlage.
-     - "Nicht geprüft": Die Messwerte waren 10 Minuten lang nicht lesbar. Selbst
-       in Grafana unter "Fehler je Adresse" nachsehen und die Repo-Geheimnisse
+     - "Eine Stunde nach dem Ausrollen: neue Serverfehler": Alle betroffenen
+       Adressen mit der Anzahl der ganzen Stunde. Ob es ein Vorfall ist,
+       entscheidet ein Mensch; der Link oeffnet die Vorlage.
+     - "Nicht geprüft": Die Messwerte waren am Ende 10 Minuten lang nicht
+       lesbar. Darunter steht, was bis dahin auffiel. Selbst in Grafana unter
+       "Fehler je Adresse" nachsehen und die Repo-Geheimnisse
        `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` pruefen.
      - "Nicht die ganze Stunde geprüft": Die Version sendet keine Messwerte mehr,
        meist weil inzwischen eine andere live ist.
      - `/api/minutenverbrauch` zaehlt nie mit, weil es ohne Preisliste gewollt
        mit 503 antwortet. Ein echter Fehler nur dort wird nicht gemeldet.
-     - Ein roter Job `nachschau` heisst, dass keine Nachricht ankam, nicht, dass
-       es Fehler gab. Routen und Anzahlen stehen nie im Protokoll, denn es ist
-       oeffentlich.
+     - Ein roter Job `nachschau` heisst, dass die Abschlussmeldung nicht ankam,
+       nicht, dass es Fehler gab. Routen und Anzahlen stehen nie im Protokoll,
+       denn es ist oeffentlich.
    - **Nach einem roten Ausrollen den Agenten pruefen:** Der ElevenLabs-Agent
      wird vor dem Start des neuen Codes uebertragen. Scheitert der Deploy danach,
      laeuft der neue Agent mit dem alten Code. Hat sich

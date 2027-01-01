@@ -34,14 +34,18 @@ function aussage(ausgang, betroffen) {
   return "Eine Stunde nach dem Ausrollen: in Ordnung, keine neuen Serverfehler.";
 }
 
-export function abschlussText({ ausgang, betroffen, commit, laufUrl, vorlageUrl }) {
+function meldungstext(ersteZeile, { betroffen, commit, laufUrl, vorlageUrl }) {
   return [
-    aussage(ausgang, betroffen),
+    ersteZeile,
     ...betroffen.map(({ route, anzahl }) => `- ${route}: ${anzahl}`),
     `Commit: ${commit}`,
     `Lauf: ${laufUrl}`,
     ...(betroffen.length > 0 ? [`Vorfall melden: ${vorlageUrl}`] : []),
   ].join("\n");
+}
+
+export function abschlussText({ ausgang, ...angaben }) {
+  return meldungstext(aussage(ausgang, angaben.betroffen), angaben);
 }
 
 async function antwortenJeRoute(zugang, { vonMs, bisMs }) {
@@ -50,7 +54,11 @@ async function antwortenJeRoute(zugang, { vonMs, bisMs }) {
   return reihen.map(({ labels, wert }) => ({ route: labels.route, statusklasse: labels.status_class, anzahl: wert }));
 }
 
-async function messwerteLesen({ metrikUrl, metrikToken, serviceId }, { commit, vorher, seit }, endeMs) {
+function sofortText(angaben) {
+  return meldungstext("Neue Serverfehler nach dem Ausrollen.", angaben);
+}
+
+function messungAnlegen({ metrikUrl, metrikToken, serviceId }, { commit, vorher, seit }) {
   const zugangFuer = (version) => ({
     abfrage: fetch,
     adresse: metrikUrl,
@@ -58,23 +66,48 @@ async function messwerteLesen({ metrikUrl, metrikToken, serviceId }, { commit, v
     quelle: { name: "die Produktion", dienst: serviceId, version },
   });
   const trennungMs = schnitt(Date.parse(seit));
-  const [davor, danach, letzterWert] = await Promise.all([
-    antwortenJeRoute(zugangFuer(vorher), { vonMs: trennungMs - S_JE_TAG * MS_JE_S, bisMs: trennungMs }),
-    antwortenJeRoute(zugangFuer(commit), { vonMs: trennungMs, bisMs: endeMs }),
-    leseEndwert({ ...zugangFuer(commit), zeitpunktS: endeMs / MS_JE_S }, ANTWORTEN, SENDET_NOCH_FENSTER_S),
-  ]);
-  return { ausgang: letzterWert === undefined ? SENDET_NICHT_MEHR : GEPRUEFT, betroffen: neueFehler({ davor, danach }) };
+  let davor;
+  let betroffen = [];
+  return {
+    betroffen: () => betroffen,
+    lesen: async (bisMs) => {
+      davor ??= await antwortenJeRoute(zugangFuer(vorher), { vonMs: trennungMs - S_JE_TAG * MS_JE_S, bisMs: trennungMs });
+      const danach = await antwortenJeRoute(zugangFuer(commit), { vonMs: trennungMs, bisMs });
+      betroffen = neueFehler({ davor, danach });
+    },
+    sendetNoch: async (zeitpunktMs) => {
+      const letzterWert = await leseEndwert({ ...zugangFuer(commit), zeitpunktS: zeitpunktMs / MS_JE_S }, ANTWORTEN, SENDET_NOCH_FENSTER_S);
+      return letzterWert !== undefined;
+    },
+  };
+}
+
+async function sofortMelden({ messung, melden, uhr, endeMs }) {
+  const gemeldet = new Set();
+  await abwarten({ uhr, taktMs: NACHSCHAU_TAKTE.lesen.taktMs, schutzgrenzeMs: endeMs - uhr.jetzt() }, async () => {
+    const volleMinuteMs = Math.floor(uhr.jetzt() / MINUTE_MS) * MINUTE_MS;
+    await messung.lesen(Math.min(volleMinuteMs, endeMs)).catch(() => undefined);
+    const betroffen = messung.betroffen().filter(({ route }) => !gemeldet.has(route));
+    if (betroffen.length === 0) return;
+    for (const { route } of betroffen) gemeldet.add(route);
+    await melden(sofortText, { betroffen });
+  });
+}
+
+async function ausgangLesen({ messung, endeMs }) {
+  await messung.lesen(endeMs);
+  return (await messung.sendetNoch(endeMs)) ? GEPRUEFT : SENDET_NICHT_MEHR;
 }
 
 export async function nachschau({ einstellungen, ausgabe, uhr = ECHTE_UHR }) {
   const stand = JSON.parse(einstellungen.ausrollenStand);
-  const endeMs = schnitt(uhr.jetzt() + NACHSCHAU_TAKTE.dauerMs);
-  await uhr.warten(endeMs + NACHSCHAU_TAKTE.sendeverzugMs - uhr.jetzt());
-  const { wert: gemessen = { ausgang: NICHT_LESBAR, betroffen: [] } } = await abwarten({ uhr, ...NACHSCHAU_TAKTE.lesen }, () =>
-    messwerteLesen(einstellungen, stand, endeMs).catch(() => undefined),
-  );
   const { serverUrl, repository } = einstellungen;
-  const vorlageUrl = `${serverUrl}/${repository}/issues/new?template=vorfall.yml`;
-  const text = abschlussText({ ...gemessen, commit: stand.commit, laufUrl: laufAdresse(einstellungen), vorlageUrl });
-  return slackSenden({ einstellungen, text, gesendet: "slack_nachschau_gesendet", ausgabe });
+  const lauf = { commit: stand.commit, laufUrl: laufAdresse(einstellungen), vorlageUrl: `${serverUrl}/${repository}/issues/new?template=vorfall.yml` };
+  const melden = (textAus, angaben) => slackSenden({ einstellungen, text: textAus({ ...angaben, ...lauf }), gesendet: "slack_nachschau_gesendet", ausgabe });
+  const messung = messungAnlegen(einstellungen, stand);
+  const endeMs = schnitt(uhr.jetzt() + NACHSCHAU_TAKTE.dauerMs);
+  await sofortMelden({ messung, melden, uhr, endeMs });
+  await uhr.warten(endeMs + NACHSCHAU_TAKTE.sendeverzugMs - uhr.jetzt());
+  const { wert: ausgang = NICHT_LESBAR } = await abwarten({ uhr, ...NACHSCHAU_TAKTE.lesen }, () => ausgangLesen({ messung, endeMs }).catch(() => undefined));
+  return melden(abschlussText, { ausgang, betroffen: messung.betroffen() });
 }

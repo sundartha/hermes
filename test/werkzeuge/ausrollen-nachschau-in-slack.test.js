@@ -1,21 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
-import { nachschau } from "../../tools/deploy-weg/nachschau.mjs";
-import { testuhr } from "../helpers/github-fuer-ausrollen.js";
-import { alteVersion, BEGINN_DER_NACHSCHAU, echtAusgerollt, neueVersion, protokollFuehren, serverfehler, um, umgebungDerNachschau } from "../helpers/nachschau-welt.js";
-import { slackKanal } from "../helpers/slack-kanal.js";
-import { DIENSTE, starteGrafanaMitUhr, UNERREICHBAR } from "../last/grafana-welt.js";
+import { alteVersion, echtAusgerollt, IN_ORDNUNG, mitLink, nachschauMitTestuhr, neueVersion, NEUE_FEHLER, NICHT_GANZ, NICHT_GEPRUEFT, ohneLink, serverfehler, SOFORT, um } from "../helpers/nachschau-welt.js";
+import { DIENSTE, UNERREICHBAR } from "../last/grafana-welt.js";
 import { ZUGAENGE } from "../last/staging-zugaenge.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
-const IN_ORDNUNG = "Eine Stunde nach dem Ausrollen: in Ordnung, keine neuen Serverfehler.";
-const NEUE_FEHLER = "Eine Stunde nach dem Ausrollen: neue Serverfehler.";
-const NICHT_GEPRUEFT = "Nicht geprüft: Die Messwerte der Produktion sind nicht lesbar.";
-const NICHT_GANZ = "Nicht die ganze Stunde geprüft: Diese Version sendet keine Messwerte mehr.";
-const LAUF = "Lauf: https://github.com/o/r/actions/runs/78";
-const VORLAGE = "Vorfall melden: https://github.com/o/r/issues/new?template=vorfall.yml";
 const ABO = "GET /api/self-service/billing/subscription";
 const ABO_EINMAL = "- /api/self-service/billing/subscription: 1";
 const NOCH_AELTERE_VERSION = "c".repeat(40);
@@ -29,23 +19,13 @@ before(async () => {
 
 const gesund = () => [...alteVersion(alt), ...neueVersion(neu)];
 
-async function nachEinerStunde(t, { reihen = gesund(), stoerung = () => undefined, outputs = ausgaben, ...zugang } = {}) {
-  const uhr = testuhr(BEGINN_DER_NACHSCHAU);
-  const grafana = await starteGrafanaMitUhr(t, reihen, { stoerung: (frage) => stoerung({ frage, jetztMs: uhr.jetzt() }), uhr });
-  const { adresse, nachrichten } = await slackKanal(t);
-  const umgebung = umgebungDerNachschau({ ausgaben: outputs, slack: adresse, metrik: grafana.adresse, ...zugang });
-  const protokoll = protokollFuehren();
-  const einstellungen = einstellungenLesen("ausrollen-nachschau", umgebung, protokoll.ausgabe);
-  const zugestellt = await nachschau({ einstellungen, ausgabe: protokoll.ausgabe, uhr });
-  return { nachrichten, zugestellt, protokoll, geheim: grafana.geheim };
-}
-
-const ohneLink = (aussage) => [[aussage, `Commit: ${neu}`, LAUF].join("\n")];
-const mitLink = (aussage, ...adressen) => [[aussage, ...adressen, `Commit: ${neu}`, LAUF, VORLAGE].join("\n")];
+const nachEinerStunde = (t, angaben = {}) => nachschauMitTestuhr(t, { reihen: gesund(), ausgaben, ...angaben });
+const nurAbschluss = (aussage) => [ohneLink(neu, aussage)];
+const sofortUndAbschluss = (sofort, aussage, abschluss) => [mitLink(neu, SOFORT, sofort), mitLink(neu, aussage, abschluss)];
 
 test("Eine Stunde nach dem Ausrollen ohne Serverfehler steht genau eine Nachricht in Slack: in Ordnung", ZEITGRENZE, async (t) => {
   const { nachrichten, zugestellt } = await nachEinerStunde(t);
-  assert.deepEqual(nachrichten, ohneLink(IN_ORDNUNG));
+  assert.deepEqual(nachrichten, nurAbschluss(IN_ORDNUNG));
   assert.equal(zugestellt, true);
 });
 
@@ -57,9 +37,9 @@ for (const [fall, reihen] of [
   ["und nur eine noch ältere Version hatte ihn in den 24 Stunden davor", () => [...alteVersion(NOCH_AELTERE_VERSION, serverfehler(ABO, um("23:00:00", "2027-01-14"))), ...neueVersion(neu, serverfehler(ABO, um("04:40:10")))]],
   ["und nur Staging hatte ihn vorher", () => [...alteVersion(alt, { ...serverfehler(ABO, um("23:00:00", "2027-01-14")), dienst: DIENSTE.test }), ...neueVersion(neu, serverfehler(ABO, um("04:40:10")))]],
 ]) {
-  test(`Ein einzelner 502 steht mit Adresse, Commit, Lauf und Link zur Vorlage „Vorfall“ in Slack: ${fall}`, ZEITGRENZE, async (t) => {
+  test(`Ein einzelner 502 steht mit Adresse, Commit, Lauf und Link zur Vorlage „Vorfall“ einmal sofort und einmal in der Abschlussmeldung in Slack: ${fall}`, ZEITGRENZE, async (t) => {
     const { nachrichten } = await nachEinerStunde(t, { reihen: [...gesund(), ...reihen()] });
-    assert.deepEqual(nachrichten, mitLink(NEUE_FEHLER, ABO_EINMAL));
+    assert.deepEqual(nachrichten, sofortUndAbschluss(ABO_EINMAL, NEUE_FEHLER, ABO_EINMAL));
   });
 }
 
@@ -71,7 +51,7 @@ test("Die Anzahl zählt alle Serverfehler einer Adresse zusammen, über GET und 
     ...neueVersion(neu, { ...serverfehler("GET /api/calls", um("04:50:10"), 4), instanz: "neu-zwei" }),
   ];
   const { nachrichten } = await nachEinerStunde(t, { reihen });
-  assert.deepEqual(nachrichten, mitLink(NEUE_FEHLER, "- /api/calls: 7"));
+  assert.deepEqual(nachrichten, sofortUndAbschluss("- /api/calls: 1", NEUE_FEHLER, "- /api/calls: 7"));
 });
 
 for (const [fall, reihen] of [
@@ -83,7 +63,7 @@ for (const [fall, reihen] of [
 ]) {
   test(`In Slack steht „in Ordnung“, wenn ${fall}`, ZEITGRENZE, async (t) => {
     const { nachrichten } = await nachEinerStunde(t, { reihen: [...gesund(), ...reihen()] });
-    assert.deepEqual(nachrichten, ohneLink(IN_ORDNUNG));
+    assert.deepEqual(nachrichten, nurAbschluss(IN_ORDNUNG));
   });
 }
 
@@ -95,8 +75,8 @@ test("Wird derselbe Commit noch einmal ausgerollt, gelten nur Serverfehler als n
     ...neueVersion(neu, serverfehler("GET /api/plans", um("04:30:10"))),
     ...neueVersion(neu, serverfehler(ABO, um("04:40:10"))),
   ];
-  const { nachrichten } = await nachEinerStunde(t, { reihen, outputs: { ...ausgaben, vorher: neu } });
-  assert.deepEqual(nachrichten, mitLink(NEUE_FEHLER, ABO_EINMAL));
+  const { nachrichten } = await nachEinerStunde(t, { reihen, ausgaben: { ...ausgaben, vorher: neu } });
+  assert.deepEqual(nachrichten, sofortUndAbschluss(ABO_EINMAL, NEUE_FEHLER, ABO_EINMAL));
 });
 
 const antwortet = (status, text) => () => ({ status, text });
@@ -115,7 +95,7 @@ for (const [fall, welt] of [
 ]) {
   test(`In Slack steht „Nicht geprüft“ und nie „in Ordnung“, wenn ${fall}`, ZEITGRENZE, async (t) => {
     const { nachrichten, zugestellt } = await nachEinerStunde(t, welt());
-    assert.deepEqual(nachrichten, ohneLink(NICHT_GEPRUEFT));
+    assert.deepEqual(nachrichten, nurAbschluss(NICHT_GEPRUEFT));
     assert.equal(zugestellt, true, "die zugestellte Meldung „Nicht geprüft“ lässt den Job grün");
   });
 }
@@ -128,19 +108,19 @@ for (const [dauer, ende, aussage] of [
 ]) {
   test(`Sind die Messwerte am Ende der Stunde ${dauer} lang nicht lesbar, steht in Slack: ${aussage}`, ZEITGRENZE, async (t) => {
     const { nachrichten } = await nachEinerStunde(t, { stoerung: gestoertBis(um(ende)) });
-    assert.deepEqual(nachrichten, ohneLink(aussage));
+    assert.deepEqual(nachrichten, nurAbschluss(aussage));
   });
 }
 
 test("Geht eine weitere Version live, während die Messwerte nach der Stunde kurz nicht lesbar sind, gilt die Stunde trotzdem als ganz geprüft", ZEITGRENZE, async (t) => {
   const reihen = [...alteVersion(alt), ...neueVersion(neu, { lebtBisMs: um("05:12:00") })];
   const { nachrichten } = await nachEinerStunde(t, { reihen, stoerung: gestoertBis(um("05:20:00")) });
-  assert.deepEqual(nachrichten, ohneLink(IN_ORDNUNG));
+  assert.deepEqual(nachrichten, nurAbschluss(IN_ORDNUNG));
 });
 
 test("Sendet die neue Version am Ende der Stunde seit 2 Minuten nichts, gilt die Stunde als ganz geprüft", ZEITGRENZE, async (t) => {
   const { nachrichten } = await nachEinerStunde(t, { reihen: [...alteVersion(alt), ...neueVersion(neu, { lebtBisMs: um("05:09:00") })] });
-  assert.deepEqual(nachrichten, ohneLink(IN_ORDNUNG));
+  assert.deepEqual(nachrichten, nurAbschluss(IN_ORDNUNG));
 });
 
 for (const [fall, bis] of [
@@ -149,15 +129,15 @@ for (const [fall, bis] of [
 ]) {
   test(`Sendet die neue Version am Ende der Stunde seit ${fall} nichts mehr, steht in Slack, dass nicht die ganze Stunde geprüft ist`, ZEITGRENZE, async (t) => {
     const { nachrichten } = await nachEinerStunde(t, { reihen: [...alteVersion(alt), ...neueVersion(neu, { lebtBisMs: um(bis) })] });
-    assert.deepEqual(nachrichten, ohneLink(NICHT_GANZ));
+    assert.deepEqual(nachrichten, nurAbschluss(NICHT_GANZ));
   });
 }
 
-test("Sendet die neue Version nichts mehr, nennt die Nachricht in Slack die Serverfehler bis dahin und den Link zur Vorlage „Vorfall“", ZEITGRENZE, async (t) => {
+test("Sendet die neue Version nichts mehr, nennt die Abschlussmeldung in Slack die Serverfehler bis dahin und den Link zur Vorlage „Vorfall“", ZEITGRENZE, async (t) => {
   const lebtBisMs = um("04:31:00");
   const reihen = [...alteVersion(alt), ...neueVersion(neu, { lebtBisMs }), ...neueVersion(neu, { ...serverfehler(ABO, um("04:20:10")), lebtBisMs })];
   const { nachrichten } = await nachEinerStunde(t, { reihen });
-  assert.deepEqual(nachrichten, mitLink(NICHT_GANZ, ABO_EINMAL));
+  assert.deepEqual(nachrichten, sofortUndAbschluss(ABO_EINMAL, NICHT_GANZ, ABO_EINMAL));
 });
 
 for (const [fall, stoerung] of [

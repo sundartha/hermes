@@ -94,7 +94,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Eine Stunde später neue Serverfehler in Slack melden
+      - name: Eine Stunde lang neue Serverfehler in Slack melden
         env:
           SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
           STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}

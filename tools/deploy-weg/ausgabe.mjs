@@ -191,7 +191,7 @@ const KATALOG = new Map([
   ["slack_uebersprungen", "Slack: übersprungen (SLACK_ALERT_URL fehlt)"],
   ["slack_gesendet", "Slack: Vorfall gesendet"],
   ["slack_ergebnis_gesendet", "Slack: Ergebnis gesendet"],
-  ["slack_nachschau_gesendet", "Slack: Abschlussmeldung der Nachschau gesendet"],
+  ["slack_nachschau_gesendet", "Slack: Meldung der Nachschau gesendet"],
   ["slack_entprellt", "Slack: kein neuer Vorfall (letzte Meldung vor weniger als 60 Minuten)"],
   ["slack_nicht_zugestellt", "Slack: nicht zugestellt (HTTP {http})"],
   ["vorfall_uebersprungen", "Better Stack: übersprungen (BETTER_STACK_ALERT_URL fehlt)"],
