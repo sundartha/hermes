@@ -25,8 +25,7 @@ import {
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { ABO_SPALTEN, aboLesungAus, macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
+import { ABO_SPALTEN, aboLesungAus, macheMandantSql } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
 
@@ -122,7 +121,6 @@ const STAMMDATEN_SPALTEN = Object.freeze({
 });
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister(), schreibvorgaenge = macheSchreibvorgaenge(), schreibreihe = macheSchreibreihe(schreibvorgaenge) } = {}) {
-  const anleger = macheMandantAnleger({ ...SPALTE_JE_SCHLUESSEL, ...STAMMDATEN_SPALTEN });
   const schreiber = schreibvorgaenge.laeufer(runner);
 
   async function init(startRunner = runner) {
@@ -135,7 +133,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const mandant = macheMandantSql(optionen);
   const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, aboSpalten: ABO_SPALTEN, aboLesungAus, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung });
   const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
   const { schreibeJeAnruf } = schreibreihe;
   const schreibeMitVerbindung = (callId, arbeit) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
@@ -154,7 +152,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {

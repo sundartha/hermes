@@ -2,7 +2,7 @@ import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { kycReached, tenantActiveSubscriber, tenantInactive } from "../begriffe/eingang.ts";
 import { tenantSubscription, tenantStripe } from "./zustand/mandant.ts";
 
-export const SPALTE_JE_SCHLUESSEL = Object.freeze({
+const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
   kycLevel: "kyc_level",
   suspendedAt: "suspended_at",
@@ -55,14 +55,13 @@ export function aboAusZeile(zeile) {
   return felder;
 }
 
-export function aboLesungAus(tenantId, zeile) {
+export function aboLesungAus(zeile) {
   const felder = Object.fromEntries(
     Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
   );
-  const zustand = { tenants: [{ id: tenantId, ...felder }] };
   return {
-    abo: tenantSubscription(zustand, tenantId),
-    stripe: tenantStripe(zustand, tenantId),
+    abo: tenantSubscription(felder),
+    stripe: tenantStripe(felder),
     felder,
   };
 }
@@ -106,7 +105,7 @@ const unbestaetigtSql = (mandant) =>
 function macheAboSql({ runner, schreiber }) {
   const schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
-  const aboLesen = async (tenantId) => aboLesungAus(tenantId, await sperreZeile(runner, tenantId));
+  const aboLesen = async (tenantId) => aboLesungAus(await sperreZeile(runner, tenantId));
 
   async function mandantenSperren({ ids = null } = {}) {
     const { rows } = await runner.withClient((client) =>
