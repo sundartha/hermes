@@ -2,12 +2,16 @@ import type { GespeicherterAnruf, MinutenpaketSpeicher } from "../begriffe/einga
 import type { Laeufer } from "../kundendaten/eingang.ts";
 import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
+import type { StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 import { macheMinutenpaketAblage } from "./minutenpaket-ablage.ts";
 import type { GebuchterMonat } from "./nummernmonat.ts";
 import { gebuehrBuchen, nutzungGelesen, turnBuchen } from "./nutzung-ablage.ts";
 import { baueUsageEvent, type NeuesEreignis, type Nutzung, type Preise, type Tokens } from "./nutzung-regeln.ts";
 import { macheNutzungsereignisAblage } from "./nutzungsereignis-ablage.ts";
+import { machePreislisteAblage, type Preisliste } from "./preisliste-ablage.ts";
 import type { OffenerAnruf } from "./sprachminute-nachbuchen.ts";
+import { makeStripeAbgleich } from "./stripe-abgleich-ablage.ts";
+import { makeStripeEreignisRegister, type StripeEreignisRegister } from "./stripe-ereignis-register.ts";
 import { offeneSprachminuten } from "./ueber-alle-kunden.ts";
 
 interface Abrechnungsdaten extends MinutenpaketSpeicher {
@@ -19,6 +23,9 @@ interface Abrechnungsdaten extends MinutenpaketSpeicher {
   recordUsageEventOhneVormerkung: (eingabe: NeuesEreignis) => Promise<void>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
+  stripeAbgleich: StripeAbgleichSpeicher;
+  stripeEreignisRegister: StripeEreignisRegister;
+  preisliste: Preisliste;
 }
 
 export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): Abrechnungsdaten {
@@ -43,6 +50,9 @@ export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; 
     minutenpaketStornieren: pakete.minutenpaketStornieren,
     zusatzminuten: pakete.zusatzminuten,
     paketrestMitnehmen: pakete.paketrestMitnehmen,
+    stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
+    stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
+    preisliste: machePreislisteAblage(runner),
   };
 }
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { makePostgresPreisliste } from "../../src/store/eingang.js";
+import { macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { prozessAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
@@ -37,8 +37,9 @@ async function hermesEinenTagSpaeter(t, db, umgebung) {
 const preiseIn = (db) =>
   mitVerbindung(db.adresse, async (verbindung) => {
     await verbindung.query("SET lock_timeout = '10s'");
-    const { preisJeMinute } = makePostgresPreisliste({ withClient: (arbeit) => arbeit(verbindung) });
-    return preiseAusDenUsa(preisJeMinute);
+    const runner = { withClient: (arbeit) => arbeit(verbindung) };
+    const { preisliste } = macheAbrechnungsdaten({ runner, schreiber: runner });
+    return preiseAusDenUsa(preisliste.preisJeMinute);
   });
 
 function* sechzigMegabyteAndereZiele() {
