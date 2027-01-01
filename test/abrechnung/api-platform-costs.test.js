@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { externalIp, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
+import { makeBillingRoutes } from "../../src/billing/routen/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

@@ -57,7 +57,7 @@ Dashboard -> Entwickler -> Webhooks -> Endpoint hinzufuegen (im LIVE-Modus):
 
 - URL: `https://vodafone-agent.onrender.com/webhooks/stripe`
 - API-Version des Endpunkts: `2026-05-27.dahlia` (Hermes stellt dieselbe Version im Client fest ein, Quelle: Konstante in `src/billing/stripe.ts`).
-- Events (jedes ist nur ein Weckruf: Hermes fragt danach Stripe, was gilt; Quelle: `src/routes/stripe-webhook.ts`):
+- Events (jedes ist nur ein Weckruf: Hermes fragt danach Stripe, was gilt; Quelle: `src/billing/routen/stripe-webhook.ts`):
   - `checkout.session.completed`
   - `customer.subscription.created`
   - `customer.subscription.updated`

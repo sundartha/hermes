@@ -216,9 +216,7 @@
       "baustein": "abrechnung",
       "zweck": "Pläne, Zahlung, Budget, Kostenbelege und Abgleich. `macheAbrechnungsdaten` in `src/billing/abrechnungsdaten.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Über alle Kunden liest nur `src/billing/ueber-alle-kunden.ts`.",
       "quellen": [
-        "src/billing/",
-        "src/routes/api-billing.ts",
-        "src/routes/stripe-webhook.ts"
+        "src/billing/"
       ],
       "eingaenge": [
         "src/billing/eingang.ts"
@@ -339,7 +337,6 @@
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
     "^src/utils/middleware\\.[jt]s$",
-    "^src/routes/[^_/][^/]*\\.[jt]s$",
     "^src/mcp/eingang\\.ts$",
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
