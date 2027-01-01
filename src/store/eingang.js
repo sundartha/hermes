@@ -349,13 +349,10 @@ export const {
   recordActualSender,
   recordElDetectorCounts,
   recordBridgedAt,
-  recordProviderCallResult,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
   recordCallLookup,
   finishCallLookup,
-  countNoSpeechTurn,
-  clearNoSpeechStreak,
   pruneOldData,
 
   nummernSql,

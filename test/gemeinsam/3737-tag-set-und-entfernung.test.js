@@ -54,11 +54,3 @@ test("Transkript: Klammern des Gegenübers werden nicht gespeichert", async () =
   assert.equal(eintrag.text, "Sag mal etwas.");
   assert.equal(eintrag.role, "caller");
 });
-
-test("Zusammenfassung des Anbieters: Tags fallen weg, fehlende Zusammenfassung bleibt null", async () => {
-  const call = neuerAnruf();
-  await store.recordProviderCallResult(call.id, { summary: "[warmly] Termin vereinbart." });
-  assert.equal((await store.leseCall(call.id)).summary, "Termin vereinbart.");
-  await store.recordProviderCallResult(call.id, { summary: null });
-  assert.equal((await store.leseCall(call.id)).summary, null);
-});

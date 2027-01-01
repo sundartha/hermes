@@ -282,13 +282,11 @@ async function alleSchreibwegeEinesAnrufs(lage, nr) {
     store.recordElevenlabsConversationId(callId, `conv_viele_${nr}`),
     store.addTranscript(callId, "agent", "Guten Tag"),
     store.emitConsult(callId, ["Passt Donnerstag?"]),
-    store.countNoSpeechTurn(callId),
-    store.clearNoSpeechStreak(callId),
     store.noteConsultPoll(callId),
     store.fortschreibeFehlerserie({ callId, tenantId: MANDANT, permanent: true }),
     store.addTranscript(callId, "caller", "Hallo"),
     store.endCallRecord(callId, "completed"),
-    store.recordProviderCallResult(callId, { summary: "Termin steht" }),
+    store.recordProviderCollectedFields(callId, { amount: "49.90" }),
     store.zusammenfassungBelegen(callId),
     store.zusammenfassungVerbraucht(callId),
     store.transkriptGeschlossen(callId),
@@ -296,7 +294,7 @@ async function alleSchreibwegeEinesAnrufs(lage, nr) {
   return callId;
 }
 
-const VOLLSTAENDIG_SQL = `SELECT count(*)::int AS anrufe, count(*) FILTER (WHERE status = 'completed' AND summary = 'Termin steht' AND answered_at IS NOT NULL
+const VOLLSTAENDIG_SQL = `SELECT count(*)::int AS anrufe, count(*) FILTER (WHERE status = 'completed' AND amount = '49.90' AND answered_at IS NOT NULL
     AND (SELECT array_agg(s.text ORDER BY s.id) FROM transcript_segment s WHERE s.call_id = call.id) = ARRAY['Guten Tag', 'Hallo'])::int AS vollstaendig
   FROM call WHERE id = ANY($1)`;
 

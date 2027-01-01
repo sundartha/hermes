@@ -130,12 +130,6 @@ function traegtKeinenWert(anruf, eigenschaften, meldung) {
 
 const SCHREIBER = [
   {
-    name: "recordProviderCallResult",
-    schreibe: (store, id) => store.recordProviderCallResult(id, { summary: "[laughs] Termin steht." }),
-    erwartet: { summary: "Termin steht." },
-    eigenschaften: { summary: "Termin steht." },
-  },
-  {
     name: "recordProviderCollectedFields",
     schreibe: (store, id) => store.recordProviderCollectedFields(id, { appointmentDate: "2026-12-15", appointmentTime: "10:30", amount: "49.90", currency: "EUR" }),
     erwartet: { appointment_date: "2026-12-15", appointment_time: "10:30", amount: "49.90", currency: "EUR" },
@@ -199,12 +193,12 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
   });
 }
 
-const [{ schreibe: schreibeZusammenfassung }] = SCHREIBER;
+const [{ schreibe: schreibeErfassteFelder }] = SCHREIBER;
 
 test("6759 K6: ein abgelehntes Schreiben holt das nächste Schreiben am selben Anruf nicht nach", async () => {
   const { db, a, callId } = await mitAnruf();
   await db.exec(SPERRE_SQL);
-  await fehlerVon(() => schreibeZusammenfassung(a, callId));
+  await fehlerVon(() => schreibeErfassteFelder(a, callId));
   await db.exec(SPERRE_AUFHEBEN_SQL);
   await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   assert.deepEqual(await zeileVon(db, callId), LEER, "das nächste Schreiben schreibt den abgelehnten Wert nicht");
@@ -213,7 +207,7 @@ test("6759 K6: ein abgelehntes Schreiben holt das nächste Schreiben am selben A
 test("6759 K1: ein Ergebnis zu einer unbekannten Kennung ändert nichts, der eigene laufende Anruf bleibt bewacht", async () => {
   const { db, a, callId } = await mitAnruf();
   const eigener = await a.leseCall(callId);
-  assert.equal(await schreibeZusammenfassung(a, UNBEKANNTE_KENNUNG), null);
+  assert.equal(await schreibeErfassteFelder(a, UNBEKANNTE_KENNUNG), null);
   assert.deepEqual(await a.leseCall(callId), eigener, "der eigene Anruf ist unverändert");
   assert.equal(a.anrufHierBewacht(callId), true, "der eigene Anruf bleibt bewacht");
   assert.deepEqual(await zeileVon(db, callId), LEER, "kein anderer Anruf bekommt den Wert");
@@ -223,7 +217,7 @@ test("6759 K1: ein Ergebnis zu einer unbekannten Kennung ändert nichts, der eig
 test("6759 K3: ist die Zeile eines Anrufs gelöscht, legt ein spätes Ergebnis sie nicht wieder an, und der Anruf wird nicht mehr bewacht", async () => {
   const { db, a, callId } = await mitAnruf();
   await loescheZeile(db, callId);
-  assert.equal(await schreibeZusammenfassung(a, callId), null);
+  assert.equal(await schreibeErfassteFelder(a, callId), null);
   assert.equal(a.anrufHierBewacht(callId), false, "der gelöschte Anruf wird schon vor dem nächsten Schreiben nicht mehr bewacht");
   await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   assert.equal(await zeilenZahl(db, callId), 0, "auch das nächste Schreiben legt die Zeile nicht wieder an");

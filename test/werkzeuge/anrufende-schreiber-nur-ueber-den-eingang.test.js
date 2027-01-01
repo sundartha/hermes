@@ -10,7 +10,7 @@ const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts",
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
-const SCHREIBER = ["endCallRecord", "setCallEndedAt", "recordProviderCallResult"];
+const SCHREIBER = ["endCallRecord", "setCallEndedAt"];
 
 async function istRot(dateien, quelltextZu, anzahl = 1) {
   for (const datei of dateien) {

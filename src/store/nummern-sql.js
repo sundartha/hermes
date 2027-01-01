@@ -16,10 +16,10 @@ import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { findActiveNumber } from "./views.ts";
+import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 
 const SPERRE_GRUND = "Eine Ablehnung nimmt auch den neu angelegten Kunden zurueck";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";

@@ -163,7 +163,7 @@ test(
 async function neuerAnruf() {
   const { store, db } = await makePgTestStore();
   const anruf = store.createCall({ direction: "outbound", from: MANDANT_A.e164, to: ZIEL, tenantId: BOOTSTRAP_TENANT_ID });
-  const zeilen = async () => (await db.query(`SELECT status, summary FROM call WHERE id = $1`, [anruf.id])).rows;
+  const zeilen = async () => (await db.query(`SELECT status, amount FROM call WHERE id = $1`, [anruf.id])).rows;
   return { store, db, anruf, id: anruf.id, zeilen };
 }
 
@@ -176,14 +176,14 @@ async function gespeicherterAnruf() {
 test("H7C3-BEENDET-NEU: ein Anruf, der beendet wird, bevor sein Anlegen bestaetigt ist, wird in die Datenbank geschrieben", async () => {
   const { store, id, zeilen } = await neuerAnruf();
   await store.endCallRecord(id, "completed");
-  assert.deepEqual(await zeilen(), [{ status: "completed", summary: null }]);
+  assert.deepEqual(await zeilen(), [{ status: "completed", amount: null }]);
 });
 
 test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Zeile noch in der Datenbank steht, wird gespeichert", async () => {
   const { store, id, zeilen } = await gespeicherterAnruf();
   await store.endCallRecord(id, "completed");
-  await store.recordProviderCallResult(id, { summary: "Nachgetragen" });
-  assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
+  await store.recordProviderCollectedFields(id, { amount: "49.90" });
+  assert.deepEqual(await zeilen(), [{ status: "completed", amount: "49.90" }]);
 });
 
 test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, kehren er und ein Aktionspunkt durch spaeteres Schreiben nicht zurueck, und die uebrigen Anrufe bleiben gespeichert", async () => {
@@ -193,7 +193,7 @@ test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, kehren er und ein 
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.endCallRecord(id, "completed");
   await store.addActionItem(id, "Rueckruf", "todo");
-  await store.recordProviderCallResult(anderer.id, { summary: "Bleibt" });
-  assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
+  await store.recordProviderCollectedFields(anderer.id, { amount: "49.90" });
+  assert.deepEqual((await db.query(`SELECT id, amount FROM call`)).rows, [{ id: anderer.id, amount: "49.90" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });

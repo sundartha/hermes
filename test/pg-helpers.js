@@ -187,6 +187,13 @@ export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end
   return termin;
 }
 
+export async function setzeZusammenfassung(speicherOderDb, { tenantId, callId, summary }) {
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  const { rows } = await db.query("UPDATE call SET summary = $2 WHERE id = $1 RETURNING id", [callId, summary]);
+  if (rows.length !== 1) throw new Error(`setzeZusammenfassung: Anruf ${callId} von ${tenantId} steht nicht in der Datenbank`);
+}
+
 const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 

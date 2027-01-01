@@ -1,9 +1,9 @@
-import { BOOTSTRAP_TENANT_ID, type Mandant } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
+import type { GespeicherterKunde } from "../begriffe/eingang.ts";
 
-const ANLEGEN_SQL = "INSERT INTO tenant (id, status) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING";
+interface Client {
+  query: (sql: string, werte: unknown[]) => Promise<{ rows: unknown[] }>;
+}
 
-export async function mandantAnlegen(client: Verbindung, { id, status }: Pick<Mandant, "id" | "status">): Promise<void> {
-  await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
-  await client.query(ANLEGEN_SQL, [id, status]);
+export async function mandantAnlegen(client: Client, { id, status }: Pick<GespeicherterKunde, "id" | "status">): Promise<void> {
+  await client.query("INSERT INTO tenant (id, status) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING", [id, status]);
 }
