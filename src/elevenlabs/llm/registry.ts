@@ -6,4 +6,4 @@ export {
   createSecondaryLlmClient,
   isFristAblauf,
   istSchutzschaltungOffen,
-} from "./client.js";
+} from "./client.ts";

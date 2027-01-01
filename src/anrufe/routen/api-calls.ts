@@ -109,7 +109,7 @@ const vorabBriefing: (args: {
   ownerNotes: unknown;
   constraints: unknown;
   to: string;
-  tenantId: string | undefined;
+  tenantId: string;
   callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
@@ -943,7 +943,7 @@ async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
       ownerNotes: briefing,
       constraints,
       to: ctx.to,
-      tenantId: ctx.tenantId,
+      tenantId: String(ctx.tenantId),
       callId: ctx.callId,
     }),
   );
