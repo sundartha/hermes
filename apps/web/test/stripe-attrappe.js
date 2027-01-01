@@ -9,7 +9,6 @@ const FOCUS_IS_REPORTED_LATE_MS = 100;
 export const STRIPE_CONFIRMATION = "https://api.stripe.com/attrappe/bestaetigung";
 export const PROMOTION_REFUSAL = "Stripe: this promotion code was refused.";
 export const CARD_INCOMPLETE = "Die Kartennummer ist unvollständig.";
-export const CARD_INCOMPLETE_IN = Object.freeze({ de: CARD_INCOMPLETE, en: "Your card number is incomplete." });
 
 function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
   const sessionEnded = "Stripe: diese Sitzung ist beendet";
@@ -255,14 +254,12 @@ function stripeExpressCheckout({ applePay, expressElements, frameUrl }) {
   };
 }
 
-function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncompleteIn, locale: instanceLocale = "auto" }) {
+function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncomplete }) {
   const fields = new WeakMap();
-  const languageOf = (locale) => (locale === "auto" ? navigator.language : locale).split("-")[0];
-  const cardIncomplete = cardIncompleteIn[languageOf(instanceLocale)];
 
-  function elements({ clientSecret, appearance, fonts, locale = instanceLocale } = {}) {
+  function elements({ clientSecret, appearance, fonts } = {}) {
     if (!/^seti_\w+_secret_\w+$/.test(clientSecret ?? "")) throw new Error("Stripe: für das Zahlungsfeld fehlt das client_secret der Einrichtung");
-    seen.setupElements.push({ clientSecret, appearance, fonts, language: languageOf(locale) });
+    seen.setupElements.push({ clientSecret, appearance, fonts });
     function createExpressCheckout(options) {
       if (fields.get(group).express) throw new Error("Stripe: es gibt hier schon ein Express Checkout Element");
       fields.get(group).express = makeExpressCheckoutElement(options, { clientSecret, opensWithoutAsking: false });
@@ -326,7 +323,7 @@ function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutEleme
   return { elements, confirmSetup };
 }
 
-function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete, cardIncompleteIn }) {
+function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
   const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], expressElements: [], refusesNextExpressElement: false, applePay: applePaySheetOf(), confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], setupsPaidWith: [], setupAnswer: null, setupBreaksWith: null, redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
   const makeExpressCheckoutElement = stripeExpressCheckout({ applePay: seen.applePay, expressElements: seen.expressElements, frameUrl: applePayFrameUrl });
@@ -422,10 +419,10 @@ function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, se
     return { error: { type: "invalid_request_error", code: "payment_intent_authentication_failure", message: "Stripe: die Bank hat nicht freigegeben" } };
   }
 
-  window.Stripe = (key, { locale } = {}) => {
+  window.Stripe = (key) => {
     if (typeof key !== "string" || !key.startsWith("pk_")) throw new Error("Stripe: kein veröffentlichbarer Schlüssel");
     seen.keys.push(key);
-    return { initCheckoutElementsSdk, handleNextAction, ...stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncompleteIn, locale }) };
+    return { initCheckoutElementsSdk, handleNextAction, ...stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncomplete }) };
   };
 }
 
@@ -460,7 +457,7 @@ function answerToPromotion({ session, code, promotionCodes = {}, promotionReply 
   return next ? promotionAccepted(next) : promotionRefused("invalidCode");
 }
 
-const STRIPE_SETUP = { record: RECORD, frameUrl: STRIPE_FRAME, applePayFrameUrl: APPLE_PAY_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, promotionUrl: STRIPE_PROMOTION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE, cardIncompleteIn: CARD_INCOMPLETE_IN };
+const STRIPE_SETUP = { record: RECORD, frameUrl: STRIPE_FRAME, applePayFrameUrl: APPLE_PAY_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, promotionUrl: STRIPE_PROMOTION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
 const STRIPE_ANSWERS = {
   [STRIPE_JS]: () => ({
     headers: { ...CORS, "Content-Type": "text/javascript; charset=utf-8" },

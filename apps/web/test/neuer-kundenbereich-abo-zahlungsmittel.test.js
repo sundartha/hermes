@@ -23,8 +23,7 @@ import {
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { clickLanguage } from "./neuer-kundenbereich-im-browser.js";
-import { CARD_INCOMPLETE_IN, STRIPE_JS, bankAsksForApproval, cardAtStripe, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { STRIPE_JS, bankAsksForApproval, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
 import {
   ABORT,
   ACTIVE,
@@ -89,20 +88,6 @@ async function saveAndReturnFromStripe(tab) {
   await redirectAtStripe(tab, "succeeded");
   await click(tab, SAVE.de);
 }
-
-async function chooseLanguage(tab, lang) {
-  await tab.settle();
-  assert.ok(await tab.evaluate(clickLanguage(lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
-  await tab.until(`Der Kundenbereich steht auf „${lang}“`, `document.documentElement.lang === "${lang}"`);
-}
-
-async function openFieldInLanguage(tab, lang) {
-  await chooseLanguage(tab, lang);
-  await openedManagement(tab);
-  await openField(tab, lang);
-}
-
-const languageOfField = async (tab) => (await seenByStripe(tab)).setupElements.at(-1).language;
 
 const addressAfterReturn = (tab) => tab.evaluate("location.search");
 
@@ -194,41 +179,6 @@ describe("/app, Fenster „Dein Abo“: Der Kunde ändert sein Zahlungsmittel", 
       assert.deepEqual(methodRequests, []);
       await saveNewCard(tab);
       await newCardIsShown(tab);
-    });
-  });
-});
-
-describe("/app, Fenster „Dein Abo“: Das Zahlungsfeld von Stripe spricht die Sprache des Kundenbereichs", { skip: SKIP }, () => {
-  for (const { browser, chosen } of [
-    { browser: "de", chosen: "en" },
-    { browser: "en", chosen: "de" },
-  ]) {
-    test(`Browser „${browser}“, Kundenbereich „${chosen}“: Das Feld ist „${chosen}“`, async () => {
-      await visit({ lang: browser, search: "" }, async ({ tab }) => {
-        await openFieldInLanguage(tab, chosen);
-        assert.equal(await languageOfField(tab), chosen, "Das Zahlungsfeld hat nicht die Sprache des Kundenbereichs");
-      });
-    });
-
-    test(`Browser „${browser}“, Kundenbereich „${chosen}“: Bei unvollständiger Kartennummer steht der Hinweis von Stripe auf „${chosen}“ da`, async () => {
-      await visit({ lang: browser, search: "" }, async ({ tab }) => {
-        await openFieldInLanguage(tab, chosen);
-        await cardAtStripe(tab, { complete: false });
-        await click(tab, SAVE[chosen]);
-        await tab.until("Ein Hinweis steht da", `${SHOWN}.messages.length > 0`);
-        assert.deepEqual((await tab.evaluate(SHOWN)).messages, [CARD_INCOMPLETE_IN[chosen]]);
-      });
-    });
-  }
-
-  test("Der Kunde schließt das Fenster mit deutschem Feld und stellt auf Englisch um: Beim nächsten Öffnen ist das Feld englisch", async () => {
-    await visit({ lang: "de" }, async ({ tab }) => {
-      await openField(tab, "de");
-      assert.equal(await languageOfField(tab), "de");
-      await tab.press("Escape");
-      await tab.until("Das Fenster ist zu", `!${SHOWN}.inWindow`);
-      await openFieldInLanguage(tab, "en");
-      assert.equal(await languageOfField(tab), "en", "Das neu geöffnete Zahlungsfeld hat noch die alte Sprache");
     });
   });
 });

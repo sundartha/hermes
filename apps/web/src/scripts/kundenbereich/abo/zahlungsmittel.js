@@ -108,7 +108,7 @@ async function gibFeldAuf(versuch, fehler) {
 async function ladeFeld(versuch) {
   const [Stripe, { clientSecret }] = await Promise.all([ladeStripe(), startPaymentMethodSetup()]);
   if (versuch !== versuchOffen) return;
-  const stripe = Stripe(gezeigterStand().publishableKey, { locale: document.documentElement.lang });
+  const stripe = Stripe(gezeigterStand().publishableKey);
   const elements = stripe.elements({ clientSecret, ...stripeAussehen() });
   const zahlungsfeld = elements.create("payment", ZAHLUNGSFELD_OPTIONEN);
   feld = { stripe, elements, zahlungsfeld };
