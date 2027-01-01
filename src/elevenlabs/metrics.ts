@@ -26,7 +26,7 @@ type LlmOptionalFeld = (typeof LLM_OPTIONAL_FIELDS)[number];
 type LlmCallEingabe = {
   outcome: unknown;
   attempts: unknown;
-  latencyMs: unknown;
+  latencyMs?: unknown;
   breakerState: unknown;
 } & Partial<Record<LlmOptionalFeld, unknown>>;
 
