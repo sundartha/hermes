@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { ANRUFSTART_JOB } from "../../src/begriffe/anrufe.ts";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
-import * as speicher from "../../src/store/eingang.js";
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
@@ -22,13 +21,13 @@ const gespraech = (callee, tenant_token = tokenFuer(MANDANT)) => ({
   conversation_initiation_client_data: { dynamic_variables: { callee, tenant_token } },
 });
 
-const { store: db, runner } = await makePgTestStore();
+const { store: db } = await makePgTestStore();
 await legeMandantAn(db, MANDANT);
 
 async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet = null, anbieter = {}, starteVerhalten, mandantenToken } = {}) {
   const call = db.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT });
   await db.persistCall(call.id);
-  const marker = speicher.makePostgresAnrufstartMarker(runner);
+  const marker = db.anrufstartMarker;
   if (markerVorMs !== null)
     await marker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: new Date(FEST_MS - markerVorMs).toISOString() });
   const aufrufe = { starts: [], markerBeimStart: [], listen: [], holen: [], festgehalten: [], beendet: [] };

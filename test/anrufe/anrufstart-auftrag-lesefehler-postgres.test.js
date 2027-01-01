@@ -4,7 +4,7 @@ import { before, test } from "node:test";
 
 import express from "express";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -131,7 +131,7 @@ async function zweiInstanzen(t) {
       macheAuftrag: (verbindung) =>
         makeAnrufstartAuftrag({
           ...verbindung,
-          store: Object.assign(Object.create(instanzB), { anrufstartMarker: makePostgresAnrufstartMarker(runner) }),
+          store: instanzB,
           anbieterGespraeche: { liste: async () => null, hole: async () => null },
           haltAnrufStartFest: () => {},
           beendeStartUnklar: async () => {},

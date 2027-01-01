@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { beendeAnruf, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
@@ -49,12 +48,10 @@ async function neuerAufbau(speichereId = verzoegertSpeichern) {
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const call = pgStore.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT });
   await pgStore.persistCall(call.id);
-  const marker = makePostgresAnrufstartMarker(runner);
-  await marker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: new Date(VERSUCHT_MS).toISOString() });
+  await pgStore.anrufstartMarker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: new Date(VERSUCHT_MS).toISOString() });
   const store = {
     ...pgStore,
     recordElevenlabsConversationId: speichereId(pgStore),
-    anrufstartMarker: marker,
   };
   return { db, store, call };
 }

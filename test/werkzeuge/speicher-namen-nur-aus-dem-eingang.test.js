@@ -20,6 +20,8 @@ for (const [fall, quelltext] of [
   ["das Anlegen eines ausgehenden Anrufs am übergebenen store", "export const lege = (store, anfrage) => store.beanspruecheAnruf(anfrage);\n"],
   ["das Setzen der Höchstdauer-Frist am übergebenen store", "export const setze = (store, frist) => store.setzeHoechstdauerFrist(frist);\n"],
   ["das Laden des Vorspanns am übergebenen store", "export const lade = (store, anruf) => store.vorspannZustand.lade(anruf);\n"],
+  ["das Vermerken eines Auflegens am übergebenen store", "export const vermerke = (store, auflegen) => store.vermerkeAuflegen(auflegen);\n"],
+  ["das Zuordnen einer gemeldeten Leitung am übergebenen store", "export const ordne = (store, meldung) => store.anrufstartMarker.ordneLeitungZu(meldung);\n"],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
@@ -98,6 +100,26 @@ for (const [fall, name, quelltext] of [
     "das Laden des Vorspanns am selbst importierten Speicher",
     "vorspannZustand",
     `${SPEICHER_SELBST_IMPORTIERT}export const lade = (anruf) => store.vorspannZustand.lade(anruf);\n`,
+  ],
+  [
+    "das Vermerken eines Auflegens am selbst importierten Speicher",
+    "vermerkeAuflegen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const vermerke = (auflegen) => store.vermerkeAuflegen(auflegen);\n`,
+  ],
+  [
+    "das Holen fälliger Nachfragen am selbst importierten Speicher",
+    "faelligeNachfragen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const hole = (anfrage) => store.faelligeNachfragen(anfrage);\n`,
+  ],
+  [
+    "das Zuordnen einer gemeldeten Leitung am selbst importierten Speicher",
+    "anrufstartMarker",
+    `${SPEICHER_SELBST_IMPORTIERT}export const ordne = (meldung) => store.anrufstartMarker.ordneLeitungZu(meldung);\n`,
+  ],
+  [
+    "das Lesen eines gemeldeten Startfehlers am selbst importierten Speicher",
+    "anrufstartFehler",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (gespraech) => store.anrufstartFehler.grundZu(gespraech);\n`,
   ],
   [
     "eine Funktion der Nummern am selbst importierten Speicher",

@@ -2,6 +2,7 @@ import { ANRUF_STEUERN_FRIST_MS, type GespeicherterAnruf } from "../begriffe/ein
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { naechsterVersuchInMs } from "./auflegen-abstand.ts";
 import { legeAnrufAuf, type VoiceControl } from "./call-termination.ts";
+import type { LeitungAuflegenSpeicher, Vermerk } from "./leitung-auflegen-sql.ts";
 
 const LOG_TAG = "[auflegen]";
 const SPIEL_MS = MS_PER_SECOND;
@@ -15,25 +16,7 @@ export type Leitungsstand = { stand: "lebt" } | { stand: "beendet"; endeUm: stri
 
 type Steuerung = VoiceControl & { texmlStand: (callSid: string) => Promise<Leitungsstand> };
 
-interface Vermerk {
-  leitung: string;
-  weg: "callControl" | "texml";
-  provider: string | null;
-  callId: string;
-  tenantId: string;
-  gewolltUm: string;
-  versuche: number;
-}
-
 export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId"> & { endeUm: string; status?: string | undefined };
-
-interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
-  faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
-  verschiebeAuflegen: (anfrage: { leitung: string; tenantId: string; wartenMs: number }) => Promise<void>;
-  auflegenErledigt: (anfrage: { leitung: string; tenantId: string }) => Promise<void>;
-  kundeDerLeitung: (leitung: string) => Promise<string | undefined>;
-}
 
 export class AuflegenNichtVermerkt extends Error {}
 

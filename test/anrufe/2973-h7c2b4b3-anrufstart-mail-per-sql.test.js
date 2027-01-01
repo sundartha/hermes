@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KONVERSATION = "conv_h7c2b4b3";
@@ -37,9 +36,9 @@ async function legeAnrufAn(store, { ueber = {} }) {
 
 const gespraech = { conversation_initiation_client_data: { dynamic_variables: { callee: ZIEL, tenant_token: MANDANTEN_TOKEN } } };
 
-async function startAuftrag({ b, runner, doppelStore = b, kennungen = [KONVERSATION] }) {
+async function startAuftrag({ b, doppelStore = b, kennungen = [KONVERSATION] }) {
   const call = await legeAnrufAn(b, {});
-  const marker = speicher.makePostgresAnrufstartMarker(runner);
+  const marker = b.anrufstartMarker;
   await marker.setze({ callId: call.id, tenantId: call.tenantId, jetztIso: new Date(FEST_MS - MARKER_VOR_MS).toISOString() });
   const spur = { festgehalten: [], beendet: [], gestartet: [], geholt: [] };
   const auftrag = makeAnrufstartAuftrag({
@@ -72,8 +71,8 @@ async function startAuftrag({ b, runner, doppelStore = b, kennungen = [KONVERSAT
 }
 
 test("H7c2b4b3-1: Ein Gespraech, das A schon an einen anderen Anruf desselben Mandanten gebunden hat, gilt auf B als belegt, es wird nicht zweimal gebunden", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  const { call, spur, laufe } = await startAuftrag({ b, runner });
+  const { a, b } = await zweiInstanzen();
+  const { call, spur, laufe } = await startAuftrag({ b });
   await legeAnrufAn(a, { ueber: { elevenlabsConversationId: KONVERSATION } });
   assert.equal(await laufe(), "unklar");
   assert.deepEqual(spur.festgehalten, []);
@@ -82,8 +81,8 @@ test("H7c2b4b3-1: Ein Gespraech, das A schon an einen anderen Anruf desselben Ma
 });
 
 test("H7c2b4b3-3: Ein Gespraech, das noch zu keinem Anruf gehoert, wird am wartenden Anruf festgehalten", async () => {
-  const { b, runner } = await zweiInstanzen();
-  const { call, spur, laufe } = await startAuftrag({ b, runner });
+  const { b } = await zweiInstanzen();
+  const { call, spur, laufe } = await startAuftrag({ b });
   assert.equal(await laufe(), "abgeglichen");
   assert.deepEqual(spur.festgehalten, [[call.id, KONVERSATION]]);
 });
@@ -97,8 +96,8 @@ test("Das eigene Gespraech gilt fuer einen Anruf nicht als belegt, dasselbe Gesp
 });
 
 test("H7c2b4b3-4: Ein Anruf nur im eigenen Spiegel von B mit demselben Gespraech gilt als belegt", async () => {
-  const { b, runner } = await zweiInstanzen();
-  const { spur, laufe } = await startAuftrag({ b, runner });
+  const { b } = await zweiInstanzen();
+  const { spur, laufe } = await startAuftrag({ b });
   const nurHier = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   nurHier.elevenlabsConversationId = KONVERSATION;
   assert.equal(await laufe(), "unklar");
@@ -111,7 +110,7 @@ test("H7c2b4b3-5: Ist die Datenbank bei der Doppel-Pruefung nicht lesbar, gilt d
   const ausfall = mitAusfall(runner);
   const bAus = makePgStore(ausfall.runner);
   await bAus.init();
-  const { call, spur, laufe } = await startAuftrag({ b, runner, doppelStore: bAus });
+  const { call, spur, laufe } = await startAuftrag({ b, doppelStore: bAus });
   ausfall.schalter.aus = true;
   assert.equal(await laufe(), "unklar");
   assert.deepEqual(spur.festgehalten, []);

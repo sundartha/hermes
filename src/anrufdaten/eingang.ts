@@ -4,6 +4,7 @@ import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";
 
 export { macheAnrufAnlegen } from "./anruf-anlegen.ts";
+export { inhaltStehtAmAnruf, leitungAmAnruf } from "./anrufstart-sql.ts";
 export { zeilenZuAnrufen } from "./anruf-lesen.ts";
 export { hoechstdauerAmAnruf } from "./hoechstdauer-sql.ts";
 export { elevenlabsKostenFehlenVermerken, telnyxKostenFehlenVermerken } from "./kosten-fehlen-sql.ts";

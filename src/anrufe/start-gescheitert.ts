@@ -1,15 +1,13 @@
 import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import type { AktiverAnruf } from "../begriffe/eingang.ts";
+import type { AnrufstartFehlerAblage } from "./anrufstart-fehler-sql.ts";
 
 type Anruf = Pick<AktiverAnruf, "id" | "direction" | "callControlId" | "answeredAt" | "costProfile">;
 
 interface Wege {
   store: {
     aktiveAnrufeMitSchluessel: (schluessel: "konversation", wert: string) => Promise<Anruf[]>;
-    anrufstartFehler: {
-      ablegen: (meldung: Startfehler) => Promise<void>;
-      grundZu: (conversationId: string) => Promise<string | null>;
-    };
+    anrufstartFehler: AnrufstartFehlerAblage;
   };
   beendeGescheitertenStart: (call: Anruf, fehlergrund: string) => Promise<void>;
 }

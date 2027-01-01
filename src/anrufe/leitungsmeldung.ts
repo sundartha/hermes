@@ -7,18 +7,12 @@ import { jetztDatum, messeWartezeit, WARTESTRECKE } from "../utils/eingang.ts";
 import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { abgehobenUm, folgeDerLeitungsmeldung, standVon } from "./elevenlabs-waehlt.ts";
+import type { AnrufstartMarker } from "./anrufstart-marker-sql.ts";
 import type { Anruf, Folge, Leitungsmeldung } from "./elevenlabs-waehlt.ts";
 import { AuflegenNichtVermerkt, type LeitungAuflegen } from "./leitung-auflegen.ts";
 
-interface Zuordnung {
-  callId: string | null;
-  beauftragtUm: string | null;
-}
-
 export interface Leitungsspeicher extends HoechstdauerSpeicher {
-  anrufstartMarker: {
-    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<Zuordnung>;
-  };
+  anrufstartMarker: Pick<AnrufstartMarker, "ordneLeitungZu">;
   markAnswered: (callId: string, abgehobenUm?: string) => unknown;
 }
 

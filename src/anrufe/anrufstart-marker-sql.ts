@@ -1,13 +1,12 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { inhaltStehtAmAnruf, leitungAmAnruf } from "../anrufdaten/eingang.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../store/eingang.js";
 import { sha256Hex } from "../utils/eingang.ts";
+import type { Laeufer } from "./fristen-sql.ts";
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
-}
+type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
 
 interface Nummernpaar {
   von: string | null;
@@ -31,7 +30,6 @@ export interface AnrufstartMarker {
 
 const VERSUCHE = z.array(z.object({ versucht_at: z.coerce.date() }));
 const ZUORDNUNGEN = z.array(z.object({ call_id: z.string(), tenant_id: z.string() }));
-const BEGONNENE = z.array(z.object({ started_at: z.string() }));
 
 type Zugeordnet = z.infer<typeof ZUORDNUNGEN>[number] & { started_at?: string | undefined };
 
@@ -40,7 +38,6 @@ const SETZEN_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_
 const LESEN_SQL = `SELECT versucht_at FROM anrufstart_marker WHERE call_id = $1`;
 const AUFTRAG_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at, nummern_hash) VALUES ($1, $2, $3, $4)
   ON CONFLICT (call_id) DO UPDATE SET nummern_hash = EXCLUDED.nummern_hash WHERE anrufstart_marker.nummern_hash IS NULL`;
-const INHALT_STEHT_SQL = `UPDATE call SET el_bound_at = COALESCE(el_bound_at, $3) WHERE tenant_id = $1 AND id = $2 AND status = 'active'`;
 const GRUND_AUFTRAG = "Ist der Anruf schon beendet, wird der Vermerk zurückgenommen";
 
 const LEITUNG_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anrufstart_marker WHERE leitung = $1`;
@@ -52,8 +49,6 @@ const NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL = `UPDATE anrufstart_marker SET leitung 
       AND ($3::timestamptz IS NULL OR versucht_at <= $3::timestamptz + interval '${ERLAUBTE_UHRABWEICHUNG}')
     ORDER BY versucht_at DESC LIMIT 1)
   RETURNING call_id, tenant_id`;
-const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_id = $1 AND id = $2 AND call_control_id IS NULL
-  RETURNING started_at`;
 
 const AUS_ZUORDNUNG_NEHMEN_SQL = `UPDATE anrufstart_marker SET nummern_hash = '' WHERE call_id = $1`;
 
@@ -70,11 +65,11 @@ async function belegeNeuesten(
   const [belegt] = ZUORDNUNGEN.parse((await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar, gemeldetUm ?? null])).rows);
   if (!belegt) return null;
   await kundeFestlegen(client, belegt.tenant_id);
-  const [anruf] = BEGONNENE.parse((await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung])).rows);
+  const anruf = await leitungAmAnruf(client, { tenantId: belegt.tenant_id, callId: belegt.call_id, leitung });
   return { ...belegt, started_at: anruf?.started_at };
 }
 
-export function makePostgresAnrufstartMarker(runner: Laeufer): AnrufstartMarker {
+export function macheAnrufstartMarkerSql(runner: Laeufer): AnrufstartMarker {
   const inSchritt = <T>(arbeit: (client: Verbindung) => Promise<T>) =>
     runner.withClient((client) => inTransaktion(client, { fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => arbeit(client)));
 
@@ -94,8 +89,7 @@ export function makePostgresAnrufstartMarker(runner: Laeufer): AnrufstartMarker 
           await kundeFestlegen(client, tenantId);
           const auftrag = await client.query(AUFTRAG_SQL, [callId, tenantId, jetztIso, nummernHash({ von, an })]);
           if (auftrag.rowCount !== 1) return false;
-          const laufend = await client.query(INHALT_STEHT_SQL, [tenantId, callId, inhaltVonIso]);
-          return laufend.rowCount === 1;
+          return inhaltStehtAmAnruf(client, { tenantId, callId, inhaltVonIso });
         }),
       ),
     async nimmAusZuordnung(callId) {

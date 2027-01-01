@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANTEN = ["t_5433_a", "t_5433_b"];
@@ -24,10 +23,10 @@ async function legeAnrufAn(store, tenantId, kennung) {
 }
 
 async function aufbau() {
-  const { store: b, runner } = await makePgTestStore();
+  const { store: b } = await makePgTestStore();
   for (const id of MANDANTEN) await legeMandantAn(b, id);
   const call = await legeAnrufAn(b, BOOTSTRAP_TENANT_ID);
-  const marker = speicher.makePostgresAnrufstartMarker(runner);
+  const marker = b.anrufstartMarker;
   await marker.setze({ callId: call.id, tenantId: call.tenantId, jetztIso: new Date(FEST_MS - MARKER_VOR_MS).toISOString() });
   const geholt = [];
   const auftrag = makeAnrufstartAuftrag({
