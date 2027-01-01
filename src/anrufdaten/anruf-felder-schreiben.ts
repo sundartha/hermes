@@ -1,13 +1,9 @@
 import { z } from "zod";
 
 import { type GespeicherterAnruf, BESTAETIGTE_ZEITZONE_PAARE } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import * as regeln from "./anruf-felder.ts";
-import type { Bindung, Feldaenderung, Feldregel, GehalteneBindung } from "./anruf-felder.ts";
+import { anrufFelder as regeln, imMandantenArbeit } from "../store/eingang.js";
 import type { AnrufZeileAendern, Feld, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";
-import type { Schreibreihe } from "./schreibreihe.ts";
-import type { WacheRegister } from "./wache-register.ts";
+import type { Bindung, Feldaenderung, Feldregel, GehalteneBindung, Schreibreihe, Verbindung, WacheRegister } from "./typen.ts";
 
 const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)

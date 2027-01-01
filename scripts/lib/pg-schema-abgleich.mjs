@@ -1,5 +1,6 @@
+import { macheAnrufdaten } from "../../src/anrufdaten/eingang.ts";
 import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
-import { macheSpeicher } from "../../src/store/pg.js";
+import { macheSchreibstand, makePgStore } from "../../src/store/pg.js";
 import { migrate } from "../../src/db/migrate.js";
 import { createPgPoolRunner } from "../../src/store/pg-runner.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -78,8 +79,10 @@ function schemaCheck(expected) {
 }
 
 export async function openPgStoreWithoutMigration(runner, expected) {
-  const store = macheSpeicher(runner, { prepareSchema: schemaCheck(expected) });
+  const schreibstand = macheSchreibstand();
+  const store = makePgStore(runner, { ...schreibstand, prepareSchema: schemaCheck(expected) });
   await store.init();
   const { nachLaufendenSchreibern } = store;
-  return { ...store, ...macheKundendaten({ lesend: runner, schreibend: runner, nachLaufendenSchreibern }) };
+  const verbindungen = { lesend: runner, schreibend: schreibstand.schreibvorgaenge.laeufer(runner), nachLaufendenSchreibern };
+  return { ...store, ...macheKundendaten(verbindungen), ...macheAnrufdaten({ ...verbindungen, ...schreibstand }) };
 }

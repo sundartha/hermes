@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 import type { Leser } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
+import type { Laeufer, Verbindung } from "./typen.ts";
 
 const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
@@ -22,7 +21,7 @@ export const zaehleAusgehendMitVerbindung =
   };
 
 export const macheAusgehendeZaehlen =
-  (runner: Runner<[client: Verbindung]>): ZaehleAusgehend =>
+  (runner: Laeufer): ZaehleAusgehend =>
   async (sinceIso, filter) => {
     const { tenantId } = filter;
     if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");

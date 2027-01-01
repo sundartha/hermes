@@ -3,7 +3,6 @@ import { startFrist, jetztDatum } from "../utils/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
-import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 
 import * as ops from "./state-ops.js";
@@ -16,11 +15,8 @@ import {
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { macheAnrufSpeicher } from "./anruf-speicher.ts";
-import { macheWacheRegister } from "./wache-register.ts";
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
-import { macheSchreibreihe } from "./schreibreihe.ts";
-import { anlegenAbwarten, lesefristMs } from "./lesefrist.ts";
+import { macheLesefrist } from "./lesefrist.ts";
 import { findeAnrufZuKennung } from "./anruf-finden.ts";
 
 import { macheNummernLesen, zeileZuNummer } from "./nummern-lesen.ts";
@@ -48,7 +44,7 @@ import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
-export { macheSchreibvorgaenge };
+export { macheSchreibstand } from "./schreibstand.ts";
 export { macheSpeicherSperre } from "./sperre.js";
 
 async function mitStartFrist(client, arbeit) {
@@ -63,15 +59,9 @@ async function mitStartFrist(client, arbeit) {
 
 export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
-const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
+const { anlegenAbwarten, lesefristMs } = macheLesefrist(config.store);
 
-export function macheSpeicher(runner, { schreibvorgaenge = macheSchreibvorgaenge(), ...optionen } = {}) {
-  const gemeinsam = { schreibvorgaenge, schreibreihe: macheSchreibreihe(schreibvorgaenge), wache: macheWacheRegister() };
-  return {
-    ...makePgStore(runner, { ...optionen, ...gemeinsam }),
-    ...macheAnrufSpeicher({ lesend: runner, schreibend: schreibvorgaenge.laeufer(runner), ...gemeinsam }),
-  };
-}
+const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache, schreibvorgaenge, schreibreihe }) {
   const schreiber = schreibvorgaenge.laeufer(runner);

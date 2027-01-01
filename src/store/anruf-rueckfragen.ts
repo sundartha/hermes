@@ -15,13 +15,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
-import type { AnrufZeileAendern, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";
 import { getCall } from "./zustand/grundzugriffe.ts";
-
-const alsJson = (wert: unknown) => (wert ? JSON.stringify(wert) : null);
-const RUECKFRAGEN: readonly Spaltenpaar[] = [["consults", "consults", alsJson]];
-const RUECKFRAGEN_UND_ANGABEN: readonly Spaltenpaar[] = [...RUECKFRAGEN, ["context", "context", alsJson]];
-const SUCHPROTOKOLL: readonly Spaltenpaar[] = [["lookup_log", "lookupLog", alsJson]];
 
 type Ausgang = (typeof CONSULT_ANSWER)[keyof typeof CONSULT_ANSWER];
 
@@ -210,53 +204,4 @@ export function finishCallLookup(
   if (!Array.isArray(call?.lookupLog) || !call.lookupLog.some((eintrag) => eintrag.seq === seq)) return { call, changed: false };
   call.lookupLog = call.lookupLog.map((eintrag) => (eintrag.seq === seq ? { ...eintrag, ...ausgang } : eintrag));
   return { call, changed: true };
-}
-
-type Regel<Werte extends unknown[], Ergebnis> = (bestand: Anrufbestand, callId: string, ...werte: Werte) => Ergebnis;
-type AufZeile<R> = R extends Regel<infer Werte, infer Ergebnis> ? (callId: string, ...werte: Werte) => Promise<Ergebnis> : never;
-
-interface Rueckfragen {
-  emitConsult: (callId: string, fragen: unknown) => Promise<GespeicherterAnruf | null>;
-  answerConsult: AufZeile<typeof answerConsult>;
-  ackConsult: AufZeile<typeof ackConsult>;
-  markConsultAskDelivered: AufZeile<typeof markConsultAskDelivered>;
-  timeOutStagedConsult: AufZeile<typeof timeOutStagedConsult>;
-  expireOpenConsults: (callId: string) => Promise<GespeicherterAnruf | null>;
-  takeLateOpeningAnswer: AufZeile<typeof takeLateOpeningAnswer>;
-  takeOpeningAnswerOrWait: AufZeile<typeof takeOpeningAnswerOrWait>;
-  recordCallLookup: (callId: string, query: string) => Promise<number | null>;
-  finishCallLookup: (callId: string, seq: number | null, ausgang: Suchausgang) => Promise<boolean>;
-}
-
-export function macheRueckfragen(anrufZeileAendern: AnrufZeileAendern): Rueckfragen {
-  const aufZeile =
-    <Werte extends unknown[], Ergebnis extends Feldaenderung>(spalten: readonly Spaltenpaar[], regel: Regel<Werte, Ergebnis>) =>
-    async (callId: string, ...werte: Werte): Promise<Ergebnis> => {
-      let ergebnis = regel({ calls: [] }, callId, ...werte);
-      await anrufZeileAendern({
-        callId,
-        spalten,
-        anwenden: (bestand, id) => {
-          ergebnis = regel(bestand, id, ...werte);
-          return ergebnis.changed;
-        },
-      });
-      return ergebnis;
-    };
-  const stellen = aufZeile(RUECKFRAGEN, emitConsult);
-  const verfallen = aufZeile(RUECKFRAGEN, expireOpenConsults);
-  const suchen = aufZeile(SUCHPROTOKOLL, recordCallLookup);
-  const sucheAbschliessen = aufZeile(SUCHPROTOKOLL, finishCallLookup);
-  return {
-    emitConsult: async (callId, fragen) => (await stellen(callId, fragen)).call,
-    answerConsult: aufZeile(RUECKFRAGEN_UND_ANGABEN, answerConsult),
-    ackConsult: aufZeile(RUECKFRAGEN, ackConsult),
-    markConsultAskDelivered: aufZeile(RUECKFRAGEN, markConsultAskDelivered),
-    timeOutStagedConsult: aufZeile(RUECKFRAGEN, timeOutStagedConsult),
-    expireOpenConsults: async (callId) => (await verfallen(callId)).call,
-    takeLateOpeningAnswer: aufZeile(RUECKFRAGEN, takeLateOpeningAnswer),
-    takeOpeningAnswerOrWait: aufZeile(RUECKFRAGEN, takeOpeningAnswerOrWait),
-    recordCallLookup: async (callId, query) => (await suchen(callId, query)).seq,
-    finishCallLookup: async (callId, seq, ausgang) => (await sucheAbschliessen(callId, { seq, ...ausgang })).changed,
-  };
 }
