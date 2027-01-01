@@ -68,20 +68,17 @@ function macheLeser({ client, tenantId, zeilenZuAnrufen }: { client: Verbindung;
   };
 }
 
-interface Platzversuch {
-  client: Verbindung;
-  art: string;
-  anfrage: object;
-  grenzen?: unknown;
+type Platzversuch = Parameters<typeof belegeAufVerbindung>[0] & {
   fristMs: number;
   beiFehler: (fehler: unknown) => string;
-}
+};
 
-async function versuchePlatz({ client, art, anfrage, grenzen, fristMs, beiFehler }: Platzversuch): Promise<string> {
+async function versuchePlatz({ fristMs, beiFehler, ...versuch }: Platzversuch): Promise<string> {
+  const { client } = versuch;
   await client.query(SAVEPOINT_SQL);
   try {
     await client.query(PLATZ_FRIST_SQL, [String(fristMs)]);
-    const entscheidung: string = await belegeAufVerbindung({ client, art, anfrage, grenzen });
+    const entscheidung = await belegeAufVerbindung(versuch);
     await client.query("RELEASE SAVEPOINT platz");
     return entscheidung;
   } catch (fehler) {

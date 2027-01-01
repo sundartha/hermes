@@ -1,4 +1,4 @@
-import { ANBIETER } from "../../src/store/leitungsplaetze.js";
+import { ANBIETER } from "../../src/store/leitungsplaetze.ts";
 import { metrikenVon, startEmpfaenger } from "../../test/gemeinsam/otlp-empfaenger.js";
 import { fasseAblesungenZusammen, nichtGemessen } from "./messwert.mjs";
 

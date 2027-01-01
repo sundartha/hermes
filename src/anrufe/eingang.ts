@@ -1,3 +1,15 @@
+import { besitzLage, leseVerbindung, schreibreihe, schreibVerbindung } from "../store/eingang.js";
+import {
+  type Abhaengigkeiten as Fristenabhaengigkeiten,
+  type FaelligeFrist,
+  type Fristanfrage,
+  type FristenSpeicher,
+  type Laeufer,
+  macheFristenSql,
+} from "./fristen-sql.ts";
+import { type FaelligeVorspannfrist, macheVorspannFristenSql, type VorspannFristenSpeicher } from "./vorspann-fristen-sql.ts";
+import { macheVorspannZustandSql, type VorspannZustandAblage } from "./vorspann-zustand-sql.ts";
+
 export {
   billThunk,
   elevenLabsHangUpAction,
@@ -70,3 +82,38 @@ export {
 export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON } from "../begriffe/eingang.ts";
 export { makeCallLifecycle } from "./call-lifecycle.ts";
 export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";
+
+type Abhaengigkeiten = Omit<Fristenabhaengigkeiten, "runner"> & { lesend: Laeufer; schreibend: Laeufer };
+
+interface Anrufedaten {
+  faelligeFristen: (anfrage: Fristanfrage) => Promise<(FaelligeFrist | FaelligeVorspannfrist)[]>;
+  setzeHoechstdauerFrist: FristenSpeicher["setzeHoechstdauer"];
+  setzeGeldFrist: FristenSpeicher["setzeGeld"];
+  setzeAbfrageFrist: FristenSpeicher["setzeAbfrage"];
+  setzeUebergabeFrist: FristenSpeicher["setzeUebergabe"];
+  setzeVorspannFrist: VorspannFristenSpeicher["setze"];
+  leereVorspannFrist: VorspannFristenSpeicher["leere"];
+  vorspannZustand: VorspannZustandAblage;
+}
+
+export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnruf }: Abhaengigkeiten): Anrufedaten {
+  const fristen = macheFristenSql({ runner: lesend, besitzLage, schreibeJeAnruf });
+  const vorspann = macheVorspannFristenSql({ runner: lesend, schreiber: schreibend });
+  return {
+    faelligeFristen: (anfrage) => (anfrage.art === "vorspann" ? vorspann.faellige(anfrage) : fristen.faellige(anfrage)),
+    setzeHoechstdauerFrist: fristen.setzeHoechstdauer,
+    setzeGeldFrist: fristen.setzeGeld,
+    setzeAbfrageFrist: fristen.setzeAbfrage,
+    setzeUebergabeFrist: fristen.setzeUebergabe,
+    setzeVorspannFrist: vorspann.setze,
+    leereVorspannFrist: vorspann.leere,
+    vorspannZustand: macheVorspannZustandSql({ runner: lesend, schreiber: schreibend }),
+  };
+}
+
+export const anrufedaten = macheAnrufedaten({
+  lesend: leseVerbindung,
+  schreibend: schreibVerbindung,
+  besitzLage,
+  schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
+});

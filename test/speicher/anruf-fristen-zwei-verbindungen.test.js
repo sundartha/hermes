@@ -36,8 +36,8 @@ const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const ANLEGEN_ANHALTEN_SQL = "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE";
 const RUNDEN_FUER_VORSCHNELLE_SETZER = 50;
 
-const KIND_SKRIPT = `const speicher = await import("./src/store/eingang.js");
-await speicher.oeffneSpeicher();
+const KIND_SKRIPT = `const { oeffneSpeicherAn } = await import("./test/gemeinsam/speicher-oeffnen.js");
+const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.js"));
 const treffer = await speicher.faelligeFristen({ art: "hoechstdauer", limitJeMandant: ${LIMIT}, leaseMs: Number(process.env.FRIST_LEASE_MS) });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer));
 process.exit(0);`;

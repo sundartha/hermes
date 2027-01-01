@@ -19,6 +19,7 @@ for (const [datei, anweisung] of [
   ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
   ["src/consult/rueckfrage-lesen.ts", '"BEGIN"'],
   ["src/posteingang/abruf-sql.ts", '"BEGIN"'],
+  ["src/anrufe/fristen-sql.ts", '"BEGIN"'],
   ["src/nummern/plattform-nutzung.ts", '"BEGIN"'],
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
   ["src/kundenkonto/web-auth.ts", '"BEGIN"'],

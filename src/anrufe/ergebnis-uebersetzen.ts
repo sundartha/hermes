@@ -9,7 +9,7 @@ import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import * as store from "../store/eingang.js";
 import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
 import { macheErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
-import { macheUebersetzer, type Sperre, spracheBekannt, type Texte } from "./uebersetzungs-modell.ts";
+import { macheUebersetzer, type Sperre, spracheBekannt, type Texte, type Uebersetzer } from "./uebersetzungs-modell.ts";
 
 const TEXT_HOECHSTENS_ZEICHEN = 4000;
 const GLEICHZEITIG_HOECHSTENS = 10;
@@ -33,6 +33,11 @@ interface Auftrag {
   texte: string[];
 }
 
+interface Werkzeuge {
+  sperre: Sperre;
+  uebersetze: Uebersetzer;
+}
+
 interface Lauf {
   ergebnis: Promise<Texte | null>;
   wartezeit: { bisMs: number };
@@ -42,19 +47,20 @@ const ergebnisUebersetzt = macheErgebnisUebersetzt({ lesend: store.leseVerbindun
 
 const mitPlatz = hoechstensGleichzeitig(GLEICHZEITIG_HOECHSTENS);
 
-const uebersetze = macheUebersetzer({
-  zweck: "uebersetzung",
-  fristMs: config.llm.ergebnisFristMs,
-  beschreibung: "Returns every original text together with its translation, in the order of the originals.",
-  form: {
-    type: "array",
-    items: {
-      type: "object",
-      properties: { original: { type: "string" }, translation: { type: "string" } },
-      required: ["original", "translation"],
+const macheErgebnisUebersetzer = (): Uebersetzer =>
+  macheUebersetzer({
+    zweck: "uebersetzung",
+    fristMs: config.llm.ergebnisFristMs,
+    beschreibung: "Returns every original text together with its translation, in the order of the originals.",
+    form: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { original: { type: "string" }, translation: { type: "string" } },
+        required: ["original", "translation"],
+      },
     },
-  },
-});
+  });
 
 function anweisung({ nach }: Auftrag): string {
   return `You translate the result of a phone call into the language with the BCP-47 code "${nach}".
@@ -67,7 +73,7 @@ original text and its translation.`;
 const nurVollstaendig = (uebersetzung: Texte | null | undefined, texte: readonly string[]): Texte | null =>
   uebersetzung && texte.every((text) => Object.hasOwn(uebersetzung, text)) ? uebersetzung : null;
 
-async function vomModell(auftrag: Auftrag): Promise<Texte | null> {
+async function vomModell(auftrag: Auftrag, uebersetze: Uebersetzer): Promise<Texte | null> {
   const { tenantId, callId, texte } = auftrag;
   const { antwort, usage } = await uebersetze({ system: anweisung(auftrag), texte });
   await kiAntwortErfassen({ tenantId, callId, zweck: "uebersetzung", usage });
@@ -76,13 +82,13 @@ async function vomModell(auftrag: Auftrag): Promise<Texte | null> {
   return Object.fromEntries(texte.map((original, stelle): [string, string] => [original, liste.data[stelle]?.translation ?? original]));
 }
 
-async function erzeugen(auftrag: Auftrag, sperre: Sperre, schluessel: string): Promise<Texte | null> {
+async function erzeugen(auftrag: Auftrag, { sperre, uebersetze }: Werkzeuge, schluessel: string): Promise<Texte | null> {
   const { tenantId, callId, nach: sprache, texte } = auftrag;
   try {
     const abgelegt = await ergebnisUebersetzt.lesen({ tenantId, callIds: [callId], sprache });
     const vorhanden = nurVollstaendig(abgelegt.get(callId), texte);
     if (vorhanden) return vorhanden;
-    const uebersetzt = await vomModell(auftrag);
+    const uebersetzt = await vomModell(auftrag, uebersetze);
     if (uebersetzt) return await ergebnisUebersetzt.ablegen({ tenantId, callId, sprache }, uebersetzt);
     console.warn(`[ergebnis-uebersetzen] unbrauchbare Antwort (anruf=${callId}, sprache=${sprache})`);
     sperre.setzen(schluessel);
@@ -138,6 +144,7 @@ async function gespeicherteFuer(anfrage: Anfrage<UebersetzbarerAnruf>): Promise<
 
 export function macheErgebnisUebersetzung(sperre: Sperre): ErgebnisseIn {
   const laufend = new Map<string, Lauf>();
+  const werkzeuge = { sperre, uebersetze: macheErgebnisUebersetzer() };
 
   function neuUebersetzt(auftrag: Auftrag, bisMs: number): Promise<Texte | null> {
     const schluessel = `ergebnis:${auftrag.callId}:${auftrag.nach}`;
@@ -148,7 +155,7 @@ export function macheErgebnisUebersetzung(sperre: Sperre): ErgebnisseIn {
     }
     if (sperre.aktiv(schluessel)) return Promise.resolve(null);
     const wartezeit = { bisMs };
-    const ergebnis = mitPlatz(async () => (jetztMs() < wartezeit.bisMs ? erzeugen(auftrag, sperre, schluessel) : null)).finally(() =>
+    const ergebnis = mitPlatz(async () => (jetztMs() < wartezeit.bisMs ? erzeugen(auftrag, werkzeuge, schluessel) : null)).finally(() =>
       laufend.delete(schluessel),
     );
     laufend.set(schluessel, { ergebnis, wartezeit });

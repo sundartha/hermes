@@ -47,14 +47,14 @@ export interface Messung {
 
 export interface Platzanfrage {
   tenantId: string;
-  weg: string;
+  weg: "telnyx" | "elevenlabs";
   hoechstzahlKunde: number;
 }
 
 export interface EingehendAnfrage {
   felder: object;
   tenantId: string;
-  weg: string;
+  weg: "telnyx" | "elevenlabs";
 }
 
 export interface AnspruchAnfrage<A = unknown, V = object> {

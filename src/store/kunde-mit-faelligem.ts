@@ -5,12 +5,14 @@ import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 const PORTION = 500;
+const GEFUNDENE = z.array(z.object({ tenant_id: z.string() }).passthrough());
 const FAELLIGE = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
 
 interface Kundenzeile {
   tenant_id: string;
 }
 
+type Gefunden = z.infer<typeof GEFUNDENE>[number];
 type Zeile = z.infer<typeof FAELLIGE>[number];
 
 interface Laeufer<Gelesen = unknown> {
@@ -24,7 +26,7 @@ interface Auftrag {
   werte?: unknown[];
 }
 
-interface Anspruch<Gefunden, Beansprucht> {
+interface Anspruch<Beansprucht> {
   grund: string;
   suche: string;
   werte: unknown[];
@@ -46,11 +48,11 @@ function jeKunde<Gefunden extends Kundenzeile>(zeilen: Gefunden[]): Map<string, 
   return kunden;
 }
 
-export async function beanspruecheJeKunde<Gefunden extends Kundenzeile, Beansprucht>(
-  { runner, schreiber }: { runner: Laeufer<Gefunden>; schreiber: Laeufer<Beansprucht> },
-  { grund, suche, werte, beanspruchen }: Anspruch<Gefunden, Beansprucht>,
+export async function beanspruecheJeKunde<Beansprucht>(
+  { runner, schreiber }: { runner: Laeufer; schreiber: Laeufer<Beansprucht> },
+  { grund, suche, werte, beanspruchen }: Anspruch<Beansprucht>,
 ): Promise<Beansprucht[]> {
-  const gefunden = await liesUeberAlleKunden(runner, suche, { werte });
+  const gefunden = GEFUNDENE.parse(await liesUeberAlleKunden(runner, suche, { werte }));
   if (gefunden.length === 0) return [];
   return schreiber.withClient((client) =>
     inEigenerTransaktion(client, { grund }, async () => {

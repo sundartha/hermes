@@ -10,12 +10,9 @@ import {
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
+import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.ts";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
 import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
-import { makePostgresVorspannZustand } from "./vorspann-zustand.ts";
-import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.ts";
-import { macheFristenSql } from "./fristen-sql.ts";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
@@ -32,17 +29,6 @@ async function oeffnePgSpeicher(makePgStore, { runner, direkt }) {
     await store.init(startRunner);
   });
   return store;
-}
-
-function fristenSchreiber({ runner, store }) {
-  const fristen = () => makePostgresFristen(runner);
-  const jeAnruf = (art) => (anfrage) => store.schreibeJeAnruf(anfrage.callId, () => fristen()[art](anfrage));
-  return {
-    setzeHoechstdauerFrist: jeAnruf("setzeHoechstdauer"),
-    setzeGeldFrist: jeAnruf("setzeGeld"),
-    setzeAbfrageFrist: jeAnruf("setzeAbfrage"),
-    setzeUebergabeFrist: jeAnruf("setzeUebergabe"),
-  };
 }
 
 export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).EIGENE_KENNUNG;
@@ -76,11 +62,8 @@ async function createPgBackend() {
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
-    vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql({ runner, schreiber }),
     ...macheLeitungNachfrageSql({ runner, schreiber }),
-    ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
-    ...fristenSchreiber({ runner, store }),
     texteErzeugt: makePostgresTexteErzeugt(runner),
   };
 }
@@ -153,31 +136,12 @@ export const anrufstartFehler = {
   grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
 };
 
-const aktiverVorspannZustand = () => geoeffnetesBackend().vorspannZustand;
-
-export const vorspannZustand = {
-  anlegen: (anfrage) => aktiverVorspannZustand().anlegen(anfrage),
-  raeumeAbgelaufene: () => aktiverVorspannZustand().raeumeAbgelaufene(),
-  leseText: (anfrage) => aktiverVorspannZustand().leseText(anfrage),
-  loesche: (anfrage) => aktiverVorspannZustand().loesche(anfrage),
-  lade: (anfrage) => aktiverVorspannZustand().lade(anfrage),
-  setzeCallee: (anfrage) => aktiverVorspannZustand().setzeCallee(anfrage),
-  beanspruecheAbgehoben: (anfrage) => aktiverVorspannZustand().beanspruecheAbgehoben(anfrage),
-  beanspruecheMarke: (anfrage) => aktiverVorspannZustand().beanspruecheMarke(anfrage),
-  entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
-  speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
-  legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
-};
-
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, await eigeneKennung()) });
-
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
 export const {
   poolZustand,
   pruefeVerbindung,
   mitStartSperre,
-  besitzLage,
   starteInstanzTakt,
   datenbankzustand,
   schreibvorgaengeAbwarten,
@@ -185,13 +149,6 @@ export const {
 
   newId,
 
-  faelligeFristen,
-  setzeHoechstdauerFrist,
-  setzeGeldFrist,
-  setzeAbfrageFrist,
-  setzeUebergabeFrist,
-  setzeVorspannFrist,
-  leereVorspannFrist,
   vermerkeAuflegen,
   faelligeAuflegungen,
   verschiebeAuflegen,
@@ -203,6 +160,10 @@ export const {
 
   ausfallSql,
 } = backend;
+
+export function besitzLage() {
+  return backend.besitzLage();
+}
 
 export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
@@ -234,6 +195,7 @@ export {
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 export { LEBENDE_SQL } from "./instanz-besitz.js";
+export { besitzLageVon };
 
 export { bisZeitpunkt, geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
@@ -255,14 +217,15 @@ export {
   entscheideEingehendAus,
   entscheideWartendeAus,
   ladeGrenzen,
-} from "./leitungsplaetze.js";
+} from "./leitungsplaetze.ts";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
 
-export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
+export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.ts";
 export { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE, macheAnrufendeSql } from "./anrufe.js";
 export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
 export { neuerAnruf } from "./neuer-anruf.ts";
-export { faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+export { imMandanten } from "./im-mandanten.ts";
+export { beanspruecheJeKunde, faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 export { macheLesefrist } from "./lesefrist.ts";
 export { mitZeitgrenze } from "./zeitgrenze.ts";
 export { anrufFelder, anrufRueckfragen };

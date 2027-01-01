@@ -260,7 +260,7 @@
     },
     {
       "baustein": "anrufe",
-      "zweck": "Anruf führen: Anrufablauf und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
+      "zweck": "Anruf führen: Anrufablauf und Anruf-Routen. Fristen und Vorspann (Tabellen `anruf_frist` und `vorspann_zustand`) schreiben `src/anrufe/fristen-sql.ts`, `vorspann-fristen-sql.ts` und `vorspann-zustand-sql.ts`; die Höchstdauer am Anruf ändert dabei `src/anrufdaten` auf der laufenden Verbindung. `macheAnrufedaten` in `src/anrufe/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
       "quellen": [
         "src/anrufe/"
       ],
@@ -372,8 +372,6 @@
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",
     "src/store/leerzustaende.js",
-    "src/store/leitungsplaetze-pg.js",
-    "src/store/leitungsplaetze.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/sperre.js",

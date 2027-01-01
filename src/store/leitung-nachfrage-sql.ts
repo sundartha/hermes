@@ -45,7 +45,7 @@ export function macheLeitungNachfrageSql({ runner, schreiber }: { runner: Laeufe
         grund: GRUND,
         suche: SUCHEN_SQL,
         werte: [limit, jetzt],
-        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map((zeile) => zeile.call_id), jetzt, ABSTAND_MS]),
+        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map(({ call_id: callId }) => callId), jetzt, ABSTAND_MS]),
       });
       return beansprucht.map((zeile) => ({
         callId: zeile.call_id,

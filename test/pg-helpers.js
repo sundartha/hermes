@@ -10,8 +10,9 @@ import { macheKundendaten } from "../src/kundendaten/eingang.ts";
 import * as pgSpeicher from "../src/store/pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibstand, macheSpeicherSperre } from "../src/store/pg.js";
-import { eigeneKennung, mitSchritten } from "../src/store/eingang.js";
+import { besitzLageVon, eigeneKennung, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufAnlegen, macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
+import { macheAnrufedaten } from "../src/anrufe/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { macheRueckfragedaten } from "../src/consult/eingang.ts";
 import { machePosteingangsdaten } from "../src/posteingang/eingang.ts";
@@ -256,6 +257,11 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
     zusammenfassungSchreiben: anrufdaten.zusammenfassungSchreiben,
   });
   const kennungLesen = kennung === undefined ? eigeneKennung : async () => kennung;
+  const anrufedaten = macheAnrufedaten({
+    ...verbindungen,
+    besitzLage: async () => besitzLageVon(leseVerbindung, await kennungLesen()),
+    schreibeJeAnruf: schreibstand.schreibreihe.schreibeJeAnruf,
+  });
   const nummerndaten = macheNummerndaten({
     ...speicher,
     ...anrufdaten,
@@ -266,7 +272,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
   });
   const betriebsdaten = macheBetriebsdaten({ ...verbindungen, eigeneKennung: kennungLesen });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung, schreiber: schreibVerbindung });
-  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;

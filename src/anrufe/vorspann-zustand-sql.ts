@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit, jeKundeMitFaelligem, wirfGesammelt } from "../store/eingang.js";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
-import type { Anweisung } from "./im-mandanten.ts";
-import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+import type { Laeufer } from "./fristen-sql.ts";
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
-}
+type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
+type Anweisung = Parameters<Verbindung["query"]>;
 
 interface Ref {
   tenantId: string;
@@ -85,7 +82,7 @@ const ersteZeile = (zeilen: unknown[]): Vorspannzeile | undefined => {
   return zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
 };
 
-export function makePostgresVorspannZustand({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannZustandAblage {
+export function macheVorspannZustandSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannZustandAblage {
   const imMandanten = (tenantId: string, anweisungen: Anweisung[]) =>
     schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {

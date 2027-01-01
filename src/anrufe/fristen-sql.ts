@@ -1,15 +1,11 @@
 import { z } from "zod";
 
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import type { Leser } from "../db/ueber-alle-kunden.ts";
+import { hoechstdauerAmAnruf } from "../anrufdaten/eingang.ts";
 import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
+import { beanspruecheJeKunde, imMandanten, imMandantenArbeit, type leseVerbindung, type schreibreihe } from "../store/eingang.js";
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
-import { imMandanten } from "./im-mandanten.ts";
-import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
 
-export interface Laeufer {
-  withClient: <T>(arbeit: (client: Leser<{ tenant_id: string }>) => Promise<T>) => Promise<T>;
-}
+export type Laeufer = typeof leseVerbindung;
 
 interface Abfrage {
   versatzMs?: number;
@@ -47,6 +43,12 @@ interface Frist<Zeitpunkt = string> {
 
 type BesitzLage = () => Promise<{ eigene: string; lebende: string[] | null }>;
 
+export interface Abhaengigkeiten {
+  runner: Laeufer;
+  besitzLage: BesitzLage;
+  schreibeJeAnruf: typeof schreibreihe.schreibeJeAnruf;
+}
+
 export interface FristenSpeicher {
   setzeHoechstdauer: (frist: Frist & { maxDurationS?: number | null | undefined }) => Promise<void>;
   setzeGeld: (frist: Frist) => Promise<unknown>;
@@ -55,7 +57,6 @@ export interface FristenSpeicher {
   faellige: (anfrage: Fristanfrage) => Promise<FaelligeFrist[]>;
 }
 
-const ANRUFZEILEN = z.array(z.object({ id: z.string(), tenant_id: z.string(), instanz: z.string().nullable() }));
 const GEFUNDENE = z.array(z.object({ call_id: z.string(), art: z.string() }));
 const BEANSPRUCHTE = z.array(
   z.object({ call_id: z.string(), art: z.string(), tenant_id: z.string(), faellig_um: z.coerce.date(), versuche: z.number() }),
@@ -68,8 +69,6 @@ const ARTEN: readonly string[] = Object.freeze(["hoechstdauer", "geld", "abfrage
 const BEGINN_REIHENFOLGE = "versuche, faellig_um, call_id";
 const ANRUF_SPERREN_SQL = `WITH anruf AS (
   SELECT id, tenant_id, instanz FROM call WHERE tenant_id = $1 AND id = $2 AND status = 'active' FOR UPDATE)`;
-const SETZEN_HOECHSTDAUER_SQL =
-  "UPDATE call SET max_duration_s = COALESCE($3::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, instanz";
 const EINTRAGEN_HOECHSTDAUER_SQL = `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
   VALUES ($1, 'hoechstdauer', $2, $3::timestamptz, $4)
   ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
@@ -133,21 +132,22 @@ function pruefeArt(art: string): void {
   if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
-export function macheFristenSql({ runner, besitzLage }: { runner: Laeufer; besitzLage: BesitzLage }): FristenSpeicher {
+export function macheFristenSql({ runner, besitzLage, schreibeJeAnruf }: Abhaengigkeiten): FristenSpeicher {
+  const schreibe = <T>(callId: string, arbeit: Parameters<typeof runner.withClient<T>>[0]) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
-      runner.withClient((client) =>
+      schreibe(callId, (client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
-          const [anruf] = ANRUFZEILEN.parse((await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS])).rows);
+          const anruf = await hoechstdauerAmAnruf(client, { tenantId, callId, maxDurationS });
           if (anruf) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [anruf.id, anruf.tenant_id, faelligAt, anruf.instanz]);
         }),
       ),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
-      runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
+      schreibe(callId, (client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
-      runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
+      schreibe(callId, (client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
     setzeUebergabe: ({ callId, tenantId, faelligAt }) =>
-      runner.withClient((client) =>
+      schreibe(callId, (client) =>
         imMandanten(
           client,
           tenantId,

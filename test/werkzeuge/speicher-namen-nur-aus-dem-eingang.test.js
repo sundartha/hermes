@@ -18,6 +18,8 @@ for (const [fall, quelltext] of [
   ["das Anlegen einer Aufgabe am übergebenen store", 'export const lege = (store) => store.addActionItem("call_1", "Rückruf");\n'],
   ["das Anlegen einer Meldung am übergebenen store", 'export const melde = (store) => store.addNotification("Anruf beendet", "Text", "call_1");\n'],
   ["das Anlegen eines ausgehenden Anrufs am übergebenen store", "export const lege = (store, anfrage) => store.beanspruecheAnruf(anfrage);\n"],
+  ["das Setzen der Höchstdauer-Frist am übergebenen store", "export const setze = (store, frist) => store.setzeHoechstdauerFrist(frist);\n"],
+  ["das Laden des Vorspanns am übergebenen store", "export const lade = (store, anruf) => store.vorspannZustand.lade(anruf);\n"],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
@@ -81,6 +83,21 @@ for (const [fall, name, quelltext] of [
     "das Anlegen einer Meldung am selbst importierten Speicher",
     "addNotification",
     `${SPEICHER_SELBST_IMPORTIERT}export const melde = () => store.addNotification("Anruf beendet", "Text", "call_1");\n`,
+  ],
+  [
+    "das Holen fälliger Fristen am selbst importierten Speicher",
+    "faelligeFristen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const hole = (anfrage) => store.faelligeFristen(anfrage);\n`,
+  ],
+  [
+    "das Setzen der Höchstdauer-Frist am selbst importierten Speicher",
+    "setzeHoechstdauerFrist",
+    `${SPEICHER_SELBST_IMPORTIERT}export const setze = (frist) => store.setzeHoechstdauerFrist(frist);\n`,
+  ],
+  [
+    "das Laden des Vorspanns am selbst importierten Speicher",
+    "vorspannZustand",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lade = (anruf) => store.vorspannZustand.lade(anruf);\n`,
   ],
   [
     "eine Funktion der Nummern am selbst importierten Speicher",
