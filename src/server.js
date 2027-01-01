@@ -76,7 +76,7 @@ await speicher.oeffneSpeicher();
 const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
 const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
-const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
+const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall, ttsAblage, zeichenzaehler } = await ladeSprachdienste();
 
 const provisioningQueue = createQueue();
 
@@ -252,11 +252,11 @@ const provisioning = makeProvisioningOrchestrator({
 
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,
-  ablage: store.ttsAblage,
-  bisFreigabeAblage: makeAblageBisFreigabe(store.ttsAblage),
+  ablage: ttsAblage,
+  bisFreigabeAblage: makeAblageBisFreigabe(ttsAblage),
 });
 
-const directiveSynth = makeDirectiveSynth({ config, ttsStore, store });
+const directiveSynth = makeDirectiveSynth({ config, ttsStore, store: { recordTtsCharacters: zeichenzaehler.buchen } });
 
 const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
 

@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
+
+const { macheZeichenzaehler } = await ladeSprachdienste();
 
 const PLATFORM_TTS_TENANT = "platform:play-tts";
 const ERSTE_ZEICHEN = 238;
 const WEITERE_ZEICHEN = 100;
 const SINGLETON_ID = 1;
+
+const zaehlerVon = (store) => macheZeichenzaehler({ schreibend: store.schreibVerbindung });
 
 async function neuGeoeffnet(runner) {
   const geoeffnet = makePgStore(runner);
@@ -15,7 +20,7 @@ async function neuGeoeffnet(runner) {
 
 async function mitGebuchtenZeichen() {
   const { store, db, runner } = await makePgTestStore();
-  await store.recordTtsCharacters(ERSTE_ZEICHEN);
+  await zaehlerVon(store).buchen(ERSTE_ZEICHEN);
   return { store, db, runner };
 }
 
@@ -37,7 +42,7 @@ test("Kostenstelle platform:play-tts wird nach dem Neustart fortgeschrieben, nic
   const { runner, db } = await mitGebuchtenZeichen();
   const geoeffnet = await neuGeoeffnet(runner);
 
-  await geoeffnet.recordTtsCharacters(WEITERE_ZEICHEN);
+  await zaehlerVon(geoeffnet).buchen(WEITERE_ZEICHEN);
   await neuGeoeffnet(runner);
 
   assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN + WEITERE_ZEICHEN);
@@ -51,7 +56,7 @@ test("Kostenstelle platform:play-tts legt keinen Schein-Mandanten an und belaste
   ];
   const vorher = await verbrauch();
 
-  await store.recordTtsCharacters(ERSTE_ZEICHEN);
+  await zaehlerVon(store).buchen(ERSTE_ZEICHEN);
 
   assert.equal(await zaehlen(db, "tenant", "id"), 0);
   assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN, "die Zeichen stehen bei der Plattform");

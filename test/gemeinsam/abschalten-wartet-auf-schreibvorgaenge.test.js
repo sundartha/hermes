@@ -28,7 +28,9 @@ async function oeffneFassade(t) {
   const lage = await oeffneSpeicherMitHaltestellen(t, { llm: KI_PREISE });
   if (!lage) return null;
   const { bookTokenUsage } = await import("../../src/billing/eingang.ts");
-  return { ...lage, bookTokenUsage, sperren: await sperrAenderungen(t, lage.db.adresse) };
+  const { ladeSprachdienste } = await import("../../src/elevenlabs/registry.ts");
+  const { zeichenzaehler } = await ladeSprachdienste();
+  return { ...lage, bookTokenUsage, zeichenzaehler, sperren: await sperrAenderungen(t, lage.db.adresse) };
 }
 
 let kundenZaehler = 0;
@@ -172,7 +174,7 @@ const SCHREIBER = [
     name: "der Zeichenzähler der Sprachausgabe,",
     schreibt: "platform_tts_usage",
     ohneAnruf: true,
-    starte: ({ store }) => store.recordTtsCharacters(77),
+    starte: ({ zeichenzaehler }) => zeichenzaehler.buchen(77),
     beweis: ({ sql }) => zeileDa(sql, "SELECT 1 FROM platform_tts_usage WHERE kostenstelle_zeichen = 77", []),
   },
   {
