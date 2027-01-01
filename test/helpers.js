@@ -439,7 +439,7 @@ export async function withFetch(fetchImpl, run) {
 const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 export function kundeAusZustand(state, tenantId) {
-  const tenant = stateOps.findTenant(state, tenantId) ?? {};
+  const tenant = state.tenants?.find(({ id }) => id === tenantId) ?? {};
   const felder = Object.fromEntries(KUNDENFELDER.map((feld) => [feld, tenant[feld] ?? null]));
   return {
     ...felder,

@@ -6,8 +6,8 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState, tenantActiveSubscriber } from "../../src/store/state-ops.js";
-import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
+import { makeDefaultState } from "../../src/store/state-ops.js";
+import { KYC_LEVEL, tenantActiveSubscriber } from "../../src/begriffe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 function subscriberTenant(id, idpSubject) {
@@ -35,7 +35,8 @@ async function startRetryApp({ state, provisioning }) {
         load: () => state,
         withStoreLock: (fn) => Promise.resolve().then(fn),
         mandantZuAnmeldung: async () => null,
-        tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
+        tenantActiveSubscriber: (tenantId, minLevel) =>
+          tenantActiveSubscriber(state.tenants.find(({ id }) => id === tenantId), minLevel),
       },
       config: withConfigNamespaces({
         maxNumbersPerTenant: 100,

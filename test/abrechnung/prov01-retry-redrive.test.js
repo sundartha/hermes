@@ -53,3 +53,8 @@ test("terminal failed -> frische Nummer im Zustand provisioning (Bestandsschutz)
   assert.equal(r.wert.number?.status, "provisioning", "die neue Nummer beginnt im Zustand provisioning");
   assert.notEqual(r.wert.number?.id, "num_old", "eine NEUE Nummer angefragt");
 });
+
+test("Hängt der Nummernkauf eines inzwischen gesperrten Kunden, wird er nicht fortgesetzt", () => {
+  const gesperrt = tenant({ status: "suspended", suspendedAt: "2026-07-03T11:00:00.000Z" });
+  assert.deepEqual(resolveProvisionRetry(state({ tenants: [gesperrt] }), opts()), { ok: false, fehler: "tenant_inactive" });
+});

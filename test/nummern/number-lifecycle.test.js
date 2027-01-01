@@ -56,12 +56,14 @@ import {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   platformHoldEscalationCandidates,
-  setSuspendedAtIfAbsent,
 } from "../../src/store/state-ops.js";
 
 const MAX_AGE_MS = 120_000;
 const BEZUGSZEIT_ISO = "2026-01-01T00:00:00.000Z";
 const BEZUGSZEIT_MS = Date.parse(BEZUGSZEIT_ISO);
+
+const sperreSeitBezugszeit = (zustand, tenantId) =>
+  Object.assign(zustand.tenants.find(({ id }) => id === tenantId), { suspendedAt: BEZUGSZEIT_ISO });
 
 const aktiveNummer = (zustand, tenantId, e164) => {
   seedTenant(zustand, tenantId);
@@ -115,17 +117,17 @@ test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt dur
   const zustand = bildOhneBindungen();
   const nowMs = BEZUGSZEIT_MS + MAX_AGE_MS;
   const festgehalten = aktiveNummer(zustand, "t_halt", "+4915755500108");
-  setSuspendedAtIfAbsent(zustand, "t_halt", BEZUGSZEIT_ISO);
+  sperreSeitBezugszeit(zustand, "t_halt");
   setContractEndCleanupPending(zustand, "t_halt", { numberReleasePending: true });
   zustand.platformNumberUse.push(fremdeBindung(festgehalten.e164, "p"));
 
   const nurWorkos = aktiveNummer(zustand, "t_workos", "+4915755500109");
-  setSuspendedAtIfAbsent(zustand, "t_workos", BEZUGSZEIT_ISO);
+  sperreSeitBezugszeit(zustand, "t_workos");
   setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
   zustand.platformNumberUse.push(fremdeBindung(nurWorkos.e164, "p"));
 
   const imGespraech = aktiveNummer(zustand, "t_call", "+4915755500110");
-  setSuspendedAtIfAbsent(zustand, "t_call", BEZUGSZEIT_ISO);
+  sperreSeitBezugszeit(zustand, "t_call");
   setContractEndCleanupPending(zustand, "t_call", { numberReleasePending: true });
   zustand.calls.push({ id: "call_x", status: "active", from: imGespraech.e164, to: "+4915700000000" });
 
