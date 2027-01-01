@@ -49,7 +49,7 @@ type Kassenanlage = Parameters<typeof neueCheckoutSitzung>[0];
 type Zugangspruefung = Parameters<typeof webAuthOderBesucher>[0];
 type Seitensprache = ReturnType<typeof seitenSprache>;
 
-interface KassenDienste {
+export interface KassenDienste {
   billing: StripeKasse & Kassenanlage["billing"];
   store: Omit<Kassenanlage["store"], "aboGelesen"> & { aboGelesen: (tenant: string) => Promise<Pick<AboLesung, "abo" | "stripe">> };
   config: {
@@ -151,7 +151,8 @@ async function schliesseFruehereKasse(dienste: KassenDienste, req: Request): Pro
 }
 
 async function bezahltOhneKontoUndLaeuft(billing: StripeKasse, kasse: GeleseneKasse): Promise<boolean> {
-  if (!istBezahltOhneKonto(kasse) || !kasse.customerId) return false;
+  if (!istBezahltOhneKonto(kasse)) return false;
+  if (!kasse.customerId) throw new Error("Bezahlte Kasse ohne Kundennummer, laufendes Abo nicht prüfbar");
   return aboLaeuftBeiStripe(billing, kasse.customerId);
 }
 

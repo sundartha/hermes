@@ -17,7 +17,7 @@ export function bezahlseitenPfad(auswahl: Record<string, string>): string {
   return `${BEZAHL_PFAD}?${new URLSearchParams(auswahl).toString()}`;
 }
 
-export function rueckkehrZiel(ziel: string, tarif: string | undefined): string {
+export function rueckkehrZiel(ziel: string, tarif: string | null | undefined): string {
   return tarif ? `${ziel}&${new URLSearchParams({ tarif }).toString()}` : ziel;
 }
 
