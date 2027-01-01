@@ -1,27 +1,11 @@
 import { fehlerText } from "../utils/eingang.ts";
-import type { AnrufFinden } from "./anruf-finden.ts";
 
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
 
-interface Abhaengigkeiten {
-  anrufFinden: Pick<AnrufFinden, "konversationenAndererAnrufe">;
-  geschrieben: (callId: string) => Promise<void>;
-}
+export function macheAnrufSucheSql({ anrufFinden, geschrieben }) {
+  const stapel = new Map();
 
-interface Wartend {
-  konversationId: string;
-  ok: (belegt: boolean) => void;
-  fehl: (fehler: unknown) => void;
-}
-
-interface AnrufSuche {
-  anderesMitKonversation: (callId: string, konversationId: string) => Promise<boolean>;
-}
-
-export function macheAnrufSucheSql({ anrufFinden, geschrieben }: Abhaengigkeiten): AnrufSuche {
-  const stapel = new Map<string, Wartend[]>();
-
-  async function belegteKennungen(callId: string, kennungen: string[]): Promise<Set<string>> {
+  async function belegteKennungen(callId, kennungen) {
     try {
       return await anrufFinden.konversationenAndererAnrufe(callId, kennungen);
     } catch (err) {
@@ -30,7 +14,7 @@ export function macheAnrufSucheSql({ anrufFinden, geschrieben }: Abhaengigkeiten
     }
   }
 
-  function arbeiteStapelAb(callId: string, wartende: Wartend[]): void {
+  function arbeiteStapelAb(callId, wartende) {
     stapel.delete(callId);
     geschrieben(callId)
       .then(() => belegteKennungen(callId, wartende.map(({ konversationId }) => konversationId)))
@@ -38,7 +22,7 @@ export function macheAnrufSucheSql({ anrufFinden, geschrieben }: Abhaengigkeiten
         (belegt) => {
           for (const { konversationId, ok } of wartende) ok(belegt.has(konversationId));
         },
-        (err: unknown) => {
+        (err) => {
           for (const { fehl } of wartende) fehl(err);
         },
       );

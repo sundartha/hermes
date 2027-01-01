@@ -33,11 +33,11 @@ import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilen
 import { anlegenAbwarten, lesefristMs, mitLeseFristWarten } from "./lesefrist.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
-import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.ts";
+import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { wirfGesammelt } from "./kunde-mit-faelligem.ts";
 
-import { macheAnrufNummernSql } from "./anruf-nummern-sql.ts";
+import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { macheNummernLesen, zeileZuNummer } from "./nummern-lesen.ts";
 import { macheNummernSchreiben } from "./nummern-schreiben.ts";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
@@ -56,7 +56,7 @@ import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 
-import { macheAnrufSucheSql } from "./anruf-suche-sql.ts";
+import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 
 import { macheKalenderSql } from "./kalender-sql.js";
 
