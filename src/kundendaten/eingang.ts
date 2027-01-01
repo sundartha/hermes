@@ -4,7 +4,17 @@ import { macheKontoLoeschen, type LoeschAbhaengigkeiten } from "./konto-loeschen
 import { macheKundeSql } from "./kunde-sql.ts";
 import { macheMandantSql } from "./mandant-sql.ts";
 
+export {
+  anmeldungHinterlegen,
+  kontoAnlegen,
+  kontoEmailSetzen,
+  kontoEntfernen,
+  kontoRolleSetzen,
+  kundenstatusSetzen,
+  stripeKundeEintragen,
+} from "./konto-sql.ts";
 export { kaufBestaetigen } from "./mandant-sql.ts";
+export { kundeZurAnmeldungAnlegen } from "./stammdaten.ts";
 export type { Laeufer, Verbindung } from "./verbindung.ts";
 
 type Kundendaten = ReturnType<typeof macheHandyVerbinden> &

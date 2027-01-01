@@ -79,7 +79,7 @@ to Hermes; Hermes itself has no password login and no MFA step for this path.
   subscription and payment-card verification. The operator created it once, with an email address
   not linked to any other Hermes account, through the regular Hermes web sign-up (the web
   login creates an account only for a verified email address, src/kundenkonto/web-auth.js#claimsFromPayload,
-  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; a new account starts suspended, src/kundenkonto/web-auth.js#resolveOrCreateTenant) and then took out a
+  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; a new account starts suspended, src/kundendaten/stammdaten.ts#KUNDE_ANLEGEN_SQL) and then took out a
   regular subscription. Only the paid activation sets the verification level and requests a
   phone number (src/billing/activation.ts#activatePaidTenant).
 - Connecting through ChatGPT only reads: the lookup in step 5 never creates an account and never
@@ -226,7 +226,7 @@ und keinen MFA-Schritt.
   Kartenverifikation aktiv. Der Betreiber hat es einmal, mit einer E-Mail-Adresse, die keinem
   anderen Hermes-Konto zugeordnet ist, ueber die regulaere Hermes-Web-Anmeldung angelegt (der Web-Login
   legt ein Konto nur fuer eine verifizierte E-Mail-Adresse an, src/kundenkonto/web-auth.js#claimsFromPayload,
-  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; ein neues Konto startet gesperrt, src/kundenkonto/web-auth.js#resolveOrCreateTenant) und danach ein
+  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; ein neues Konto startet gesperrt, src/kundendaten/stammdaten.ts#KUNDE_ANLEGEN_SQL) und danach ein
   regulaeres Abo abgeschlossen. Erst die bezahlte Aktivierung setzt die Verifikationsstufe und
   fordert eine Telefonnummer an (src/billing/activation.ts#activatePaidTenant).
 - Die Verbindung ueber ChatGPT liest nur: die Suche aus Schritt 5 legt nie ein Konto an und
@@ -315,7 +315,7 @@ src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen | aufgeloes
 src/kundendaten/mandant-sql.ts#mandantZuAnmeldung | async mandantZuAnmeldung(sub, { geprueft = false } = {}) {
 src/kundenkonto/web-auth.js#claimsFromPayload | const email = payload.email_verified === true ? (payload.email ?? null) : null;
 src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin | throw new Error("login rejected: verified email required");
-src/kundenkonto/web-auth.js#resolveOrCreateTenant | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4, $5)
+src/kundendaten/stammdaten.ts#KUNDE_ANLEGEN_SQL | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)
 src/billing/activation.ts#activatePaidTenant | store.setKycLevel(tenant, KYC_LEVEL.CARD);
 src/billing/activation.ts#activatePaidTenant | const provisioned = await provisionAfterSetupFeeExemptionSync({ store, billing, provision, tenant });
 src/mcp/routen/mcp.js#router.post("/mcp") | const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
