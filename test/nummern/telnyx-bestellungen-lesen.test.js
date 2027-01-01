@@ -81,3 +81,9 @@ test("bestellungenZurReferenz: ein leerer Eintrag neben der eigenen Bestellung w
 
   assert.deepEqual(await leseBestellungen(), [EIGENES_ERGEBNIS]);
 });
+
+test("bestellungenZurReferenz: eine offene Bestellung mit Rufnummer wird als offen und ohne Nummern-ID geliefert", async (t) => {
+  telnyxAntwortet(t, async () => ({ data: [{ ...EIGENE_BESTELLUNG, status: "pending" }] }));
+
+  assert.deepEqual(await leseBestellungen(), [{ status: "pending", e164: "+12025550101" }]);
+});
