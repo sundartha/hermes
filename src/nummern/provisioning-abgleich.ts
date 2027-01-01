@@ -1,55 +1,17 @@
 import { makeSingleFlight } from "../utils/eingang.ts";
-import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN, type GespeicherteNummer, type Nummernauftrag } from "../begriffe/eingang.ts";
-import { auftragHaltGrund } from "../store/eingang.js";
+import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN, type Nummernauftrag } from "../begriffe/eingang.ts";
+import type { NummernkaufAblage } from "./nummernkauf-ablage.ts";
+import { FREMDER_AUFTRAG, auftragHaltGrund, classifyQueuedProvisioningJobs, type Besitzlage } from "./nummernkauf-regeln.ts";
 
-const FREMDER_AUFTRAG = "fremd";
 const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };
 
-export interface Zustand {
-  numbers: GespeicherteNummer[];
-  provisioningJobs: Nummernauftrag[];
-}
-
-export interface Besitzlage {
-  eigene: string | null;
-  lebende: unknown[];
-}
-
-export interface FremderAuftrag {
-  job: Nummernauftrag;
-  nummer: GespeicherteNummer | null;
-  instanz: string | null;
-}
-
-export interface Einteilbar extends Zustand {
-  tenants: unknown[];
-}
-
-export interface OffeneAuftraege {
-  tenants: Einteilbar["tenants"];
-  kandidaten: FremderAuftrag[];
-}
-
-interface AbgleichSpeicher {
+export type AbgleichSpeicher = Pick<NummernkaufAblage, "ladeFremdeOffeneAuftraege" | "auftragMarkieren" | "uebernimmAuftrag"> & {
   besitzLage?: () => Promise<Besitzlage>;
-}
-
-interface AbgleichBereiche {
-  nummernkauf: {
-    ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<OffeneAuftraege>;
-    auftragMarkieren: (eingabe: { tenantId: string; jobId: string; status: string }) => Promise<void>;
-    uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
-  };
-}
+};
 
 interface AbgleichDeps {
   store: AbgleichSpeicher;
   config: { provisioning: { provisioningEnabled: boolean; provisioningRedriveMaxAgeMs: number } };
-  bereiche: AbgleichBereiche;
-  classifyQueuedProvisioningJobs: (
-    zustand: Einteilbar,
-    eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
-  ) => { close: Nummernauftrag[]; hold: { job: Nummernauftrag; reason: string }[]; redrive: Nummernauftrag[] };
   redriveProvisioningJobs: (jobs: Nummernauftrag[]) => void;
   jetzt: () => number;
 }
@@ -57,15 +19,13 @@ interface AbgleichDeps {
 export function makeProvisioningAbgleich({
   store,
   config,
-  bereiche,
-  classifyQueuedProvisioningJobs,
   redriveProvisioningJobs,
   jetzt,
 }: AbgleichDeps): () => Promise<void> {
     async function closeSettledProvisioningJobs(jobs: Nummernauftrag[]) {
       for (const { tenantId, id } of jobs) {
         try {
-          await bereiche.nummernkauf.auftragMarkieren({ tenantId, jobId: id, status: PROVISIONING_JOB_STATUS.DONE });
+          await store.auftragMarkieren({ tenantId, jobId: id, status: PROVISIONING_JOB_STATUS.DONE });
         } catch (fehler) {
           console.error(`[provision-reconcile] close: tenant=${tenantId}`, Reflect.get(Object(fehler), "message"));
         }
@@ -84,7 +44,7 @@ export function makeProvisioningAbgleich({
 
     async function versuchtUebernahme(job: Nummernauftrag, alt: string | null, lage: Besitzlage) {
       try {
-        return await bereiche.nummernkauf.uebernimmAuftrag({ tenantId: job.tenantId, jobId: job.id, alt, neu: lage.eigene });
+        return await store.uebernimmAuftrag({ tenantId: job.tenantId, jobId: job.id, alt, neu: lage.eigene });
       } catch {
         console.error(`[provision-reconcile] Uebernahme fehlgeschlagen job=${job.id}`);
         return false;
@@ -111,7 +71,7 @@ export function makeProvisioningAbgleich({
 
     async function reconcileOrphanedJobs() {
       const lage = (await store.besitzLage?.()) ?? KEINE_LAGE;
-      const { tenants, kandidaten } = await bereiche.nummernkauf.ladeFremdeOffeneAuftraege(lage.eigene);
+      const { tenants, kandidaten } = await store.ladeFremdeOffeneAuftraege(lage.eigene);
       const buckets = classifyQueuedProvisioningJobs(
         {
           tenants,

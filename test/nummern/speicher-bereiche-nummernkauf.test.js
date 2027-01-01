@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { makeMetering } from "../../src/billing/eingang.ts";
 import { makeAuditStore, makeDurableAudit } from "../../src/kundenkonto/eingang.ts";
-import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store/eingang.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
@@ -105,7 +105,6 @@ test("Ein gesperrter Kunde bekommt keine Nummer: der Anstoß meldet tenant_inact
     handleProvisionJob,
     resolveProvisionRetry,
     audit: makeDurableAudit({ audit: () => {}, auditStoreRef }),
-    classifyQueuedProvisioningJobs,
   });
 
   const ergebnis = await orchestrator.triggerTenantProvisioning(TENANT);

@@ -30,12 +30,6 @@ const auftragZeilen = (tenantId) =>
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 
-const classifyQueuedProvisioningJobs = (zustand) => ({
-  close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "provisioning"),
-  hold: [],
-  redrive: [],
-});
-
 before(async () => {
   await laufendesHermes().anmelden();
   await speicher.schreibvorgaengeAbwarten();
@@ -98,7 +92,6 @@ function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billin
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    classifyQueuedProvisioningJobs,
     findNumber,
   });
   return {

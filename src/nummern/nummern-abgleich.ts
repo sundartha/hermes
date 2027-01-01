@@ -1,6 +1,7 @@
 import { jetztMs, fehlerText } from "../utils/eingang.ts";
 import { kundenreferenz, type BekannteNummer } from "../begriffe/eingang.ts";
 import { HOECHSTENS_LOESCHEN_JE_LAUF, zuLoeschendeNummern, type TelnyxNummer } from "./nummern-loeschauswahl.ts";
+import type { NummernkaufAblage } from "./nummernkauf-ablage.ts";
 
 const AUDIT_OHNE_KONTO = "nummer_ohne_konto_geloescht";
 const BEFEHL_FUER_DIE_LISTE = "npm run nummern:ohne-konto";
@@ -12,12 +13,7 @@ interface Logger {
 }
 
 interface Abhaengigkeiten {
-  bereiche: {
-    nummernkauf: {
-      aktiveKundenOhneNummer: () => Promise<string[]>;
-      bekannteNummern: () => Promise<BekannteNummer[] | null>;
-    };
-  };
+  store: Pick<NummernkaufAblage, "aktiveKundenOhneNummer" | "bekannteNummern">;
   provision: (tenantId: string) => Promise<unknown>;
   numberProvisioner: {
     alleNummern: () => Promise<TelnyxNummer[]>;
@@ -30,8 +26,8 @@ interface Abhaengigkeiten {
   logger?: Logger;
 }
 
-async function kaufenSchritt({ bereiche, provision, logger }: Required<Abhaengigkeiten>): Promise<void> {
-  for (const mandant of await bereiche.nummernkauf.aktiveKundenOhneNummer()) {
+async function kaufenSchritt({ store, provision, logger }: Required<Abhaengigkeiten>): Promise<void> {
+  for (const mandant of await store.aktiveKundenOhneNummer()) {
     try {
       await provision(mandant);
     } catch (err) {
@@ -70,11 +66,11 @@ export async function nummernOhneKonto({
   return telnyx.filter((nummer) => !ids.has(nummer.id) && !(nummer.e164 && rufnummern.has(nummer.e164)));
 }
 
-async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigeneVerbindung, loeschenFreigegeben, logger }: Required<Abhaengigkeiten>): Promise<void> {
+async function loeschenSchritt({ store, numberProvisioner, auditStore, eigeneVerbindung, loeschenFreigegeben, logger }: Required<Abhaengigkeiten>): Promise<void> {
   const verbindung = eigeneVerbindung();
   if (!verbindung || !numberProvisioner) return;
   const { loeschen, anzahl, hindernis } = zuLoeschendeNummern({
-    nummernOhneKonto: await nummernOhneKonto({ bekannteNummern: bereiche.nummernkauf.bekannteNummern, numberProvisioner }),
+    nummernOhneKonto: await nummernOhneKonto({ bekannteNummern: store.bekannteNummern, numberProvisioner }),
     eigeneVerbindung: verbindung,
     jetztMs: jetztMs(),
     freigegeben: loeschenFreigegeben(),

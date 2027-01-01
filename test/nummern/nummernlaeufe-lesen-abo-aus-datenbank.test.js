@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { runNummernAbgleich, runNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
@@ -32,7 +31,7 @@ async function datenbank() {
 async function instanzA(db) {
   const store = makePgStoreMitSperre(runnerFuer(db), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   await store.init();
-  return { store, bereiche: speicherBereiche(store) };
+  return { store };
 }
 
 async function kundeMitAbo(db, id) {
@@ -83,9 +82,9 @@ function kaufSpion() {
 
 const STUMM = { log: () => {}, warn: () => {}, error: () => {} };
 
-const nummernAbgleich = (bereiche, provision) =>
+const nummernAbgleich = ({ store }, provision) =>
   runNummernAbgleich({
-    bereiche,
+    store,
     provision,
     numberProvisioner: null,
     auditStore: { record: async () => {} },
@@ -93,11 +92,10 @@ const nummernAbgleich = (bereiche, provision) =>
     logger: STUMM,
   });
 
-const stuendlicherAbgleich = ({ store, bereiche }, provision) =>
+const stuendlicherAbgleich = ({ store }, provision) =>
   runStuendlicherAbgleich({
     mandantFuerStripeKunde: async () => null,
     store,
-    bereiche,
     provision,
     billing: { listEvents: async () => [] },
     abgleichDeps: {},
@@ -146,7 +144,7 @@ test("7a: der Nummern-Abgleich kauft keine Nummer fuer einen Kunden, dessen Abo 
   await instanzBBeendetAbo(db, KUNDE);
 
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision);
+  await nummernAbgleich(a, provision);
   assert.deepEqual(gekauft, [ZWEITER], "nur der Kunde mit laufendem Abo bekommt eine Nummer, der gekuendigte nicht");
 });
 
@@ -157,7 +155,7 @@ test("7b: der Nummern-Abgleich kauft eine Nummer fuer einen Kunden, den eine and
   await kundeMitAbo(db, NEU);
 
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision);
+  await nummernAbgleich(a, provision);
   assert.deepEqual(gekauft, [NEU], "der neue Kunde mit laufendem Abo und ohne Nummer bekommt genau einen Kauf");
 });
 
@@ -235,7 +233,7 @@ test("7f: ist die Kundentabelle nicht lesbar, kauft der Nummern-Abgleich nichts 
   const stoerung = await kundentabelleUnlesbar(t, db);
 
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision);
+  await nummernAbgleich(a, provision);
   assert.deepEqual(gekauft, [], "kein Kauf nach einem alten Stand");
   await stoerung.beheben();
 });
@@ -307,7 +305,7 @@ test("7f: ist die Kundentabelle nicht lesbar, meldet die HOLD-Eskalation nichts 
 
 test("7h: der Nummern-Abgleich kauft fuer jeden der zwei Kunden mit Abo und ohne Nummer, fuer einen Mandanten ohne Abo-Angabe nicht", async () => {
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(lageMitUndOhneAbo.bereiche, provision);
+  await nummernAbgleich(lageMitUndOhneAbo, provision);
   assert.deepEqual(gekauft.toSorted(), ["t_abo_kauf_1", "t_abo_kauf_2"]);
 });
 

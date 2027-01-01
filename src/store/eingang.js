@@ -457,12 +457,6 @@ export {
   classifyCallTime,
   hasPrunedSomething,
 
-  requestNumber,
-  kaufNummer,
-  findTenant,
-  kaufAufgegebenFuer,
-  classifyQueuedProvisioningJobs,
-
   aiCostCents,
   convertProviderMicroToBucketCents,
   inputTokensOf,
@@ -497,11 +491,7 @@ export {
   demoCalendar,
 } from "./leerzustaende.js";
 
-export {
-  arbeitGehoertLebenderFremder,
-
-  auftragHaltGrund,
-} from "./zustand/besitz.js";
+export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 
 export { bisZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";

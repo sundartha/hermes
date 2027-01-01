@@ -51,7 +51,6 @@ function baueOrchestrator({ queue, store, anbieter }) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });
 }

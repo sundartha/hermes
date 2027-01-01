@@ -10,8 +10,11 @@ interface Logger {
 
 interface Abhaengigkeiten {
   mandantFuerStripeKunde: MandantFuerStripeKunde;
-  store: { bestandsKundennummern: () => Promise<string[]>; kundenMitOffenemMinutenpaket: () => Promise<string[]> };
-  bereiche: { nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> } };
+  store: {
+    bestandsKundennummern: () => Promise<string[]>;
+    kundenMitOffenemMinutenpaket: () => Promise<string[]>;
+    mandantenMitHaengenderNummer: () => Promise<string[]>;
+  };
   provision: (tenantId: string) => Promise<unknown>;
   billing: { listEvents: (abfrage: { seitSekunden: number }) => Promise<unknown[]> };
   abgleichDeps: AbgleichAbhaengigkeiten["deps"];
@@ -62,8 +65,8 @@ async function minutenpaketeSchritt({ store, abgleichDeps, logger }: Required<Ab
   }
 }
 
-async function bestellungenSchritt({ bereiche, provision, logger }: Required<Abhaengigkeiten>): Promise<void> {
-  for (const mandant of await bereiche.nummernkauf.mandantenMitHaengenderNummer()) {
+async function bestellungenSchritt({ store, provision, logger }: Required<Abhaengigkeiten>): Promise<void> {
+  for (const mandant of await store.mandantenMitHaengenderNummer()) {
     try {
       await provision(mandant);
     } catch (err) {

@@ -43,7 +43,6 @@ function runnerFuer(pool, vorQuery = () => {}) {
 }
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
-const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
 function anbieter() {
   const bestellungen = [];
@@ -112,7 +111,6 @@ async function aufbau(t) {
       handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      classifyQueuedProvisioningJobs,
       findNumber,
     });
     return { store, orchestrator };

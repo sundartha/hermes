@@ -19,7 +19,7 @@ import {
   type PlattformBindung,
 } from "../begriffe/eingang.ts";
 
-interface MitKunden { tenants: Mandant[] }
+export interface MitKunden { tenants: Mandant[] }
 interface MitJobs { provisioningJobs: Nummernauftrag[] }
 type MitBindungen = Pick<Freigabebild, "platformNumberUse">;
 type MitAnrufen = Pick<Freigabebild, "calls">;
@@ -28,6 +28,9 @@ export type Nummernbild = MitNummern & MitJobs;
 export type Kaufbild = Nummernbild & MitKunden;
 
 type Kennung = string | null | undefined;
+
+export const findTenant = (bild: MitKunden, tenantId: string): Mandant | null =>
+  bild.tenants.find(({ id }) => id === tenantId) ?? null;
 
 export function findActiveNumber(bild: Nummernbild, tenantId: string): GespeicherteNummer | null {
   const aktiv = (number: GespeicherteNummer) => number.tenantId === tenantId && number.status === NUMBER_STATUS.ACTIVE;
@@ -79,7 +82,7 @@ function isPlatformNumber(bild: MitNummern & MitBindungen, number: GespeicherteN
 function isSwapCandidate(bild: MitKunden & MitNummern & MitJobs & MitBindungen, number: GespeicherteNummer): boolean {
   if (number.status !== NUMBER_STATUS.ACTIVE || !number.e164 || !number.providerNumberId) return false;
   if (hatKaufbareVorwahl(number.e164) || isPlatformNumber(bild, number)) return false;
-  if (!tenantMayRequestNumber(bild.tenants.find(({ id }) => id === number.tenantId))) return false;
+  if (!tenantMayRequestNumber(findTenant(bild, number.tenantId))) return false;
   return replacementNumberFor(bild, number.id) !== null || !hasActiveBuyableNumber(bild, number.tenantId);
 }
 

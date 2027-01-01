@@ -30,7 +30,6 @@ import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { makeGespraechGemeldet } from "./anrufe/gespraech-gemeldet.ts";
-import { classifyQueuedProvisioningJobs } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,
@@ -237,7 +236,6 @@ const provisioning = makeProvisioningOrchestrator({
   hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
-  classifyQueuedProvisioningJobs,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
 

@@ -52,7 +52,7 @@ export {
 } from "./anruf-rueckfragen.ts";
 import { neuerAnruf } from "./neuer-anruf.ts";
 import { getCall } from "./zustand/grundlagen.js";
-export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
+export { newId, getCall } from "./zustand/grundlagen.js";
 export {
   tokenCostMicroCents,
   aiCostCents,
@@ -61,14 +61,7 @@ export {
   PLATFORM_TTS_COST_CENTER_ID,
   convertProviderMicroToBucketCents,
 } from "./zustand/nutzung.js";
-export {
-  startnummer,
-  requestNumber,
-  kaufNummer,
-  kaufAufgegebenFuer,
-  redriveAgeHoldReason,
-  classifyQueuedProvisioningJobs,
-} from "./zustand/nummern.ts";
+export { startnummer } from "./zustand/nummern.ts";
 
 export function makeDefaultState() {
   return {

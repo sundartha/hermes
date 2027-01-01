@@ -6,13 +6,8 @@ import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
-import {
-  classifyQueuedProvisioningJobs,
-  requestNumber,
-  kaufAufgegebenFuer,
-  kauflandFuer,
-} from "../../src/store/eingang.js";
-import { findNumber, tenantHasLiveNumber } from "../../src/begriffe/eingang.ts";
+import { kaufAufgegebenFuer, requestNumber } from "../../src/nummern/nummernkauf-regeln.ts";
+import { findNumber, kauflandFuer, tenantHasLiveNumber } from "../../src/begriffe/eingang.ts";
 import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
@@ -99,7 +94,6 @@ function orchestratorAufSpeicher(store) {
     handleProvisionJob,
     resolveProvisionRetry: neueNummerAnfragen,
     audit: () => {},
-    classifyQueuedProvisioningJobs,
     findNumber,
   });
   return { orchestrator, cfg };

@@ -2,7 +2,8 @@ import { type GespeicherteNummer, type GespeicherterKunde, type Nummernauftrag, 
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
 import type { NummernAblage } from "./nummern-ablage.ts";
-import type { Zustand } from "./provisioning-abgleich.ts";
+import type { Kaufbild, Nummernbild } from "./nummern-regeln.ts";
+import type { NummernkaufAblage } from "./nummernkauf-ablage.ts";
 
 export interface Auftrag {
   kind: string;
@@ -10,18 +11,7 @@ export interface Auftrag {
   idempotencyKey: string;
 }
 
-export interface JobEingabe {
-  numberId: string;
-  tenantId: string;
-  idempotencyKey: string;
-}
-
 export type JobSpur = Ergebnis<{ jobId: string }>;
-
-export interface VergabeNummernkauf {
-  nummernbild: (tenantId: string) => Promise<Zustand>;
-  legeAuftragAn: (eingabe: JobEingabe & { jetztIso: string }) => Promise<Nummernauftrag>;
-}
 
 interface Monatsbilanz {
   faellig: number;
@@ -35,7 +25,7 @@ export interface VergabeMessung {
   recordDueNumberMonthMeters: (eingabe: {
     nowIso: string;
     tenantId: string;
-    bild: Zustand;
+    bild: Nummernbild;
   }) => Promise<Monatsbilanz>;
   nachzuholendeMandanten: () => string[];
 }
@@ -46,8 +36,7 @@ export interface Vergabe {
 }
 
 export interface VergabeDeps {
-  store: Pick<NummernAblage, "aktiveNummern">;
-  bereiche: { nummernkauf: VergabeNummernkauf };
+  store: Pick<NummernAblage, "aktiveNummern"> & Pick<NummernkaufAblage, "legeAuftragAn"> & { nummernbildVon: (tenantId: string) => Promise<Nummernbild> };
   metering: VergabeMessung;
   stelleEin: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
@@ -55,7 +44,6 @@ export interface VergabeDeps {
 
 export function makeProvisioningVergabe({
   store,
-  bereiche,
   metering,
   stelleEin,
   jetzt,
@@ -63,7 +51,7 @@ export function makeProvisioningVergabe({
   async function queueProvisioning(numberId: string, tenantId: string): Promise<JobSpur> {
     const idempotencyKey = kaufSchluessel(numberId);
     try {
-      const job = await bereiche.nummernkauf.legeAuftragAn({
+      const job = await store.legeAuftragAn({
         numberId,
         tenantId,
         idempotencyKey,
@@ -88,7 +76,7 @@ export function makeProvisioningVergabe({
   async function bucheMonateFuer(tenantId: string, nowIso: string): Promise<Monatsbilanz> {
     try {
       return await monatslaufJeMandant(tenantId, async () =>
-        metering.recordDueNumberMonthMeters({ nowIso, tenantId, bild: await bereiche.nummernkauf.nummernbild(tenantId) }),
+        metering.recordDueNumberMonthMeters({ nowIso, tenantId, bild: await store.nummernbildVon(tenantId) }),
       );
     } catch (fehler) {
       console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
@@ -138,18 +126,6 @@ type Triggerergebnis = Ergebnis<{ reason: string; numberId: string; jobId?: stri
 
 type Kaufentscheid = Ergebnis<{ numberId: string; job?: Nummernauftrag | undefined; wiederaufnahme: boolean }>;
 
-interface Anlage {
-  tenantId: string;
-  number: GespeicherteNummer;
-  hoechstens: number;
-  auftrag: { idempotencyKey: string; jetztIso: string } | null;
-}
-
-export interface AusloeserNummernkauf {
-  kaufbild: (tenantId: string) => Promise<Zustand>;
-  legeNummerAn: (eingabe: Anlage) => Promise<Ergebnis<{ job: Nummernauftrag | null }, "mandant">>;
-}
-
 export interface Ausloeser {
   triggerTenantProvisioning: (tenantId: string) => Promise<Triggerergebnis>;
 }
@@ -162,10 +138,9 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
       provisioningRedriveMaxAgeMs: number;
     };
   };
-  store: { kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "country">> };
-  bereiche: { nummernkauf: AusloeserNummernkauf };
+  store: { kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "country">> } & Pick<NummernAblage, "kaufbild"> & Pick<NummernkaufAblage, "legeNummerAn">;
   resolveProvisionRetry: (
-    zustand: Zustand,
+    bild: Kaufbild,
     eingabe: { tenantId: string; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
@@ -178,7 +153,6 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
 export function makeProvisioningAusloeser({
   config,
   store,
-  bereiche,
   resolveProvisionRetry,
   audit,
   settleDueNumberMonthMeters,
@@ -191,7 +165,7 @@ export function makeProvisioningAusloeser({
     const auftrag = config.provisioning.provisioningEnabled
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetzt()).toISOString() }
       : null;
-    const gebucht = await bereiche.nummernkauf.legeNummerAn({
+    const gebucht = await store.legeNummerAn({
       tenantId,
       number,
       hoechstens: Math.min(1, config.provisioning.maxNumbersPerTenant),
@@ -202,7 +176,7 @@ export function makeProvisioningAusloeser({
   }
 
   async function entscheideKauf(tenantId: string): Promise<Kaufentscheid> {
-    const bild = await bereiche.nummernkauf.kaufbild(tenantId);
+    const bild = await store.kaufbild(tenantId);
     const { country: tenantCountry } = await store.kunde(tenantId);
     const retry = resolveProvisionRetry(bild, {
       tenantId,

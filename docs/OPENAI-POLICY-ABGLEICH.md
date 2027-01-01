@@ -209,7 +209,7 @@ nie gemessen.
   (`src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
-  (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
+  (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
   (`src/kundenkonto/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
   (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
@@ -351,16 +351,16 @@ nie gemessen.
 
 - Einschlaegig: ja, `place_call` hat mehrere Freitextfelder.
 - Mechanismus: die Beschreibungen begrenzen das `briefing` auf den Kontext dieses Anrufs,
-  verlangen Zusammenfassung statt Rohtext und lassen die Unterfelder von `context` nur fuellen,
-  wenn der Anruf sie braucht, ohne das `briefing` zu wiederholen (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing`,
+  nennen als Inhalt eine Zusammenfassung statt Rohtext und sehen `context` nur fuer das vor,
+  was im `briefing` fehlt, jedes Unterfeld ist freiwillig (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing`,
   `src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`).
   Werkzeugtext (place_call): "Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone."
-  Werkzeugtext (place_call): "SUMMARISE instead of copying in raw."
+  Werkzeugtext (place_call): "A summary, not a raw copy."
   Werkzeugtext (place_call): "Only so the agent can state why it calls: 1-3 sentences, not a copy of the chat."
   Jedes Unterfeld von `context` nennt in seiner Beschreibung einen engen Zweck (wozu der Agent
   es im Gespraech braucht) statt einer offenen Sammelkategorie (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`);
   die Notwendigkeit je Feld begruendet das Werkzeug-Inventar.
-  Werkzeugtext (place_call): "Optional structured BACKGROUND, only for what the briefing lacks: fill a subfield only when this call needs it."
+  Werkzeugtext (place_call): "Optional structured BACKGROUND, only for what the briefing lacks; every subfield is optional."
 - Was dagegen spricht: die Begrenzung steht nur in den Beschreibungen, das Schema erzwingt sie
   nicht. `context` besteht als zweites optionales Feld mit fuenf Unterfeldern neben dem
   `briefing` fort; der Abschnitt verlangt "Design the input schema to limit data collection by
@@ -513,8 +513,9 @@ Gegenstand: das optionale Mandat von `place_call`. Mit ihm darf der Gespraechsag
 selbst zusagen, statt jede Frage als Nachricht zurueckzugeben.
 
 **Wer setzt das Mandat?** Das Modell im Chat, auf Grundlage dessen, was der Nutzer gesagt hat.
-Die Beschreibung verbietet das Erfinden:
-Werkzeugtext (place_call): "Never invent one: take the frame from what the user has already said, otherwise leave the field out."
+Die Server-Anweisungen verlangen, den Rahmen nur aus den Worten des Nutzers zu nehmen
+(`src/mcp/mcp-server-info.js#WORKING_RULES`), die Feldbeschreibung nennt genau das als Inhalt:
+Werkzeugtext (place_call): "Contains only what the user has said."
 Das Modell, das vor dem Anruf ein Hintergrund-Briefing erstellt, bekommt im Mandat nur Rahmen und
 Reihenfolge angeboten (`src/elevenlabs/precall-briefing.js#briefingTool`). Ob das Modell im Chat
 den Rahmen nur aus den Worten des Nutzers nimmt, prueft der Server nicht - er kann es nicht sehen.
@@ -652,7 +653,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
   danach keine Zeilen mehr (Lücken 11 und 12 in Teil C, erledigt).
 - Eingangs-Eintraege erneut lesen, ohne Markierungen zu aendern: `check_inbox` mit
   `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
-  Werkzeugtext (check_inbox): "Re-read entries that were already marked as seen. Changes NO marker."
+  Werkzeugtext (check_inbox): "With true, entries already marked as seen are returned again. Changes NO marker."
 - Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
   Sprache und Stil des Assistenten (`src/kundenkonto/self-service.ts#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
   persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.ts#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
@@ -760,7 +761,7 @@ bestehende Durchsetzung.
    eine Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener
    Messung an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle.
 10. **Auftraggeber-Name nicht identitaetsgeprueft**: der Name im Offenlegungssatz stammt aus
-    dem Profil des Login-Anbieters (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
+    dem Profil des Login-Anbieters (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) bzw. aus Freitext im
     Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
     Anrufe ist die Karte (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`). Klauseln: "impersonation",
     "Identity theft, impersonation".
@@ -917,7 +918,7 @@ src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MA
 src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
-src/kundenkonto/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
+src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
@@ -962,22 +963,22 @@ genannten Werkzeugs im echten `tools/list` (HTTP `/mcp` und, wo registriert, std
 place_call | Which destinations are allowed is decided by the server through its safety gates
 get_call_status | duration and the last transcript lines
 get_call_result | This tool NEVER returns the raw transcript
-place_call | SUMMARISE instead of copying in raw.
+place_call | A summary, not a raw copy.
 place_call | Only so the agent can state why it calls: 1-3 sentences, not a copy of the chat.
 place_call | Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone.
-place_call | Optional structured BACKGROUND, only for what the briefing lacks: fill a subfield only when this call needs it.
+place_call | Optional structured BACKGROUND, only for what the briefing lacks; every subfield is optional.
 place_call | Sensitive details only as needed.
 place_call | Not for telemarketing, unsolicited advertising or political campaign calls.
 place_call | NO secrets, passwords or payment data.
 place_call | NO secrets/passwords/payment data.
 place_call | Starts a real phone call by the AI agent to a phone number, pursuing the given objective, and is NOT reversible once placed; billed per minute to the caller's account.
 place_call | it is read out VERBATIM to the called party right after the disclosure
-place_call | Never invent one: take the frame from what the user has already said, otherwise leave the field out.
+place_call | Contains only what the user has said.
 place_call | Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal.
 place_call | In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only.
 place_call | Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance.
 place_call | Set it to false ONLY when the user explicitly does not want that transcript kept.
-check_inbox | Re-read entries that were already marked as seen. Changes NO marker.
+check_inbox | With true, entries already marked as seen are returned again. Changes NO marker.
 get_agent_status | the status of the phone agent with these fields: number
 get_agent_number | Returns the phone number of the phone agent.
 WERKZEUGZITAT-END -->

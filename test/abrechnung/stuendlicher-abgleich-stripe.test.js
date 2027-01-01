@@ -11,7 +11,7 @@ import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 
-const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestStore }, { jetztMs }, nummernEingang, speicher, { numberProvisioning }] = await importNachUmgebung(
+const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestStore }, { jetztMs }, nummernEingang, { numberProvisioning }] = await importNachUmgebung(
   {},
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.js"),
@@ -19,7 +19,6 @@ const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestSto
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),
   () => import("../../src/nummern/eingang.ts"),
-  () => import("../../src/store/eingang.js"),
   () => import("../../src/telephony/registry.ts"),
 );
 const { nummernFreigabe, runNummernAbgleich } = nummernEingang;
@@ -180,7 +179,6 @@ function telnyxKaufweg(store) {
     handleProvisionJob,
     resolveProvisionRetry,
     audit: () => {},
-    classifyQueuedProvisioningJobs: speicher.classifyQueuedProvisioningJobs,
   });
 }
 

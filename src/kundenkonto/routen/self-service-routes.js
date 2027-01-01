@@ -54,16 +54,8 @@ import {
   gesprocheneMinuten,
   voiceMinutesOf,
 } from "../../billing/eingang.ts";
-import {
-  cookieAttrs,
-  KAUF_COOKIE,
-  LOGIN_ROUTE,
-  readSignedCookie,
-  resolveWebSession,
-  setzeSitzungsCookie,
-  signValue,
-  webAuthOderBesucher,
-} from "../web-auth.js";
+import { LOGIN_ROUTE, resolveWebSession, webAuthOderBesucher } from "../web-auth.js";
+import { KAUF_COOKIE, readSignedCookie, setCookies, setzeSitzungsCookie, signValue } from "../sitzungs-cookie.ts";
 import { newestAccountIfUnanimousEmail } from "../konten-ablage.ts";
 import { betreiberKennzeichen } from "../betreiber.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
@@ -398,7 +390,7 @@ async function starteEigeneKasse(dienste, req, res) {
 
 function kasseAusgeben(req, res, { config, session, locale }) {
   const kauf = signValue(session.sessionId, config.auth.sessionSecret);
-  res.append("Set-Cookie", cookieAttrs(KAUF_COOKIE, kauf, KAUF_COOKIE_TTL_S));
+  setCookies(res, [[KAUF_COOKIE, kauf, KAUF_COOKIE_TTL_S]]);
   const publishableKey = config.billing.stripePublishableKey;
   const email = req.tenant?.email ?? null;
   res.json({

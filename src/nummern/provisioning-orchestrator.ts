@@ -6,11 +6,9 @@ import {
   stelleTakt,
 } from "../utils/eingang.ts";
 import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB, STRIPE_KUNDE_JOB, type Nummernauftrag } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store/eingang.js";
 import {
   makeProvisioningAbgleich,
-  type Besitzlage,
-  type Einteilbar,
+  type AbgleichSpeicher,
 } from "./provisioning-abgleich.ts";
 import {
   makeProvisioningAusloeser,
@@ -38,7 +36,7 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
   };
 };
 
-type Speicher = AusloeserDeps["store"] & VergabeDeps["store"] & { besitzLage?: () => Promise<Besitzlage> };
+type Speicher = AusloeserDeps["store"] & VergabeDeps["store"] & LaufAbhaengigkeiten["store"] & AbgleichSpeicher;
 
 type StripeKundeHandler = (kunde: string) => unknown;
 
@@ -63,10 +61,6 @@ interface Abhaengigkeiten {
   handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
   resolveProvisionRetry: AusloeserDeps["resolveProvisionRetry"];
   audit: AusloeserDeps["audit"];
-  classifyQueuedProvisioningJobs: (
-    zustand: Einteilbar,
-    eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
-  ) => { close: Nummernauftrag[]; hold: { job: Nummernauftrag; reason: string }[]; redrive: Nummernauftrag[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
   stripeKundeHandler?: StripeKundeHandler | null;
 }
@@ -94,11 +88,9 @@ export function makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
   stripeKundeHandler: anfangsHandler = null,
 }: Abhaengigkeiten): Orchestrator {
-  const bereiche = speicherBereiche(store);
   let gestoppt = false;
   let stripeKundeHandler = anfangsHandler;
 
@@ -109,14 +101,13 @@ export function makeProvisioningOrchestrator({
 
   const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
     store,
-    bereiche,
     metering,
     stelleEin,
     jetzt: jetztMs,
   });
 
   const runProvisioningDrain = makeProvisioningLauf({
-    bereiche,
+    store,
     config,
     queue,
     metering,
@@ -140,7 +131,6 @@ export function makeProvisioningOrchestrator({
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
     config,
     store,
-    bereiche,
     resolveProvisionRetry,
     audit,
     settleDueNumberMonthMeters,
@@ -153,8 +143,6 @@ export function makeProvisioningOrchestrator({
   const reconcileOrphanedProvisioning = makeProvisioningAbgleich({
     store,
     config,
-    bereiche,
-    classifyQueuedProvisioningJobs,
     redriveProvisioningJobs,
     jetzt: jetztMs,
   });

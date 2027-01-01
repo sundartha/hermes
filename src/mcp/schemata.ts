@@ -113,7 +113,7 @@ export const INBOX_OUTPUT = { entries: z.array(INBOX_ENTRY), remaining: z.number
 const INCLUDE_SEEN_FIELD = z
   .boolean()
   .optional()
-  .describe("Re-read entries that were already marked as seen. Changes NO marker.");
+  .describe("With true, entries already marked as seen are returned again. Changes NO marker.");
 
 const OPEN_QUESTIONS_FIELD = z
   .array(z.string())
@@ -128,7 +128,7 @@ function mandateFields() {
       .string()
       .optional()
       .describe(
-        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Phrase it concretely enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Never invent one: take the frame from what the user has already said, otherwise leave the field out. In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only. Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal. Hard prohibitions do NOT belong here, they belong in constraints.",
+        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Concrete enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Contains only what the user has said. In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only. Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal. Hard prohibitions belong in constraints.",
       ),
     fallback_order: z
       .string()
@@ -144,7 +144,7 @@ function mandateField() {
     .object(mandateFields())
     .optional()
     .describe(
-      "Optional advance MANDATE: the frame within which the agent may decide ITSELF in the conversation, instead of returning every question as a message. Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance. Ask the user about their frame when an appointment or price question is to be expected in the call; without a mandate the agent can only answer 'When suits you?' with 'I will pass that on'. In a conflict with constraints, constraints ALWAYS win.",
+      "Optional advance MANDATE: the frame within which the agent may decide ITSELF in the conversation, instead of returning every question as a message. Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance. Useful when an appointment or price question is to be expected in the call; without a mandate the agent can only answer 'When suits you?' with 'I will pass that on'. In a conflict with constraints, constraints take precedence.",
     );
 }
 
@@ -181,7 +181,7 @@ function contextField() {
     .object(contextFields())
     .optional()
     .describe(
-      "Optional structured BACKGROUND, only for what the briefing lacks: fill a subfield only when this call needs it. The agent speaks as the principal's personal AI assistant, NEVER as you. NO secrets; sensitive details only as needed.",
+      "Optional structured BACKGROUND, only for what the briefing lacks; every subfield is optional. The agent speaks as the principal's personal AI assistant. NO secrets; sensitive details only as needed.",
     );
 }
 
@@ -193,19 +193,19 @@ function recipientNameField() {
 }
 
 const OPENING_SENTENCE_BESCHREIBUNG =
-  "The reason for the call as exactly ONE complete declarative sentence in the language of the call, first person, starting with the equivalent of 'I am calling to ...' or 'I am calling because ...'. Hermes speaks it VERBATIM inside its greeting, right after 'Hey, it's Hermes, your AI assistant.' (call to the user's own number) or after 'Hello, this is Hermes.' and before the AI disclosure (anyone else), so it must fit both. NO greeting, NO introduction, NO mention of AI, NO prices or promises, NO second sentence, NO question mark - use an indirect question ('I am calling to ask whether ...') ONLY if you need their answer before you go on. At most 200 characters, no square brackets or braces. Good: 'I am calling to book a men's haircut for Saturday morning.', 'I am calling to ask whether you have time tomorrow at eight.', 'I am calling about the latest news.' Bad: 'Do you have time tomorrow at eight?', 'Hi, this is Max's assistant.', 'Book an appointment'. Hermes never writes or replaces it.";
+  "The reason for the call as exactly ONE complete declarative sentence in the language of the call, first person, starting with the equivalent of 'I am calling to ...' or 'I am calling because ...'. Hermes speaks it VERBATIM inside its greeting, right after 'Hey, it's Hermes, your AI assistant.' (call to the user's own number) or after 'Hello, this is Hermes.' and before the AI disclosure (anyone else), so it must fit both. NO greeting, NO introduction, NO mention of AI, NO prices or promises, NO second sentence, NO question mark; an indirect question ('I am calling to ask whether ...') fits when the agent needs their answer before it goes on. At most 200 characters, no square brackets or braces. Good: 'I am calling to book a men's haircut for Saturday morning.', 'I am calling to ask whether you have time tomorrow at eight.', 'I am calling about the latest news.' Bad: 'Do you have time tomorrow at eight?', 'Hi, this is Max's assistant.', 'Book an appointment'. Hermes never writes or replaces it.";
 
 export function placeCallRequestSchema(): z.ZodRawShape {
   return {
     to: z
       .string()
       .describe(
-        "Take the destination number over EXACTLY as the user gave it - copy the digits character by character, NEVER convert them or reshape them into E.164 (reshaping introduces digit errors; the server normalises deterministically). A national notation with a leading 0 is resolved by the server via the user's home country; international destinations need +XX/00XX - if a number looks like a foreign national format, ask the user for the international notation instead of guessing. Checked server-side by the safety gates (permission profile/allowlist, denylist, country).",
+        "The destination number exactly as the user gave it, digit by digit and in the same notation. The server normalises it: a national notation with a leading 0 is resolved via the user's home country, an international destination needs +XX or 00XX. Checked server-side by the safety gates (permission profile/allowlist, denylist, country).",
       ),
     objective: z
       .string()
       .describe(
-        "The goal of the call as ONE first-person sentence from the perspective of the calling assistant - the agent works towards it in the conversation; it is not spoken as the greeting (that is opening_sentence). Phrase it the way a human states their concern, e.g. 'I would like to book a men's haircut for Max on Saturday morning.' NO bare-infinitive stub like 'Book an appointment'. ALWAYS name a concrete topic/occasion when it is known; if the topic itself is still unknown, ask the user FIRST, instead of sending off a vague task - a single missing detail is not a reason to ask, it belongs in the briefing or stays open. Background and details do NOT belong here, they belong in the briefing.",
+        "The goal of the call as ONE first-person sentence from the perspective of the calling assistant - the agent works towards it in the conversation; it is not spoken as the greeting (that is opening_sentence). Worded the way a human states their concern, e.g. 'I would like to book a men's haircut for Max on Saturday morning.' A full sentence that names the concrete topic or occasion, not a stub like 'Book an appointment'. Background and details belong in the briefing.",
       ),
     opening_sentence: openingSentenceSchema().describe(OPENING_SENTENCE_BESCHREIBUNG),
     recipient_name: recipientNameField(),
@@ -213,7 +213,7 @@ export function placeCallRequestSchema(): z.ZodRawShape {
       .string()
       .optional()
       .describe(
-        "Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone. SUMMARISE instead of copying in raw. NO secrets, passwords or payment data. Sensitive details only as needed. Write only what you KNOW: never script an answer for a detail you are missing. For each gap, decide: could you answer it yourself during the call from your own tools and context? Then leave the gap open and declare that in one line. Can only the principal know it? Then write the honest line that they will get back on it. Can anyone look it up? Then write nothing. The agent speaks as the principal's personal AI assistant, not as you; phrase the context from their perspective.",
+        "Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone. A summary, not a raw copy. NO secrets, passwords or payment data. Sensitive details only as needed. Contains only what is known; an open detail is named as open. The agent speaks as the principal's personal AI assistant, and the context is worded from the principal's perspective.",
       ),
     constraints: z
       .string()
@@ -254,7 +254,7 @@ function ergebnisSpracheField() {
     .optional()
     .describe(
       "The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
-        "ALWAYS pass it: it is the language of the result texts (summary, answer of the other party and next steps). " +
+        "It is the language of the result texts (summary, answer of the other party and next steps). " +
         "Without it they come in English. It does not change the language of the call. " +
         "A malformed code is REJECTED with an error.",
     );
@@ -279,7 +279,7 @@ export function awaitCallEventInputSchema(): z.ZodRawShape {
       .string()
       .optional()
       .describe(
-        "The event_id you last handled. Pass it so you do not receive the same question twice.",
+        "The event_id of the question answered last. With it, the same question is not returned twice.",
       ),
     language: ergebnisSpracheField(),
   };
@@ -294,7 +294,7 @@ export function answerConsultInputSchema(begriffe: { CONSULT_ANSWER_MODE: { WORK
       .enum([answerMode.WORKING, answerMode.FINAL])
       .optional()
       .describe(
-        '"working" = acknowledge immediately, no answers needed. "final" (default) = the answer.',
+        '"working" = acknowledgement without answers. "final" (default) = the answer.',
       ),
     answers: z
       .array(z.string())
