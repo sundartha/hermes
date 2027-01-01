@@ -4,6 +4,7 @@ export async function oeffneSpeicherAn(modul) {
   const { macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
   const { macheRueckfragedaten } = await import("../../src/consult/eingang.ts");
+  const { macheAbrechnungsdaten } = await import("../../src/billing/eingang.ts");
   const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
   const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, schreibvorgaenge, schreibreihe, wache, eigeneKennung } = modul;
   const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern });
@@ -11,5 +12,6 @@ export async function oeffneSpeicherAn(modul) {
   const nummerndaten = macheNummerndaten({ ...modul, ...anrufdaten, lesend, schreibend, kundendaten });
   const rueckfragedaten = macheRueckfragedaten({ lesend });
   const betriebsdaten = macheBetriebsdaten({ lesend, eigeneKennung });
-  return { ...modul, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten };
+  const abrechnungsdaten = macheAbrechnungsdaten({ runner: lesend, schreiber: schreibend });
+  return { ...modul, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten, ...abrechnungsdaten };
 }

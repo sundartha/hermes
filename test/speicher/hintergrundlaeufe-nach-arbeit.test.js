@@ -692,6 +692,16 @@ test("Sprachminuten: der Nachbuchlauf findet genau die offenen Anrufe von zwei d
   ]);
 });
 
+test("Sprachminuten: einen beendeten Anruf, den niemand angenommen hat, bucht der Nachbuchlauf nicht nach, den angenommenen daneben schon", async () => {
+  const welt = await datenbankMitKunden(1);
+  const endeIso = iso(T - STUNDE_MS);
+  const nieAngenommen = await anrufAnlegen(welt, kunde(0));
+  await imKunden(welt.db, kunde(0), ["UPDATE call SET status = 'failed', failure_reason = 'no-answer', ended_at = $1 WHERE id = $2", [endeIso, nieAngenommen.id]]);
+  const angenommen = await gesprochenerAnruf(welt, { tenantId: kunde(0), endeIso, ereignis: false });
+
+  assert.deepEqual(sprachOffen((await offeneSprachminutenLesen(welt, T)).ergebnis), [[kunde(0), angenommen.id, false]]);
+});
+
 test("Sprachminuten: der Lauf liefert offene Anrufe, bis sie abgerechnet sind, und keinen von vor mehr als 72 Stunden", async () => {
   const welt = await datenbankMitKunden(WENIGE);
   const A = kunde(2);

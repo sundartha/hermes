@@ -181,3 +181,87 @@ for (const [fall, meldung, erwartet] of [
   test(`Kostenmeldung von Telnyx: ${fall}`, () => {
     assert.deepEqual(telnyxWebhookEvents.parseKostenmeldung(meldung), erwartet);
   });
+
+const OHNE_AUSSAGE = { ereignis: null, callControlId: null };
+
+for (const { fall, meldung, erwartet } of [
+  { fall: "JSON null sagt nichts aus", meldung: null, erwartet: OHNE_AUSSAGE },
+  { fall: "ein bloßer Text sagt nichts aus", meldung: "x", erwartet: OHNE_AUSSAGE },
+  { fall: "data null sagt nichts aus", meldung: { data: null }, erwartet: OHNE_AUSSAGE },
+  { fall: "data als Text sagt nichts aus", meldung: { data: "x" }, erwartet: OHNE_AUSSAGE },
+  {
+    fall: "ein Auflegen neben statt in data zählt nicht",
+    meldung: { event_type: "call.hangup", payload: { call_control_id: "cc_1" } },
+    erwartet: OHNE_AUSSAGE,
+  },
+  {
+    fall: "ein Auflegen neben einem unlesbaren data zählt nicht",
+    meldung: { data: "x", event_type: "call.hangup", payload: { call_control_id: "cc_1" } },
+    erwartet: OHNE_AUSSAGE,
+  },
+  { fall: "ein Auflegen mit payload null nennt keine Leitung", meldung: { data: { event_type: "call.hangup", payload: null } }, erwartet: { ereignis: "aufgelegt", callControlId: null } },
+  { fall: "ein Auflegen mit Text als payload nennt keine Leitung", meldung: { data: { event_type: "call.hangup", payload: "x" } }, erwartet: { ereignis: "aufgelegt", callControlId: null } },
+  {
+    fall: "ein Auflegen in einer Liste zählt als Auflegen",
+    meldung: { data: { event_type: ["call.hangup"], payload: { call_control_id: "cc_1" } } },
+    erwartet: { ereignis: "aufgelegt", callControlId: "cc_1" },
+  },
+  {
+    fall: "eine Zahl als Leitungskennung bleibt erhalten",
+    meldung: { data: { event_type: "call.hangup", payload: { call_control_id: 5 } } },
+    erwartet: { ereignis: "aufgelegt", callControlId: 5 },
+  },
+])
+  test(`Steuer-Meldung von Telnyx in unerwarteter Form: ${fall}`, () => {
+    assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent(meldung), erwartet);
+  });
+
+for (const { fall, meldung, erwartet } of [
+  { fall: "eine leere Meldung nennt keinen Status", meldung: {}, erwartet: { status: undefined, diagnostics: {} } },
+  { fall: "ein bloßer Text nennt keinen Status", meldung: "x", erwartet: { status: undefined, diagnostics: {} } },
+  { fall: "eine Liste nennt keinen Status", meldung: [], erwartet: { status: undefined, diagnostics: {} } },
+  { fall: "der Status null bleibt null", meldung: { CallStatus: null }, erwartet: { status: null, diagnostics: {} } },
+  {
+    fall: "ein doppelt gesendeter Status bleibt eine Liste",
+    meldung: { CallStatus: ["completed", "busy"] },
+    erwartet: { status: ["completed", "busy"], diagnostics: {} },
+  },
+  {
+    fall: "die Dauer als Zahl gilt wie der Text",
+    meldung: { CallStatus: "completed", CallDuration: 45 },
+    erwartet: { status: "completed", diagnostics: { callDurationS: 45 } },
+  },
+  {
+    fall: "bei doppelt gesendeter Dauer gilt die erste",
+    meldung: { CallStatus: "completed", CallDuration: ["45", "46"] },
+    erwartet: { status: "completed", diagnostics: { callDurationS: 45 } },
+  },
+])
+  test(`Statusmeldung von Telnyx in unerwarteter Form: ${fall}`, () => {
+    assert.deepEqual(telnyxWebhookEvents.parseLifecycleEvent(meldung), erwartet);
+  });
+
+for (const meldung of [null, undefined])
+  test(`Statusmeldung von Telnyx: ist der Rumpf ${meldung}, scheitert das Lesen, statt einen Anruf ohne Status zu melden`, () => {
+    assert.throws(() => telnyxWebhookEvents.parseLifecycleEvent(meldung));
+  });
+
+for (const { fall, meldung, erwartet } of [
+  { fall: "JSON null ist keine Kostenmeldung", meldung: null, erwartet: null },
+  { fall: "data als Text ist keine Kostenmeldung", meldung: { data: "x" }, erwartet: null },
+  {
+    fall: "Kosten neben statt in data sind keine Kostenmeldung",
+    meldung: { event_type: "call.cost", payload: { call_control_id: "cc_a", total_cost: "0.0421" } },
+    erwartet: null,
+  },
+  { fall: "ein Kostenereignis in einer Liste ist keine Kostenmeldung", meldung: { data: { event_type: ["call.cost"] } }, erwartet: null },
+  { fall: "mit payload null fehlt der Betrag", meldung: { data: { event_type: "call.cost", payload: null } }, erwartet: KEIN_BETRAG },
+  { fall: "mit Text als Kostenteilen fehlt der Betrag", meldung: kostenmeldung({ cost_parts: "x" }), erwartet: KEIN_BETRAG },
+  { fall: "mit einem Kostenteil null fehlt der Betrag", meldung: kostenmeldung({ cost_parts: [null] }), erwartet: KEIN_BETRAG },
+  { fall: "mit einer Zahl als Status fehlt der Betrag", meldung: kostenmeldung({ status: 5 }), erwartet: KEIN_BETRAG },
+  { fall: "ein Formular mit unlesbarem data zählt trotzdem", meldung: formular({ data: "x", "CallCost[cc_a]": "0.0421" }), erwartet: betrag(42_100) },
+  { fall: "ein doppelt gesendeter Betrag im Formular fehlt", meldung: formular({ "CallCost[cc_a]": ["0.0052", "0.0014"] }), erwartet: KEIN_BETRAG },
+])
+  test(`Kostenmeldung von Telnyx in unerwarteter Form: ${fall}`, () => {
+    assert.deepEqual(telnyxWebhookEvents.parseKostenmeldung(meldung), erwartet);
+  });

@@ -16,3 +16,16 @@ test("Telnyx Wiedergabe-Status: nur ein vorhandener Status wird gelesen, fehlend
     assert.equal(webhookEvents("telnyx").parseWiedergabeStatus(koerper), erwartet, name);
   }
 });
+
+for (const { fall, meldung, status } of [
+  { fall: "JSON null nennt keinen Status", meldung: null, status: null },
+  { fall: "data null nennt keinen Status", meldung: { data: null }, status: null },
+  { fall: "data als Text nennt keinen Status", meldung: { data: "x" }, status: null },
+  { fall: "payload null nennt keinen Status", meldung: { data: { payload: null } }, status: null },
+  { fall: "payload als Text nennt keinen Status", meldung: { data: { payload: "x" } }, status: null },
+  { fall: "ein Status neben statt in data zählt nicht", meldung: { payload: { status: "completed" } }, status: null },
+  { fall: "eine Zahl als Status bleibt erhalten", meldung: { data: { payload: { status: 5 } } }, status: 5 },
+])
+  test(`Wiedergabe-Meldung von Telnyx in unerwarteter Form: ${fall}`, () => {
+    assert.equal(webhookEvents("telnyx").parseWiedergabeStatus(meldung), status);
+  });

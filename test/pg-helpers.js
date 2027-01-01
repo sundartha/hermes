@@ -14,6 +14,7 @@ import { eigeneKennung, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { macheRueckfragedaten } from "../src/consult/eingang.ts";
+import { macheAbrechnungsdaten } from "../src/billing/eingang.ts";
 import { macheBetriebsdaten } from "../src/betrieb/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
@@ -258,7 +259,8 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
     fristMs: einstellungenFristMs,
   });
   const betriebsdaten = macheBetriebsdaten({ lesend: leseVerbindung, eigeneKennung: kennungLesen });
-  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten };
+  const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung, schreiber: schreibVerbindung });
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten, ...abrechnungsdaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;
