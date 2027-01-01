@@ -5,6 +5,7 @@ import type { WacheRegister } from "./typen.ts";
 
 export { macheAnrufAnlegen } from "./anruf-anlegen.ts";
 export { zeilenZuAnrufen } from "./anruf-lesen.ts";
+export { hoechstdauerAmAnruf } from "./hoechstdauer-sql.ts";
 
 interface Anrufzugriffe {
   uebernimmAnruf: Anrufwege["uebernehmen"];

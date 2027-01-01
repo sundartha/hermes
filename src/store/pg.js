@@ -60,7 +60,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     getCalendar: macheKalenderSql({ runner }).liste,
 
     newId: ops.newId,
-    schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
 
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),

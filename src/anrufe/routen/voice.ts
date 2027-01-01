@@ -241,7 +241,7 @@ interface InboundLeg {
 
 interface InboundPfad {
   kostenprofil: string;
-  weg: string;
+  weg: EingehendAnfrage["weg"];
   antworte: (fall: { res: Antwort; call: Anruf; locale: Sprachtexte }, deps: VoiceDeps) => Promise<void>;
 }
 
@@ -735,7 +735,7 @@ async function antworteAufTelnyxMeldung(req: Aufruf, res: Antwort, deps: VoiceDe
   else await antworteAufVorspannEreignis(req, res, deps);
 }
 
-async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {
+async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: EingehendAnfrage["weg"] }, deps: VoiceDeps): Promise<Anruf | null> {
   const callerIsOwner = calleeIsOwner({ to: normNum(leg.from), ownNumber: await deps.store.tenantPrivateNumber(leg.tenantId) });
   const call = await deps.store.beanspruecheEingehend({ felder: { ...leg, maxDurationS, callerIsOwner }, tenantId: leg.tenantId, weg });
   if (call) zaehleAnrufGestartet("inbound");

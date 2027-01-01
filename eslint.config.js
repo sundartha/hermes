@@ -36,7 +36,7 @@ const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "consu
 const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "conversation", "*/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
-const SPEICHER_QUELLEN = SPEICHER_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`);
+const SPEICHER_QUELLEN = [...SPEICHER_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`), `src/anrufe/*-sql.${ENDUNGEN}`];
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
 export const HERMES_REGELN_DATEI = new URL("./tools/eslint-rules/index.js", import.meta.url);
 const QUELLTEXT_BESTAND = "tools/basis/quelltext-als-text.json";
@@ -275,6 +275,7 @@ const SPEICHER_FASSADE = {
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
     { datei: "src/anrufdaten/anruf-anlegen.ts", fabrik: "macheAnrufAnlegen" },
+    { datei: "src/anrufe/eingang.ts", fabrik: "macheAnrufedaten" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
     { datei: "src/consult/eingang.ts", fabrik: "macheRueckfragedaten" },
     { datei: "src/posteingang/eingang.ts", fabrik: "machePosteingangsdaten" },
@@ -595,7 +596,7 @@ const dateiBloecke = [
   },
   {
     name: "transaktion-nur-ueber-die-hilfe",
-    files: [...SPEICHER_ORDNER, "kundenkonto", "elevenlabs"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
+    files: [...SPEICHER_QUELLEN, ...["kundenkonto", "elevenlabs"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`)],
     plugins: { "hermes-transaktion": { rules: { "nur-ueber-die-hilfe": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-transaktion/nur-ueber-die-hilfe": [
