@@ -11,10 +11,10 @@ Antworten von Hermes werden langsam; Aufrufer und Dashboard merken Verzögerung.
 1. In Grafana unter „Explore“ die zehn langsamsten Routen abfragen, in Millisekunden:
 
    ```promql
-   topk(10, histogram_quantile(0.95, sum by (le, route) (rate(hermes_http_server_duration_milliseconds_bucket[5m]))))
+   topk(10, histogram_quantile(0.95, sum by (le, route) (rate(hermes_http_server_duration_milliseconds_bucket{instance=~"srv-d8m0fhflk1mc73bno570-.+"}[5m]))))
    ```
 
-   Wie der Alarm zählt die Abfrage Produktion und Staging zusammen. Nur die Produktion zeigt sie mit `{instance=~"srv-d8m0fhflk1mc73bno570-.+"}` vor `[5m]`. Im Dashboard zeigt das Panel „HTTP-Anfragen je Route“, wie oft die Routen vorkommen, „Anfragen ohne Route“ den Anteil ohne Express-Muster.
+   Im Dashboard zeigt das Panel „HTTP-Anfragen je Route“, wie oft die Routen vorkommen, „Anfragen ohne Route“ den Anteil ohne Express-Muster.
 2. Prüfen, ob gleichzeitig `eventloop-p99`, `db-pool-wartend` oder `anbieter-fehlerquote` feuern; dann ist deren Seite die Ursache.
 3. Render-Logs des Dienstes auf Fehler und Neustarts ansehen.
 

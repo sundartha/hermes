@@ -4,7 +4,7 @@ Regel: `docs/betrieb/grafana/betriebsregeln.json`, Eintrag `heartbeat-fehlt` (Sc
 
 ## Symptom
 
-Von Hermes kommen keine Messwerte mehr an: Der Dienst steht, hängt oder sein Messexport ist unterbrochen. Solange das so ist, schweigen auch die übrigen Regeln.
+Von der Produktion kommen keine Messwerte mehr an: Der Dienst steht, hängt oder sein Messexport ist unterbrochen. Solange das so ist, schweigen auch die übrigen Regeln.
 
 ## Prüfen
 
