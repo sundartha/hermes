@@ -14,7 +14,9 @@ const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
+const ABRECHNUNG_UEBER_ALLE_KUNDEN = "src/billing/ueber-alle-kunden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
+  ABRECHNUNG_UEBER_ALLE_KUNDEN,
   NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
   "src/store/anruf-stand-sql.ts",
@@ -24,13 +26,12 @@ const LESER_UEBER_ALLE_KUNDEN = [
   "src/store/kundenkennzahlen-sql.ts",
   "src/store/kundenmail-sql.ts",
   "src/store/leitung-auflegen-sql.ts",
-  "src/store/offene-sprachminuten-sql.ts",
   INNENTEIL,
   "src/store/tagessummen-sql.ts",
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", START];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/billing/eingang.ts", START];
 
 const karte = karteAus(echteKarte());
 
@@ -70,9 +71,11 @@ for (const von of GESPERRTE_WEGE) {
   });
 }
 
-test(`Lesen über alle Kunden: bei den Nummern darf nur ${NUMMERN_UEBER_ALLE_KUNDEN} die Funktion importieren`, () => {
-  assert.deepEqual(alleBefunde(NUMMERN_UEBER_ALLE_KUNDEN, UEBER_ALLE_KUNDEN), []);
-});
+for (const von of [NUMMERN_UEBER_ALLE_KUNDEN, ABRECHNUNG_UEBER_ALLE_KUNDEN]) {
+  test(`Lesen über alle Kunden: ${von} darf die Funktion importieren`, () => {
+    assert.deepEqual(alleBefunde(von, UEBER_ALLE_KUNDEN), []);
+  });
+}
 
 test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummern, Sprachminuten, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
