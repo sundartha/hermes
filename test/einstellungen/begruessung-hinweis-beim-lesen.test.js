@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { withInboundNotice } from "../../src/i18n/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -94,14 +93,14 @@ test("Kriterium 10: steht in settings.greeting ein Text ohne KI-Hinweis, zeigt d
 
 test("Kriterium 10: auch der Kundenkontext und die Kundenlesung liefern die Begrüßung ohne Hinweis mit vorangestelltem Hinweis", async () => {
   const { db, runner, tenant } = await neueDatenbankMitKunde();
-  const bereiche = speicherBereiche(await instanz(runner));
+  const speicher = await instanz(runner);
   await begruessungPerSql(db, tenant, OHNE_HINWEIS);
 
-  const kontext = await bereiche.mandant.tenantContext(tenant);
-  const kunde = await bereiche.mandant.kunde(tenant);
+  const kontext = await speicher.tenantContext(tenant);
+  const kunde = await speicher.kunde(tenant);
 
-  pruefeHinweisVorn(kontext.settings.greeting, "mandant.tenantContext");
-  pruefeHinweisVorn(kunde.settings.greeting, "mandant.kunde");
+  pruefeHinweisVorn(kontext.settings.greeting, "tenantContext");
+  pruefeHinweisVorn(kunde.settings.greeting, "kunde");
 });
 
 test("Kriterium 10: der Start schreibt die Begrüßung nicht nach, die Zeile behält den Text des Kunden", async () => {

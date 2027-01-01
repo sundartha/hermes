@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SUBSCRIPTION_PATCH_FIELDS } from "../../src/store/eingang.js";
+import { SUBSCRIPTION_PATCH_FIELDS } from "../../src/begriffe/eingang.ts";
 import { makePgStore, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 
 const mandantFuer = (feld) => `user_abo_feld_${feld}`;

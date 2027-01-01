@@ -94,7 +94,7 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; Kunde, Konto, Profil und Einstellungen liegen in `src/kundendaten`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
         "src/db/"

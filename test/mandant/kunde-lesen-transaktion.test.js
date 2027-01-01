@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { legeMandantAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -58,7 +57,7 @@ const WEGE = [
   },
   {
     name: "Speichern des Namens",
-    weg: (tenantId) => speicherBereiche(speicher).mandantProfil.identitaetSetzen(tenantId, { firstName: "Grace", lastName: "Hopper" }),
+    weg: (tenantId) => speicher.identitaetSetzenFallsLeer(tenantId, { firstName: "Grace", lastName: "Hopper" }),
     wirkung: spalte("owner_name"),
     erwartet: "Grace Hopper",
   },

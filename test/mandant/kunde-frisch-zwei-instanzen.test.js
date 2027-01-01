@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
@@ -122,19 +121,17 @@ test("Kriterium 1: ändert A im Portal eigene Nummer und Einstellungen, zeigt da
 
 test("Kriterium 1: setzt A Name, Land und Zeitzone, liefern die Leser auf B beim nächsten Lesen die Werte von A", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  const bereicheB = speicherBereiche(b);
-  assert.equal((await bereicheB.mandant.kunde(tenant)).country, "DE", "Ausgangslage: B hat den Kunden schon gelesen");
-  assert.equal((await bereicheB.mandant.tenantContext(tenant)).firstName ?? "", "", "Ausgangslage: B kennt noch keinen Vornamen");
+  assert.equal((await b.kunde(tenant)).country, "DE", "Ausgangslage: B hat den Kunden schon gelesen");
+  assert.equal((await b.tenantContext(tenant)).firstName ?? "", "", "Ausgangslage: B kennt noch keinen Vornamen");
 
-  await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Ada", lastName: "Lovelace" });
+  await a.identitaetSetzenFallsLeer(tenant, { firstName: "Ada", lastName: "Lovelace" });
   await a.setTenantGeo(tenant, { country: "US", timezone: "America/New_York" });
 
-  const kontext = await bereicheB.mandant.tenantContext(tenant);
+  const kontext = await b.tenantContext(tenant);
   assert.equal(kontext.ownerName, "Ada Lovelace");
   assert.equal(kontext.firstName, "Ada");
   assert.equal(kontext.settings.agentName, "Hermes");
-  assert.deepEqual(await bereicheB.mandantProfil.tenantGeo(tenant), { country: "US" });
-  const kunde = await bereicheB.mandant.kunde(tenant);
+  const kunde = await b.kunde(tenant);
   assert.equal(kunde.country, "US");
   assert.equal(kunde.timezone, "America/New_York");
   assert.equal(kunde.ownerName, "Ada Lovelace");

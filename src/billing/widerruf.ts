@@ -1,6 +1,5 @@
 import type { Express, RequestHandler } from "express";
 import type { Kundenkontext } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store/eingang.js";
 import type { ZaehleVersuch } from "../utils/eingang.ts";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
 import { makeWiderrufRoutes, type KundenAngaben } from "./widerruf-route.ts";
@@ -11,9 +10,9 @@ const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
     Promise.reject(Object.assign(new Error("Mailversand nicht eingerichtet"), { code: "mail_not_configured" })),
 };
 
-interface Bereiche {
-  konto: { tenantSubscription: ZustellDienste["leseAbo"] };
-  mandant: { tenantContext: (tenantId: string) => Promise<Pick<Kundenkontext, "ownerName">> };
+interface Speicher {
+  tenantSubscription: ZustellDienste["leseAbo"];
+  tenantContext: (tenantId: string) => Promise<Pick<Kundenkontext, "ownerName">>;
 }
 
 export function mountWiderruf({
@@ -30,18 +29,17 @@ export function mountWiderruf({
   mailer: ZustellDienste["mailer"] | null;
   app: Express;
   runner: Runner;
-  store: unknown;
+  store: Speicher;
   zaehleVersuch: ZaehleVersuch;
 }): () => Promise<void> {
-  const { konto, mandant }: Bereiche = speicherBereiche(store);
   const dienste: ZustellDienste = {
     ablage: makeWiderrufAblage(runner),
-    leseAbo: (tenantId) => konto.tenantSubscription(tenantId),
+    leseAbo: (tenantId) => store.tenantSubscription(tenantId),
     mailer: mailer ?? KEIN_MAILVERSAND,
   };
   const lese = async (tenantId: string): Promise<KundenAngaben> => ({
-    ownerName: (await mandant.tenantContext(tenantId)).ownerName,
-    planSlug: (await konto.tenantSubscription(tenantId)).planSlug,
+    ownerName: (await store.tenantContext(tenantId)).ownerName,
+    planSlug: (await store.tenantSubscription(tenantId)).planSlug,
   });
   app.use(makeWiderrufRoutes({ dienste, zaehleVersuch, angaben: { webAuthPendingMw, abrufeJeMinute, lese } }));
   return () => widerrufLauf(dienste);

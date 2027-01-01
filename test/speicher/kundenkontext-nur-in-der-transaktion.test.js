@@ -211,7 +211,7 @@ const WEGE_OHNE_REST = [
   },
   {
     name: "Speichern des Namens",
-    weg: ({ store }, { kunde }) => speicherBereiche(store).mandantProfil.identitaetSetzen(kunde, { firstName: "Grace", lastName: "Hopper" }),
+    weg: ({ store }, { kunde }) => store.identitaetSetzenFallsLeer(kunde, { firstName: "Grace", lastName: "Hopper" }),
     wirkung: kundenspalte("owner_name"),
     erwartet: () => "Grace Hopper",
   },

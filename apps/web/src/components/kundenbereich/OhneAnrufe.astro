@@ -1,23 +1,23 @@
 ---
-// Steht links, solange es keine Anrufe gibt (vorlage/kundenbereich, #neu). Sichtbarkeit: verbinden.js. Den Beispielsatz in der Sprechblase kopiert probe.js.
+// Steht links, solange es keine Anrufe gibt (vorlage/kundenbereich, #neu). Sichtbarkeit: verbinden.js. Die Beispielsätze in den Sprechblasen kopiert ideen.js.
+import "../../styles/kundenbereich/beispiele.css";
 import AssistentWahl from "./AssistentWahl.astro";
+import Sprechblasen from "./Sprechblasen.astro";
 import { t } from "../../lib/i18n.js";
+
+const BEISPIELE = [
+  { text: "konto.probe", kopf: "aphrodite" },
+  { text: "konto.idee2", kopf: "napoleon" },
+  { text: "konto.idee3", kopf: "socrates" },
+];
 ---
 
 <section class="kb-neu" id="kb-ohne-anrufe" aria-labelledby="kb-ohne-anrufe-titel" hidden>
   <h2 id="kb-ohne-anrufe-titel" data-i18n="konto.verbindeTitel">{t("konto.verbindeTitel", "en")}</h2>
   <AssistentWahl class="ist-gross" />
-  <div class="kb-probe">
+  <div class="kb-probe" id="kb-probe">
     <p data-i18n="konto.probeText">{t("konto.probeText", "en")}</p>
-    <div class="kb-idee">
-      <q id="kb-probe-satz" data-i18n="konto.probe">{t("konto.probe", "en")}</q>
-      <span class="kb-muenze" aria-hidden="true"><img src="/mail/bueste-aphrodite.png" alt="" width="470" height="600" loading="lazy" /></span>
-      <button type="button" id="kb-probe-kopieren" aria-describedby="kb-probe-satz">{t("konto.ideeKopieren", "en")}</button>
-    </div>
+    <Sprechblasen saetze={BEISPIELE} />
     <p class="kb-nur-vorlesen" id="kb-probe-hinweis" aria-live="polite"></p>
   </div>
 </section>
-
-<script>
-  import "../../scripts/kundenbereich/probe.js";
-</script>
