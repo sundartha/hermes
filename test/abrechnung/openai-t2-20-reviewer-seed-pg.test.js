@@ -91,6 +91,41 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
   );
 });
 
+test("Reviewer-Seed pg: Sind die Beispielanrufe nach 30 Tagen geloescht, legt ein erneuter Lauf sie mit allen offenen Aufgaben neu an", async () => {
+  const { store, db } = await seededStore();
+  const vor31Tagen = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+  await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, vor31Tagen);
+  await store.pruneOldData(30, 30);
+  const gespeichert = await db.query(
+    `SELECT (SELECT count(*)::int FROM call WHERE tenant_id = $1) AS anrufe,
+            (SELECT count(*)::int FROM action_item WHERE tenant_id = $1) AS aufgaben`,
+    [REVIEWER_TENANT],
+  );
+  assert.deepEqual(gespeichert.rows, [{ anrufe: 0, aufgaben: 4 }], "Ausgangslage: Anrufe geloescht, Aufgaben noch da");
+
+  const angelegt = await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT);
+
+  const { calls, actionItems } = await store.anrufeFuerAnsicht(REVIEWER_TENANT);
+  const offeneAufgaben = calls.map(({ id, from }) => [
+    from,
+    actionItems.filter((item) => item.callId === id && !item.done).map(({ text }) => text).sort(),
+  ]);
+  assert.deepEqual(
+    { angelegt, offeneAufgaben: Object.fromEntries(offeneAufgaben) },
+    {
+      angelegt: { callsCreated: 3, itemsCreated: 4 },
+      offeneAufgaben: {
+        "+12025550142": ["Confirm the new dental check-up time for Thursday afternoon."],
+        "+12025550187": ["Pick up the bike from the repair shop before 6 pm."],
+        "+12025550163": [
+          "Bring gardening gloves to the cleanup.",
+          "Reply to the neighbor about joining the garden cleanup on Saturday.",
+        ],
+      },
+    },
+  );
+});
+
 test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitpunkt werden verweigert, nichts geschrieben", async () => {
   const { store, db } = await seededStore();
   const anzahlAnrufe = async () => {
