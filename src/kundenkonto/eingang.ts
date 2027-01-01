@@ -13,19 +13,15 @@ export {
 } from "./request-tenant.ts";
 export {
   adminOnly,
-  claimsFromPayload,
   LOGIN_ROUTE,
   makeAdminRoutes,
-  makeOidc,
   makeWebAuthRoutes,
   nurEingetragene,
-  readSignedCookie,
-  SESSION_COOKIE_NAME,
-  signValue,
-  verifyValue,
   webAuth,
   webAuthAllowPending,
 } from "./web-auth.js";
+export { readSignedCookie, SESSION_COOKIE_NAME, signValue, verifyValue } from "./sitzungs-cookie.ts";
+export { claimsFromPayload, makeOidc } from "./workos-anmeldung.ts";
 export { makeSelfServiceRoutes, mountSelfServiceRoutes } from "./routen/self-service-routes.js";
 export { makeOnboardRoutes } from "./routen/api-onboard.js";
 export {
