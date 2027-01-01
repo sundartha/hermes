@@ -7,10 +7,11 @@ const meldungen = regelMeldungen("hermes/wort-nur-in", "zustand-aktiv");
 const AUSSERHALB_JS = [
   "src/store/eingang.js",
   "src/store/state-ops.js",
-  "src/elevenlabs/outbound.js",
   "src/anrufe/call-finish.js",
 ];
 const AUSSERHALB_TS = [
+  "src/elevenlabs/gespraech-beenden.ts",
+  "src/elevenlabs/gespraech-abrufen.ts",
   "src/kundenkonto/web-auth.ts",
   "src/billing/activation.ts",
   "src/anrufe/routen/api-calls.ts",

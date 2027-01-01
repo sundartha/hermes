@@ -10,7 +10,7 @@ const ANDERE_DATEIEN = [
   "src/anrufe/routen/api-calls.ts",
   "src/anrufe/routen/voice.ts",
   "src/anrufe/call-lifecycle.ts",
-  "src/elevenlabs/outbound.js",
+  "src/elevenlabs/gespraech-beenden.ts",
   "src/anrufe/vorspann-ablauf.ts",
   "src/billing/abrechnung-nachholen.ts",
 ];

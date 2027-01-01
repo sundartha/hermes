@@ -27,7 +27,7 @@ async function verzoegern() {
 }
 
 function baueElMitLangsamemSpeicher(state) {
-  const basis = baueStore(state, { detektorZaehlungen: [] });
+  const basis = baueStore(state, {});
   return baueElMitStore({
     ...basis,
     addTranscript: async (callId, role, text) => {
