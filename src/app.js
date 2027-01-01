@@ -242,6 +242,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     requestTenant,
     requireTenant,
     mandantAufloesen,
+    mandantZuAnmeldung,
     consultDelivery,
     elevenLabsOutbound,
     anrufstartVerdrahtung,
@@ -324,7 +325,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     }),
   );
 
-  app.use(makeOnboardRoutes({ store, config, audit, provisioning, operatorAuth }));
+  app.use(makeOnboardRoutes({ store, mandantZuAnmeldung, config, audit, provisioning, operatorAuth }));
 
   app.use(makeDeployInfoRoutes({ config, operatorAuth }));
 

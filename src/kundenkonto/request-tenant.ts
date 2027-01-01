@@ -8,6 +8,7 @@ import {
   fehlerText,
   isTrustedLocalCaller,
 } from "../utils/eingang.ts";
+import type { MandantZuAnmeldung } from "./mandant-zu-anmeldung.ts";
 
 export { isTrustedLocalCaller };
 
@@ -19,7 +20,7 @@ interface Anfrage extends Anfragekopf {
 }
 
 interface Zuordnung {
-  mandantZuAnmeldung: (sub: string, optionen: { geprueft: boolean }) => Promise<string | null>;
+  mandantZuAnmeldung: MandantZuAnmeldung;
 }
 
 interface Mandantenzuordnung {
@@ -62,7 +63,7 @@ const anmeldungVon = (req: Anfrage): string | null => {
   return sub;
 };
 
-export function makeRequestTenant(store: Zuordnung): Mandantenzuordnung {
+export function makeRequestTenant({ mandantZuAnmeldung }: Zuordnung): Mandantenzuordnung {
   async function mandantAufloesen(req: Anfrage, res: Response, next: NextFunction): Promise<void> {
     const anmeldung = req.tenant || internalTenant(req) ? null : anmeldungVon(req);
     if (!anmeldung) {
@@ -70,7 +71,7 @@ export function makeRequestTenant(store: Zuordnung): Mandantenzuordnung {
       return;
     }
     try {
-      aufgeloest.set(req, await store.mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) }));
+      aufgeloest.set(req, await mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) }));
     } catch (fehler) {
       console.error("[mandant] Anmeldung nicht aufgeloest:", fehlerText(fehler));
       antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "tenant_lookup_failed");

@@ -46,7 +46,7 @@ export async function sitzungEintragen(
   return { id };
 }
 
-async function sitzungenBeenden(client: Verbindung, tenantId: string): Promise<void> {
+export async function sitzungenBeenden(client: Verbindung, tenantId: string): Promise<void> {
   await client.query(ALLE_BEENDEN_SQL, [tenantId]);
 }
 
