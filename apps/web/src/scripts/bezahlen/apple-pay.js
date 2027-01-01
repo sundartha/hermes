@@ -9,7 +9,7 @@ const zahlungsmittelAus = (fenster) => ({
     }),
 });
 
-export function zeigeApplePay({ checkout, formular, gezeigt, bezahle, beiVeralteterBestaetigung }) {
+export function zeigeApplePay({ checkout, formular, gezeigt, bezahle, beiVeralteterBestaetigung, beiVerfuegbar }) {
   return zeigeApplePayKnopf({
     erzeuge: (optionen) => checkout.createExpressCheckoutElement(optionen),
     art: "buy",
@@ -21,5 +21,6 @@ export function zeigeApplePay({ checkout, formular, gezeigt, bezahle, beiVeralte
     },
     fuehreAus: (auftrag, fenster) => formular.fuehreAus(() => bezahle({ ...auftrag, zahlungsmittel: zahlungsmittelAus(fenster) })),
     beiVeralteterBestaetigung,
+    beiVerfuegbar,
   });
 }
