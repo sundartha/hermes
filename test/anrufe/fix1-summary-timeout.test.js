@@ -32,7 +32,7 @@ function anthropicMessage() {
   };
 }
 
-let summarizeCall, store, LlmUnavailableError;
+let summarizeCall, LlmUnavailableError;
 
 const angekommen = new EventEmitter();
 const server = http.createServer((req, res) => {
@@ -57,7 +57,6 @@ await saeeBestand(
 );
 for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id);
 await import("../../src/config.ts");
-store = await import("../../src/store/eingang.js");
 ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ LlmUnavailableError } = await import("../../src/elevenlabs/llm/registry.ts"));
 
@@ -68,7 +67,7 @@ after(async () => {
 
 async function stelleZusammenfassungAn(id) {
   const anfrage = once(angekommen, "anfrage");
-  const zusammenfassung = summarizeCall(await store.leseCall(id));
+  const zusammenfassung = summarizeCall(await speicher.leseCall(id));
   const [res] = await anfrage;
   return { zusammenfassung, res };
 }

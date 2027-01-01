@@ -12,6 +12,7 @@ import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, serverImportieren, sqlWieHermes, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -154,10 +155,9 @@ console.error = (...teile) => {
   aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
-store = await import("../../src/store/eingang.js");
 const { kundendaten } = await import("../../src/kundendaten/eingang.ts");
 const { warteBis } = await import("../pg-helpers.js");
-await store.oeffneSpeicher();
+store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 await mandantenAnlegen();
 const server = await serverImportieren();
 after(() => {

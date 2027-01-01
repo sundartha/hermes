@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { OWNER_TEST_NUMBER, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
-import { makePgStore } from "../../src/store/pg.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { makePgStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;

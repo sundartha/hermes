@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { nimmAnrufMitGespraechAn, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const EINGABE_TOKEN = 1_000_000;
 const AUSGABE_TOKEN = 200_000;
@@ -67,7 +68,7 @@ BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
 BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 const { starteHermesImTestprozess } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 const STOERUNG_SQL = `CREATE TABLE token_ausfall (an boolean);
   CREATE FUNCTION token_pruefen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN

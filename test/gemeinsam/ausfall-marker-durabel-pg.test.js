@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore } from "../../src/store/pg.js";
 import { beurteileAusfall, OUTAGE_VERDICT } from "../../src/anrufe/outage-detection.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const BUCKET = "not-placed:invite-403";
 const SCHWELLEN = Object.freeze({
