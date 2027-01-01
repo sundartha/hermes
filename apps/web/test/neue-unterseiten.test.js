@@ -511,6 +511,24 @@ const HIDDEN_IMPRINT_LINES = `(() => {
     .map((line) => line.innerText.slice(0, 40));
 })()`;
 
+const LAPTOP_BROWSER = Object.freeze({ width: 1280, height: 720 });
+const LOW_LAPTOP_BROWSER = Object.freeze({ width: 1280, height: 650 });
+
+const COOKIE_QUESTION_OPEN = `Boolean(document.querySelector("[data-consent-root]")?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))`;
+const SHOWN_ENTRIES = `[...document.querySelectorAll("main details[open] a")].filter((entry) => entry.checkVisibility())`;
+
+const CUT_OFF_ENTRIES = `${SHOWN_ENTRIES}.filter((entry) => {
+  const words = document.createRange();
+  words.selectNodeContents(entry);
+  const lastLine = () => [...words.getClientRects()].at(-1);
+  const scrollOnlyThePageTo = (top) => scrollTo({ top, behavior: "instant" });
+  scrollOnlyThePageTo(scrollY + lastLine().bottom - innerHeight / 2);
+  const { left, bottom } = lastLine();
+  return !entry.contains(document.elementFromPoint(left + 2, bottom - 1));
+}).map((entry) => entry.innerText.trim())`;
+
+const PAGE_AND_FOOTER_END = `({ page: document.documentElement.scrollHeight, footer: Math.round(document.querySelector("footer").getBoundingClientRect().bottom + scrollY) })`;
+
 const WING_OVER_BORDER_PX = `(() => {
   const wing = document.querySelector("main .titelband > img");
   if (!wing.checkVisibility()) return 0;
@@ -553,6 +571,34 @@ function lineBreakTests(visit) {
       visit("/agb", { width, height: 714, browserLanguage }, async (tab) => {
         assert.deepEqual(await tab.evaluate(PUNCTUATION_ALONE_AFTER_LINK), []);
       }));
+  }
+}
+
+function openCookieQuestionTests(visit) {
+  for (const path of ["/agb", "/datenschutz"]) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      for (const size of [LAPTOP_BROWSER, LOW_LAPTOP_BROWSER, WIDER_THAN_HALF]) {
+        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Neben der offenen Cookie-Frage ist jeder Eintrag des Inhaltsverzeichnisses ganz zu lesen`, () =>
+          visit(path, { ...size, browserLanguage }, async (tab) => {
+            await tab.until("Die Cookie-Frage ist offen", COOKIE_QUESTION_OPEN);
+            await tab.until("Das Inhaltsverzeichnis ist aufgeklappt", `${SHOWN_ENTRIES}.length > 0`);
+            await tab.settle();
+            assert.deepEqual(await tab.evaluate(CUT_OFF_ENTRIES), [], `${path}: Diese Einträge sind unten abgeschnitten, auch wenn man die Seite scrollt`);
+          }));
+      }
+    }
+  }
+
+  for (const path of Object.keys(LEGAL_PAGES)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      test(`${path} bei 1280 × 720 px, Browser spricht „${lang}“: Nach der Antwort auf die Cookie-Frage füllt die Seite bis zum Ende des Fußes genau das Fenster`, () =>
+        visit(path, { ...LAPTOP_BROWSER, browserLanguage }, async (tab) => {
+          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+          await tab.until("Die Cookie-Frage ist zu", `!${COOKIE_QUESTION_OPEN}`);
+          await tab.settle();
+          assert.deepEqual(await tab.evaluate(PAGE_AND_FOOTER_END), { page: 720, footer: 720 }, `${path}: Seite und Fuß enden nicht am unteren Rand des Fensters`);
+        }));
+    }
   }
 }
 
@@ -791,6 +837,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
 
   legalPageTests(onShared);
   tableOfContentsTests(visit);
+  openCookieQuestionTests(visit);
   windowFitTests(visit);
   lineBreakTests(visit);
   withdrawalPageTests({ visit, onShared });
