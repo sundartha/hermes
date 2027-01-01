@@ -1,0 +1,54 @@
+name: ausrollen
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit auf master mit grünem Staging-Lauf, 40 Zeichen
+        type: string
+        required: true
+      loeschen_bestaetigt:
+        description: Die laufende Version liest die gelöschten Tabellen und Spalten nicht mehr
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  ausrollen:
+    name: Ausrollen
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      contains(fromJSON('["Antonio20045","jonas986"]'), github.triggering_actor) &&
+      contains(fromJSON('["Antonio20045","jonas986"]'), github.actor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: produktion
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: ausrollen
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Ausrollen
+        timeout-minutes: 110
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PRODUKTION_URL: https://app.sundartha.com
+          COMMIT: ${{ inputs.commit }}
+          LOESCHEN_BESTAETIGT: ${{ inputs.loeschen_bestaetigt }}
+        run: node tools/deploy-weg.mjs ausrollen --commit "$COMMIT"

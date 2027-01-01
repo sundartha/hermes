@@ -109,6 +109,7 @@ const EINSTELLUNGEN = new Set([
   "GITHUB_ACTIONS",
 ]);
 const DIENSTE = new Set(["hermes-staging", "hermes-web-staging", "hermes-ersatz", "Hermes", "hermes-web"]);
+const UMGEBUNGEN = new Set(["Staging", "Produktion"]);
 const AUTODEPLOY_ZUSTAENDE = new Set(["off", "commit"]);
 const BAUARTEN = new Set(["anlass", "pfade", "schwelle", "unklar"]);
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
@@ -138,9 +139,9 @@ const KATALOG = new Map([
   ["staging_ohne_commit", "Staging meldet noch keinen gültigen Commit"],
   ["staging_erreicht", "Staging fährt den erwarteten Commit {commit}"],
   ["staging_ueberholt", "Rot: Staging ist überholt und fährt schon den neueren Commit {commit}"],
-  ["pin_wartet", "Staging meldet noch nicht den Commit {commit}, neuer Versuch nach dem Takt"],
-  ["pin_fristende", "Frist abgelaufen: Staging meldet Commit {gemeldet}, erwartet war {commit}"],
-  ["pin_fristende_ohne_stand", "Frist abgelaufen: Staging meldet nicht den erwarteten Commit {commit}"],
+  ["pin_wartet", "{umgebung} meldet noch nicht den Commit {commit}, neuer Versuch nach dem Takt"],
+  ["pin_fristende", "Frist abgelaufen: {umgebung} meldet Commit {gemeldet}, erwartet war {commit}"],
+  ["pin_fristende_ohne_stand", "Frist abgelaufen: {umgebung} meldet nicht den erwarteten Commit {commit}"],
   ["probe_auth", "Negativproben ohne Zugangsdaten gegen Staging: Exit {exit}"],
   ["probe_auth_zeile", "Probe: {zeile}"],
   ["telnyx_schluessel", "Telnyx-Signaturschlüssel laut /intern/status: HTTP {http}, ok: {ok}"],
@@ -196,9 +197,11 @@ const KATALOG = new Map([
   ["pruefung_nicht_zugestellt", "Rot: Probe-Alarm Schicht {schicht} nicht zugestellt (HTTP {http})"],
   ["pruefung_zeit", "Zeit bis Alarm Schicht {schicht}: {ms} ms"],
   ["deploy_status", "Deploy-Status: {status}"],
+  ["rot_deploy_laeuft", "Rot: {dienst}: bei Render läuft noch ein Deploy ({status}); erst danach kann ausgerollt werden"],
   ["deploy_beauftragt", "{dienst}: Deploy von Commit {commit} bei Render beauftragt (HTTP {http})"],
   ["deploy_unauffindbar", "Rot: {dienst}: kein neuer Deploy in der Liste, der Auftrag für {commit} kann bei Render noch laufen"],
   ["deploy_abgebrochen", "Abbruch von Deploy {id} bei Render angefordert: HTTP {http}"],
+  ["abbruch_nicht_angenommen", "Warnung: {dienst}: Render hat den Abbruch nicht angenommen, {commit} kann noch live gehen oder schon live sein"],
   ["deploy_gescheitert", "Rot: der Deploy endet mit {status}"],
   ["live", "Produktion fährt jetzt {commit}"],
   ["ausliefern_vorher", "Automatisches Ausliefern bei Render vor dem Rollback: {ausliefern}"],
@@ -276,6 +279,7 @@ const PRUEFER = new Map([
   ["ausliefern", ausMenge(AUSLIEFERN)],
   ["bauart", ausMenge(BAUARTEN)],
   ["dienst", ausMenge(DIENSTE)],
+  ["umgebung", ausMenge(UMGEBUNGEN)],
   ["zustand", ausMenge(AUTODEPLOY_ZUSTAENDE)],
   ["zeit", istText(ZEITPUNKT)],
   ["schwelle", ganzeZahl],

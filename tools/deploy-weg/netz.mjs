@@ -1,4 +1,4 @@
-import { COMMIT_MUSTER } from "./ausgabe.mjs";
+import { Abbruch, COMMIT_MUSTER } from "./ausgabe.mjs";
 import { minuten } from "./takt.mjs";
 
 const ANFRAGE_FRIST_MS = 15000;
@@ -201,6 +201,17 @@ export function renderKonto({ renderUrl, renderSchluessel }) {
       return anfrage(renderUrl + "/metrics/" + groesse + "?" + filter.toString(), { kopf });
     },
   });
+}
+
+export async function renderDienste(einstellungen, { namen, schritt }) {
+  const konto = renderKonto(einstellungen);
+  const dienste = [];
+  for (const name of namen) {
+    const serviceId = await konto.dienstId(name);
+    if (serviceId === null) throw new Abbruch(schritt);
+    dienste.push({ name, render: renderZugang({ ...einstellungen, serviceId }) });
+  }
+  return dienste;
 }
 
 function zaehler(wert) {

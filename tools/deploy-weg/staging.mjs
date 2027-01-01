@@ -6,8 +6,8 @@ import { fremderSigner } from "../../scripts/last/webhooks.mjs";
 import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
 import { jobGelaufen, STAGING_LAEUFE } from "./herkunft.mjs";
-import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
-import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
+import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
+import { abwarten, ECHTE_UHR, PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
 const PROBE_AUTH = fileURLToPath(new URL("../../scripts/probe-auth.sh", import.meta.url));
 const HTTP_OK = 200;
@@ -23,6 +23,7 @@ const EXIT_NICHT_GESTARTET = 127;
 const PIN_VERLETZT = "Ziel-Pin verletzt";
 const ERREICHT = "erreicht";
 const UEBERHOLT = "ueberholt";
+const STAGING = "Staging";
 const LAEUFE_JE_SEITE = 100;
 const LAEUFE_SEITEN_HOECHSTENS = 5;
 const VERGLEICH_HOECHSTENS = 250;
@@ -182,17 +183,17 @@ function pinBeobachter(ausgabe) {
   return beobachter;
 }
 
-function pinWartetMelden({ ausgabe, commit, gemeldet, letzter }) {
-  if (!letzter) ausgabe.melde("pin_wartet", { commit });
-  else if (COMMIT_MUSTER.test(gemeldet ?? "")) ausgabe.melde("pin_fristende", { commit, gemeldet });
-  else ausgabe.melde("pin_fristende_ohne_stand", { commit });
+function pinWartetMelden({ ausgabe, umgebung, commit, gemeldet, letzter }) {
+  if (!letzter) ausgabe.melde("pin_wartet", { umgebung, commit });
+  else if (COMMIT_MUSTER.test(gemeldet ?? "")) ausgabe.melde("pin_fristende", { umgebung, commit, gemeldet });
+  else ausgabe.melde("pin_fristende_ohne_stand", { umgebung, commit });
 }
 
-function authProbieren({ probeAuth, url, commit, ausgabe, uhr, pinTakte }) {
+export function authProbieren({ probeAuth, umgebung, url, commit, ausgabe, uhr, pinTakte = PIN_TAKTE }) {
   return wiederholenBisFrist({ uhr, ...pinTakte }, async ({ letzter }) => {
     const beobachter = pinBeobachter(ausgabe);
     const exit = await probeAuth({ url, commit, ausgabe: beobachter.ausgabe });
-    if (beobachter.verletzt) pinWartetMelden({ ausgabe, commit, letzter });
+    if (beobachter.verletzt) pinWartetMelden({ ausgabe, umgebung, commit, letzter });
     return { fertig: !beobachter.verletzt, exit };
   });
 }
@@ -201,7 +202,7 @@ function stagingStandLesen({ hermes, einstellungen, commit, ausgabe, uhr, pinTak
   return wiederholenBisFrist({ uhr, ...pinTakte }, async ({ letzter }) => {
     const stand = await hermes.betriebsstatus(einstellungen.statusToken);
     const wartet = stand.gesund && stand.commit !== commit;
-    if (wartet) pinWartetMelden({ ausgabe, commit, gemeldet: stand.commit, letzter });
+    if (wartet) pinWartetMelden({ ausgabe, umgebung: STAGING, commit, gemeldet: stand.commit, letzter });
     return { fertig: !wartet, stand };
   });
 }
@@ -224,11 +225,11 @@ export async function staging({
   ausgabe,
   uhr = ECHTE_UHR,
   takte = STAGING_TAKTE,
-  pinTakte = STAGING_PIN_TAKTE,
+  pinTakte = PIN_TAKTE,
   probeAuth = probeAuthStarten,
 }) {
   if (!(await stagingAbwarten({ einstellungen, commit, ausgabe, uhr, takte }))) return false;
-  const { exit } = await authProbieren({ probeAuth, url: einstellungen.stagingUrl, commit, ausgabe, uhr, pinTakte });
+  const { exit } = await authProbieren({ probeAuth, umgebung: STAGING, url: einstellungen.stagingUrl, commit, ausgabe, uhr, pinTakte });
   ausgabe.melde("probe_auth", { exit });
   const http = await hermesZugang(einstellungen.stagingUrl).mcpOhneAnmeldung();
   ausgabe.melde("mcp_ohne_anmeldung", { http });
@@ -362,15 +363,8 @@ export async function stagingEntscheiden({ einstellungen, commit, ausgabe }) {
   return true;
 }
 
-async function stagingDienste(einstellungen, namen = STAGING_DIENSTE) {
-  const konto = renderKonto(einstellungen);
-  const dienste = [];
-  for (const name of namen) {
-    const serviceId = await konto.dienstId(name);
-    if (serviceId === null) throw new Abbruch("staging_dienst");
-    dienste.push({ name, render: renderZugang({ ...einstellungen, serviceId }) });
-  }
-  return dienste;
+function stagingDienste(einstellungen, namen = STAGING_DIENSTE) {
+  return renderDienste(einstellungen, { namen, schritt: "staging_dienst" });
 }
 
 export async function stagingBauenAusloesen({ einstellungen, commit, ausgabe, namen }) {

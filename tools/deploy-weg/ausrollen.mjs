@@ -2,14 +2,15 @@ import { basename } from "node:path";
 
 import { ohneSqlKommentare } from "../pruefen.mjs";
 import { Abbruch, COMMIT_MUSTER } from "./ausgabe.mjs";
-import { aufweckenMelden, dienstAusrollen, produktionAbwarten } from "./deploy.mjs";
+import { aufweckenMelden, dienstAusrollen, dienstFrei, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit, gitLesen } from "./git.mjs";
 import { notfallErlaubt, stagingLaeufe, stagingUrteil } from "./herkunft.mjs";
-import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
+import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
 import { AUFWACHEN_TAKTE, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
+import { produktionPruefen } from "./zurueckrollen.mjs";
 
 const HTTP_OK = 200;
-const SERVER = "Hermes";
+const DIENSTE = Object.freeze(["Hermes", "hermes-web"]);
 const MIGRATIONEN = ":(top)src/db/migrations";
 const AUF_MASTER = new Set(["ahead", "identical"]);
 const VERGLEICHBAR = new Set(["ahead", "identical", "behind", "diverged"]);
@@ -91,13 +92,22 @@ async function nachfolgerErlaubt(kontext, commit) {
   return migrationenErlaubt(kontext, { vorgaenger, commit });
 }
 
-async function serverAusrollen(kontext, commit) {
-  const { einstellungen } = kontext;
-  const serviceId = await renderKonto(einstellungen).dienstId(SERVER);
-  if (serviceId === null) throw new Abbruch("produktion_dienst");
-  const render = renderZugang({ ...einstellungen, serviceId });
-  if (!(await dienstAusrollen({ ...kontext, render }, { dienst: SERVER, commit }))) return false;
-  return produktionAbwarten(kontext, commit);
+async function freieDienste(kontext) {
+  const dienste = [];
+  for (const dienst of await renderDienste(kontext.einstellungen, { namen: DIENSTE, schritt: "produktion_dienst" })) {
+    const frei = await dienstFrei(kontext, dienst);
+    if (frei === null) return null;
+    dienste.push(frei);
+  }
+  return dienste;
+}
+
+async function diensteAusrollen(kontext, [server, website], commit) {
+  const serverLive = (await dienstAusrollen(kontext, server, commit)) && (await produktionAbwarten(kontext, commit));
+  if (!serverLive) return false;
+  const websiteLive = await dienstAusrollen(kontext, website, commit);
+  const inOrdnung = await produktionPruefen(kontext, commit);
+  return websiteLive && inOrdnung;
 }
 
 export async function ausrollen({ einstellungen, commit, ausgabe, uhr = ECHTE_UHR }) {
@@ -111,7 +121,8 @@ export async function ausrollen({ einstellungen, commit, ausgabe, uhr = ECHTE_UH
     takte: DEPLOY_TAKTE,
   };
   if (!(await aufMaster(kontext, commit)) || !(await stagingGruen(kontext, commit))) return false;
-  if (!(await nachfolgerErlaubt(kontext, commit))) return false;
+  const dienste = await freieDienste(kontext);
+  if (dienste === null || !(await nachfolgerErlaubt(kontext, commit))) return false;
   ausgabe.melde("darf_ausrollen", { commit });
-  return serverAusrollen(kontext, commit);
+  return diensteAusrollen(kontext, dienste, commit);
 }
