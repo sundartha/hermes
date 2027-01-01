@@ -53,7 +53,7 @@ const LOKAL = "127.0.0.1";
 const NEU_BESTELLT = "+12025550177";
 
 function stripeAttrappe() {
-  const stand = { seiten: [[]], abos: {}, ereignisAbrufe: [], aboAbrufe: [], telnyxFreigaben: [], telnyx: telnyxMitBestellungen({ e164: NEU_BESTELLT }), ereignisseKaputt: false, kaputteKunden: [] };
+  const stand = { seiten: [[]], abos: {}, ereignisAbrufe: [], aboAbrufe: [], kaufSuchen: [], telnyxFreigaben: [], telnyx: telnyxMitBestellungen({ e164: NEU_BESTELLT }), ereignisseKaputt: false, kaputteKunden: [] };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     if (ziel.origin === TELNYX_BASIS && (optionen.method ?? "GET").toUpperCase() === "DELETE") {
@@ -63,11 +63,16 @@ function stripeAttrappe() {
     if (ziel.origin === TELNYX_BASIS) return stand.telnyx.fetchImpl(url, optionen);
     if (ziel.origin !== STRIPE_BASIS) return Response.json({}, { status: HTTP_NICHT_DA });
     if (ziel.pathname === EREIGNIS_LISTE) return ereignisSeite(stand, ziel);
-    if (ziel.pathname === SITZUNGEN_LISTE) return Response.json({ object: "list", data: [], has_more: false });
+    if (ziel.pathname === SITZUNGEN_LISTE) return sitzungsSeite(stand, ziel.searchParams.get("customer"));
     if (ziel.pathname === ABO_LISTE) return aboSeite(stand, ziel.searchParams.get("customer"));
     return Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;
+}
+
+function sitzungsSeite(stand, kunde) {
+  stand.kaufSuchen.push(kunde);
+  return Response.json({ object: "list", data: [], has_more: false });
 }
 
 function aboSeite(stand, kunde) {
@@ -212,6 +217,7 @@ async function abgleichLaufen(umgebung) {
   const plan = await abgleichPlan(umgebung);
   umgebung.stripe.ereignisAbrufe.splice(0);
   umgebung.stripe.aboAbrufe.splice(0);
+  umgebung.stripe.kaufSuchen.splice(0);
   return () => plan.lauf.lauf();
 }
 
@@ -499,7 +505,7 @@ const SCHON_AKTIV = bestandskunde("schon_aktiv", { zustand: "aktiv", plan: "star
 const SCHON_BEENDET = bestandskunde("schon_beendet", { zustand: "beendet" });
 const OHNE_KUNDENNUMMER = bestandskunde("ohne_kundennummer", { kunde: null, abo: null });
 
-test("Stundenabgleich-16: der Lauf fragt Stripe nur nach Bestandskunden mit offenem Zustand, nicht nach aktiven oder beendeten und nach umgestellten kein zweites Mal", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stundenabgleich-16: der Lauf fragt Stripe nur nach Bestandskunden mit offenem Zustand, nicht nach aktiven oder beendeten und nach umgestellten kein zweites Mal, und sucht für Kunden ohne Kundennummer keinen Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([SCHON_AKTIV, SCHON_BEENDET, OHNE_KUNDENNUMMER, UMZUSTELLEN]) }, async (umgebung) => {
     const { db, stripe } = umgebung;
     const lauf = await abgleichLaufen(umgebung);
@@ -508,6 +514,7 @@ test("Stundenabgleich-16: der Lauf fragt Stripe nur nach Bestandskunden mit offe
     await lauf();
     await wirdUmgestellt(db);
     assert.deepEqual(stripe.aboAbrufe, [UMZUSTELLEN.kunde], "zwei Läufe, eine Abfrage für den umzustellenden Kunden");
+    assert.deepEqual(stripe.kaufSuchen, [], "für einen Kunden ohne Stripe-Kundennummer sucht der Lauf bei Stripe keinen Kauf");
   });
 });
 
