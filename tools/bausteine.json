@@ -111,8 +111,8 @@
         },
         {
           "pfad": "src/db/ueber-alle-kunden.ts",
-          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts"],
-          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts."
+          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts", "src/consult/ueber-alle-kunden.ts"],
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, bei der Rückfrage src/consult/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
@@ -195,7 +195,7 @@
     },
     {
       "baustein": "rueckfrage",
-      "zweck": "Rückfragen während des Anrufs.",
+      "zweck": "Rückfragen während des Anrufs. Liest ihren Stand selbst; über alle Kunden liest nur `src/consult/ueber-alle-kunden.ts`. Was den Anruf ändert, schreibt `src/anrufdaten`. Beide Lesewege stehen in `macheRueckfragedaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/consult/eingang.ts`.",
       "quellen": ["src/consult/"],
       "eingaenge": ["src/consult/eingang.ts"],
       "nutzt": [],

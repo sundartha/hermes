@@ -45,8 +45,8 @@ type Anrufdaten = RueckfrageAblage &
   Omit<Anrufwege["verlauf"], "transkriptAnhaengen" | "transkriptSchliessen">;
 
 export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
-  const { lesend, schreibend, wache } = abhaengigkeiten;
-  const rueckfrage = macheRueckfrage({ lesend, schreibend });
+  const { schreibend, wache } = abhaengigkeiten;
+  const rueckfrage = macheRueckfrage(schreibend);
   const { anlegen, uebernehmen, zaehleAusgehende, lesen, ende, marken, felder, rueckfragen, verlauf, ansichten, verwaltung, suchen } =
     macheAnrufwege(abhaengigkeiten);
   const { aktive, nummern, konversationen } = suchen;
@@ -113,7 +113,6 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     recordProviderCollectedFields: felder.recordProviderCollectedFields,
     merkeBestaetigteZeitzone: felder.merkeBestaetigteZeitzone,
 
-    rueckfrageGelesen: rueckfrage.rueckfrageGelesen,
     zustellungSchreiben: rueckfrage.zustellungSchreiben,
     emitConsult: rueckfragen.emitConsult,
     answerConsult: rueckfragen.answerConsult,

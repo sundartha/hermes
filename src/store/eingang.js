@@ -25,7 +25,6 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts"
 
 import * as anrufFelder from "./anruf-felder.ts";
 import * as anrufRueckfragen from "./anruf-rueckfragen.ts";
-import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
@@ -111,7 +110,6 @@ async function createPgBackend() {
 
     webhookZustellung,
     starteZustellungsLoeschtakt,
-    anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
     ...macheKundenkennzahlen(runner, { eigeneKennung, aufbewahrungTage: config.privacy.retentionDays }),
   };
@@ -309,7 +307,6 @@ export const {
   anrufpauseGelesen,
   anrufpauseSetzen,
   ausfallSql,
-  anrufStaende,
   tagessummen,
   kundenkennzahlen,
   kundenkennzahlenFesthalten,

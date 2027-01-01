@@ -64,6 +64,7 @@ import {
   consultAllowedForCall,
   makeAnrufAenderungen,
   makeConsultDelivery,
+  rueckfragedaten,
 } from "./consult/eingang.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
@@ -71,7 +72,7 @@ import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 
