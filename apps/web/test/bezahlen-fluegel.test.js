@@ -149,6 +149,20 @@ describe("/app/bezahlen: Der Flügel sitzt sauber neben dem Kasten, den der Kund
     });
   }
 
+  for (const size of [COMMON_PHONE, DESKTOP]) {
+    test(`${nameOfSize(size)}: Das Kästchen der Zustimmung steht auf halber Höhe seines Textes`, async () => {
+      await visit({ size }, async ({ tab }) => {
+        await shownOrder(tab);
+        const offMiddle = await tab.evaluate(`(() => {
+          const middle = (element) => { const { top, bottom } = element.getBoundingClientRect(); return (top + bottom) / 2; };
+          const box = ${FIELDS.consent};
+          return Math.abs(middle(box) - middle(box.labels[0].querySelector("span")));
+        })()`);
+        assert.ok(offMiddle <= 1, `Das Kästchen ist ${offMiddle} px von der Mitte des Textes entfernt, erwartet höchstens 1 px`);
+      });
+    });
+  }
+
   test("Ist der Kunde schon angemeldet, verdeckt er an „Anderes Konto“ die E-Mail-Adresse daneben nicht", async () => {
     await ordering({ subscription: ENDED_SUBSCRIPTION, checkout: checkoutReady(EMAIL) }, async ({ tab }) => {
       const otherAccount = visibleControl(/^Anderes Konto$/);
