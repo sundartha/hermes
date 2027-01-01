@@ -42,7 +42,7 @@ import {
   nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
-import { macheMinutenverbrauch } from "./billing/eingang.ts";
+import { abrechnungsdaten, macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -73,7 +73,7 @@ import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
 const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...betriebsdaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

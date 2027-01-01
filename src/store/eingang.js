@@ -368,7 +368,6 @@ export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from
 export { neuerAnruf } from "./neuer-anruf.ts";
 export { faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 export { macheLesefrist } from "./lesefrist.ts";
-export { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 export { einfuegen as aktionspunktEinfuegen, macheAktionspunkteSql, neuerAktionspunkt } from "./posteingang-sql.ts";
 export { mitZeitgrenze } from "./zeitgrenze.ts";
 export { anrufFelder, anrufRueckfragen };
