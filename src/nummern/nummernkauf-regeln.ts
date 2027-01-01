@@ -36,23 +36,11 @@ export function kaufNummer({ tenantId, provider, country }: { tenantId: string; 
 
 export function startnummer(
   e164: string,
-  {
-    tenantId,
-    provider = DEFAULT_PROVIDER,
-    country = DEFAULT_COUNTRY,
-  }: { tenantId: string; provider?: string | undefined; country?: string },
-): GespeicherteNummer | null {
+  provider: string,
+): Pick<GespeicherteNummer, "id" | "e164" | "provider" | "country" | "status"> | null {
   const norm = normNum(e164);
   if (!norm) return null;
-  return {
-    id: newId("num"),
-    e164: norm,
-    tenantId,
-    provider,
-    country,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: null,
-  };
+  return { id: newId("num"), e164: norm, provider, country: DEFAULT_COUNTRY, status: NUMBER_STATUS.ACTIVE };
 }
 
 export function requestNumber(
