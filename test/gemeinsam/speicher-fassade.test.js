@@ -10,11 +10,11 @@ const STAENDE = [
 ];
 
 async function kundeAusHermes() {
-  const { mandant, mandantProfil, konto } = store.speicherBereiche(store);
+  const kunde = await store.kunde(BOOTSTRAP_TENANT_ID);
   return {
-    name: (await mandant.tenantContext(BOOTSTRAP_TENANT_ID)).ownerName,
-    land: (await mandantProfil.tenantGeo(BOOTSTRAP_TENANT_ID)).country,
-    nummer: await konto.tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
+    name: (await store.tenantContext(BOOTSTRAP_TENANT_ID)).ownerName,
+    land: kunde.country,
+    nummer: kunde.privateNumber,
   };
 }
 

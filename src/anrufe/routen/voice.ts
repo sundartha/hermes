@@ -137,6 +137,7 @@ interface Speicher extends Endespeicher {
   leseCallUngebunden: (callId: string) => Promise<AnrufOderLeer>;
   anrufHierBewacht: (callId: string) => boolean;
   tenantContext: (tenantId: string | undefined) => Kundenname | Promise<Kundenname>;
+  handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean>;
   tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => GespeicherterKunde["stripeAboZustand"] }>;
   tenantSubscription: RestminutenSpeicher["tenantSubscription"];
@@ -154,8 +155,6 @@ interface Bereiche {
   anrufe: {
     numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   };
-  mandant: { tenantContext: (tenantId: string) => Promise<Kundenname> };
-  konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
 }
 
 interface Ereignisse {
@@ -393,9 +392,9 @@ async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promi
   return (await liesRestminuten(tenantId, deps)) * SEKUNDEN_JE_MINUTE;
 }
 
-async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
+async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { store }: VoiceDeps): Promise<boolean> {
   try {
-    return await bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
+    return await store.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
   } catch (fehler) {
     console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${fehlerText(fehler)}`);
     return false;
@@ -460,11 +459,11 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
   res.type("text/xml").send(render([hangupD()], call?.provider));
 }
 
-async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
+async function fehlersatzFuer({ call }: { call: Anruf }, { store }: VoiceDeps) {
   const aufloesung = elevenlabsOutbound().inboundElLocaleOf({ call });
   const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
-    text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),
+    text: bundle.inboundFehlersatz((await store.tenantContext(call.tenantId)).ownerName),
     voiceProfile: bundle.voiceProfile,
     voiceId: aufloesung.voiceId,
   };

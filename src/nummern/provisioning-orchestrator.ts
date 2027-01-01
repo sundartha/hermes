@@ -38,10 +38,7 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
   };
 };
 
-interface Speicher {
-  besitzLage?: () => Promise<Besitzlage>;
-}
-
+type Speicher = AusloeserDeps["store"] & { besitzLage?: () => Promise<Besitzlage> };
 
 type StripeKundeHandler = (kunde: string) => unknown;
 
@@ -141,6 +138,7 @@ export function makeProvisioningOrchestrator({
 
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
     config,
+    store,
     bereiche,
     resolveProvisionRetry,
     audit,

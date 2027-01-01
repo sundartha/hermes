@@ -20,6 +20,8 @@ import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.t
 
 interface Speicher {
   imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
+  kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "privateNumber">>;
+  exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   kundeMitAbo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "ownerName"> & { settings: unknown; aboLesung: Pick<AboLesung, "abo" | "felder"> }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
@@ -39,10 +41,6 @@ interface Bereiche {
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
-  konto: {
-    tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
-    exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
-  };
 }
 
 interface Konfiguration {
@@ -193,20 +191,20 @@ async function zeigeAnruf(anfrage: AnrufAnfrage, ergebnisseIn: ErgebnisseIn, res
 }
 
 async function zeigeExport({
-  bereiche,
+  store,
   audit,
   req,
   res,
   tenantId,
 }: {
-  bereiche: Bereiche;
+  store: Speicher;
   audit: Protokoll;
   req: Request;
   res: Response;
   tenantId: string;
 }): Promise<void> {
-  const data = await bereiche.konto.exportTenantDataGelesen(tenantId);
-  const privateNumber = await bereiche.konto.tenantPrivateNumber(tenantId);
+  const data = await store.exportTenantDataGelesen(tenantId);
+  const { privateNumber } = await store.kunde(tenantId);
   audit(
     "data_export",
     req,
@@ -262,7 +260,7 @@ export function makeReadRoutes({
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {
     const tenantId = requireTenant(req, res);
     if (!tenantId) return;
-    zeigeExport({ bereiche, audit, req, res, tenantId }).catch(next);
+    zeigeExport({ store, audit, req, res, tenantId }).catch(next);
   });
 
   return router;

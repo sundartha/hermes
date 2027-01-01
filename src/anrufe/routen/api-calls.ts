@@ -34,7 +34,6 @@ import {
   openingSentenceSchema,
   ANRUF_AKTIV,
   type GespeicherterAnruf,
-  type Kundenkontext,
   CONSULT_ANSWER,
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
@@ -226,6 +225,8 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   leseCall: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
   leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
+  recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
+  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: {
     vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string | null; an: string | null; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
@@ -247,11 +248,6 @@ interface Bereiche {
   };
   rueckfrageAbschluss: {
     zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
-  };
-  mandant: { tenantContext: (tenantId: string | undefined) => Promise<Pick<Kundenkontext, "ownerName">> };
-  einstellungen: {
-    recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
-    resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   };
 }
 
@@ -721,13 +717,13 @@ async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlau
 }
 
 function makeWaehleAnruf(werk: Werk): WaehleAnruf {
-  const { config, store, bereiche, anrufstart: { uhr } } = werk;
+  const { config, store, anrufstart: { uhr } } = werk;
   return async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = await outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
-    await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
+    await store.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
     return wahl.weg === OUTBOUND_WEG.ELEVENLABS ? lasseElevenLabsWaehlen(werk, call) : waehleUeberVorspann(werk, call, vorlauf);
   };
 }
@@ -1080,7 +1076,7 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
     tenantId,
   );
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+  if (!consultAllowedFor(await store.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   await bereiche.rueckfrage.noteConsultPoll(call.id).catch((fehler: unknown) => {
     console.error("[consult] abfrage notieren fehlgeschlagen", `anruf=${call.id} mandant=${call.tenantId}`, fehlerText(fehler));
@@ -1107,7 +1103,7 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   if (!tenantId) return undefined;
   const call = sichtbarerAnruf(werk, await store.leseCall(callId, { mandant: tenantId }), tenantId);
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+  if (!consultAllowedFor(await store.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
   const { event_id: eventId, answers, status } = CONSULT_ANTWORT_KOERPER.parse(
     pruefeKoerper(res, { schema: CONSULT_ANTWORT_KOERPER }, req.body),
