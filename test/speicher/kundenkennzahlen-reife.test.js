@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { istReif } from "../../src/store/kundenkennzahlen.ts";
+import { istReif } from "../../src/betrieb/kundenkennzahlen.ts";
 
 const ENDE_DER_WOCHE = "2027-01-11T00:00:00.000Z";
 

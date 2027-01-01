@@ -108,6 +108,19 @@ test("Loesen zwei Server gleichzeitig aus, gibt es eine Nummer, einen Auftrag un
   await eineGekaufteNummer(umgebung, neu);
 });
 
+test("Legt Server A die Nummer an, waehrend der Anstoss auf Server B noch liest, lehnt Server B mit already_provisioned ab und bestellt nichts", async (t) => {
+  const umgebung = await aufbau(t);
+  const b = await umgebung.server();
+  b.beimLesenDerKundendaten(() => umgebung.anlegen(OFFENER_KAUF));
+
+  const antwort = await b.ausloesen();
+  await b.abarbeiten();
+
+  assert.deepEqual(antwort, { status: 409, error: "already_provisioned" });
+  assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: NUMMER_ID, status: "provisioning" }]);
+  assert.equal(umgebung.telnyx.anfragen, 0);
+});
+
 const KAUFANLAESSE = [
   ["der Anstoss", (server) => server.ausloesen()],
   ["der Stundenabgleich", (server) => server.stundenabgleich()],

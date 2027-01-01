@@ -201,3 +201,89 @@ test("orderNumber 402: weder API-Key noch Telefonnummer (PII) in der Meldung (Re
     },
   );
 });
+
+const NUMMER = "+12025550101";
+const ANGENOMMENE_BESTELLUNG = '{"data":{"status":"pending","phone_numbers":[{"phone_number":"+12025550101"}]}}';
+const GEFUNDENE_NUMMER = '{"data":[{"id":"num_abc","phone_number":"+12025550101"}]}';
+
+const antworteMit = (text) => {
+  global.fetch = async () => new Response(text, { status: 200 });
+};
+
+const antworteAufKauf = ({ bestellung, aufloesung }) => {
+  global.fetch = async (_url, { method }) => new Response(method === "POST" ? bestellung : aufloesung, { status: 200 });
+};
+
+const kaufe = () => prov.orderNumber({ e164: NUMMER, customerReference: "hermes-num_x" });
+
+for (const antwort of ["null", '{"data":"x"}', '{"data":{}}', '{"data":[null]}'])
+  test(`Nummernsuche: antwortet Telnyx mit ${antwort}, scheitert die Suche, statt Treffer oder „nichts frei“ zu melden`, async () => {
+    antworteMit(antwort);
+    await assert.rejects(() => prov.searchNumbers({ countryCode: "US" }));
+  });
+
+for (const antwort of ["<html>Wartung</html>", "{}", '{"data":null}'])
+  test(`Nummernsuche: antwortet Telnyx mit ${antwort}, gibt es keine Treffer`, async () => {
+    antworteMit(antwort);
+    assert.deepEqual(await prov.searchNumbers({ countryCode: "US" }), []);
+  });
+
+for (const preis of ['"gratis"', "[]", '{"upfront_cost":1,"monthly_cost":1,"currency":"USD"}'])
+  test(`Nummernsuche: nennt Telnyx als Preis ${preis}, erscheint die Nummer ohne Preis`, async () => {
+    antworteMit(`{"data":[{"phone_number":"+12025550101","cost_information":${preis}}]}`);
+    assert.deepEqual(await prov.searchNumbers({ countryCode: "US" }), [{ e164: "+12025550101" }]);
+  });
+
+for (const aufloesung of ["null", '{"data":"x"}', '{"data":{}}', '{"data":[null]}'])
+  test(`Nummernkauf: ist die Bestellung angenommen und die Nummernabfrage danach ergibt ${aufloesung}, gilt die Bestellung als offen`, async () => {
+    antworteAufKauf({ bestellung: ANGENOMMENE_BESTELLUNG, aufloesung });
+    await assert.rejects(kaufe, { bestellungOffen: true });
+  });
+
+test("Nummernkauf: antwortet Telnyx auf die Bestellung mit JSON null, scheitert der Kauf und gilt nicht als offen", async () => {
+  antworteAufKauf({ bestellung: "null", aufloesung: GEFUNDENE_NUMMER });
+  await assert.rejects(kaufe, (fehler) => {
+    assert.equal(fehler.bestellungOffen, undefined);
+    return true;
+  });
+});
+
+for (const bestellung of [
+  "<html>Wartung</html>",
+  '{"data":null}',
+  '{"data":"x"}',
+  '{"data":{"phone_numbers":[]}}',
+  '{"data":{"phone_numbers":"x"}}',
+  '{"data":{"phone_numbers":[null]}}',
+])
+  test(`Nummernkauf: antwortet Telnyx auf die Bestellung mit ${bestellung}, gilt die angefragte Nummer als gekauft`, async () => {
+    antworteAufKauf({ bestellung, aufloesung: GEFUNDENE_NUMMER });
+    assert.deepEqual(await kaufe(), { e164: "+12025550101", providerNumberId: "num_abc" });
+  });
+
+for (const { antwort, bestellungen } of [
+  { antwort: '{"data":null}', bestellungen: [] },
+  { antwort: '{"data":{}}', bestellungen: [] },
+  { antwort: '{"data":[null]}', bestellungen: [] },
+  { antwort: '{"data":[{"status":"pending","customer_reference":"hermes-num_x"}]}', bestellungen: [{ status: "pending", e164: null }] },
+  { antwort: '{"data":[{"status":"pending","customer_reference":"hermes-num_x","phone_numbers":"x"}]}', bestellungen: [{ status: "pending", e164: null }] },
+])
+  test(`Bestellungen zur Referenz: antwortet Telnyx mit ${antwort}, sind es ${JSON.stringify(bestellungen)}`, async () => {
+    antworteMit(antwort);
+    assert.deepEqual(await prov.bestellungenZurReferenz("hermes-num_x"), bestellungen);
+  });
+
+test("Bestellungen zur Referenz: antwortet Telnyx mit JSON null, gibt es einen Fehler statt „keine Bestellung“", async () => {
+  antworteMit("null");
+  await assert.rejects(() => prov.bestellungenZurReferenz("hermes-num_x"));
+});
+
+test("Nummernliste von Telnyx: ist ein Eintrag null, gibt es einen Fehler statt einer lückenhaften Liste", async () => {
+  antworteMit('{"data":[null],"meta":{"total_pages":1}}');
+  await assert.rejects(() => prov.alleNummern());
+});
+
+test("Nummernliste von Telnyx: steht die Seitenzahl als Text da, gibt es einen Fehler statt einer halben Liste", async () => {
+  antworteMit('{"data":[],"meta":{"total_pages":"1"}}');
+  await assert.rejects(() => prov.alleNummern(), { message: "Telnyx alleNummern: Antwort ohne Seitenzahl" });
+});

@@ -14,6 +14,7 @@ const SCHLUSS_STRICH = /\/+$/;
 const STATUS_TELNYX_STANDARD = "https://status.telnyx.com/api/v2/status.json";
 const STATUS_ELEVENLABS_STANDARD = "https://status.elevenlabs.io/api/v2/status.json";
 const HEARTBEAT_NACHTLAUF = "BETTER_STACK_HEARTBEAT_NACHTLAUF";
+const METRIK_ZUGAENGE = ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"];
 
 export const STAGING_BAU_SCHWELLE = 30;
 export const STAGING_SOFORT_PFADE = Object.freeze([
@@ -103,6 +104,8 @@ const REGELN = new Map([
   ["STATUS_TELNYX_URL", standardOderLoopback(STATUS_TELNYX_STANDARD)],
   ["STATUS_ELEVENLABS_URL", standardOderLoopback(STATUS_ELEVENLABS_STANDARD)],
   ["GITHUB_ACTIONS", muster(/^(?:true|false)$/)],
+  ["STAGING_METRIK_URL", httpsOderLoopback],
+  ["STAGING_METRIK_TOKEN", muster(/^\S{1,1024}$/)],
 ]);
 
 const GITHUB_PFLICHT = ["GITHUB_TOKEN", "GITHUB_REPOSITORY"];
@@ -114,6 +117,7 @@ const GEHEIM = [
   "BETTER_STACK_ALERT_URL",
   "SLACK_ALERT_URL",
   HEARTBEAT_NACHTLAUF,
+  ...METRIK_ZUGAENGE,
 ];
 const NOTFALL_AKTEURE = ["GITHUB_ACTIONS", "GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR"];
 
@@ -191,6 +195,14 @@ const BEFEHLE = new Map([
     },
   ],
   [
+    "ausrollen-nachschau",
+    {
+      pflicht: ["GITHUB_REPOSITORY", "GITHUB_RUN_ID", "AUSROLLEN_STAND", "RENDER_SERVICE_ID"],
+      freiwillig: ["GITHUB_SERVER_URL", "SLACK_ALERT_URL"],
+      tolerant: METRIK_ZUGAENGE,
+    },
+  ],
+  [
     "anrufpause",
     {
       pflicht: ["HERMES_DEPLOY_TOKEN", "PRODUKTION_URL"],
@@ -255,6 +267,8 @@ function werteBauen(umgebung) {
     vorfallUrl: gueltigOderNull("BETTER_STACK_ALERT_URL", umgebung),
     slackUrl: umgebung.SLACK_ALERT_URL || null,
     anbieterStatus: anbieterStatusBauen(umgebung),
+    metrikUrl: gueltigOderNull("STAGING_METRIK_URL", umgebung),
+    metrikToken: gueltigOderNull("STAGING_METRIK_TOKEN", umgebung),
     heartbeatNachtlaufUrl: gueltigOderNull(HEARTBEAT_NACHTLAUF, umgebung),
   };
 }

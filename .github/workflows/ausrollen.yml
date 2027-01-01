@@ -31,6 +31,11 @@ jobs:
     concurrency:
       group: ausrollen
       cancel-in-progress: false
+    outputs:
+      server: ${{ steps.ausrollen.outputs.server }}
+      commit: ${{ steps.ausrollen.outputs.commit }}
+      vorher: ${{ steps.ausrollen.outputs.vorher }}
+      seit: ${{ steps.ausrollen.outputs.seit }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -69,3 +74,31 @@ jobs:
             printf '{"text":"Nicht ausgerollt, in der Produktion hat sich nichts geändert.\\nCommit: nicht geprüft, der Code ließ sich nicht laden\\nLauf: %s"}' "$lauf" |
               curl -fsS --max-time 30 -H 'content-type: application/json' --data-binary @- "$SLACK_ALERT_URL"
           fi
+
+  nachschau:
+    name: Nachschau
+    needs: ausrollen
+    if: ${{ !cancelled() && needs.ausrollen.outputs.server == 'live' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Eine Stunde später neue Serverfehler in Slack melden
+        env:
+          SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
+          RENDER_SERVICE_ID: srv-d8m0fhflk1mc73bno570
+          AUSROLLEN_STAND: ${{ toJSON(needs.ausrollen.outputs) }}
+        run: node tools/deploy-weg.mjs ausrollen-nachschau

@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "billing"];
+const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "betrieb", "billing"];
 const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "consult", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
@@ -115,7 +115,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/time-context.ts",
       "src/kundenkonto/geo/resolve.js",
       "src/store/eingang.js",
-      "src/store/kundenkennzahlen-sql.ts",
+      "src/betrieb/kundenkennzahlen-sql.ts",
       "src/begriffe/sprache-zeit.js",
       "src/store/state-ops.js",
       "src/kundendaten/stammdaten.ts",
@@ -287,6 +287,7 @@ const SPEICHER_FASSADE = {
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
     { datei: "src/billing/abrechnungsdaten.ts", fabrik: "macheAbrechnungsdaten" },
+    { datei: "src/betrieb/eingang.ts", fabrik: "macheBetriebsdaten" },
   ],
 };
 const ABLEHNUNGS_TABELLE = {

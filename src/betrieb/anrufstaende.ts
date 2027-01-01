@@ -2,13 +2,11 @@ import { z } from "zod";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
-import type { macheLaufendeVerbindung } from "./verbindung.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
 
 const STAENDE_SQL = "SELECT id, xmin::text AS stand FROM call WHERE id = ANY($1::text[])";
 
 const STAENDE = z.array(z.object({ id: z.string(), stand: z.string() }));
-
-type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 
 export const macheAnrufStaende =
   (runner: Laeufer) =>

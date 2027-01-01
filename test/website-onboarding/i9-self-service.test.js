@@ -118,6 +118,20 @@ test("(a) Lese-Sicht: B sieht nur eigene Anrufe und Termine, nie den streamToken
   assert.deepEqual(body.greetingTemplates, greetingTemplatesFor("en"));
 });
 
+test("Nennt ein Kunde beim Öffnen seines Bereichs einen anderen Kunden in der Adresse, sieht er trotzdem nur seine eigenen Anrufe und Einstellungen", async () => {
+  const angreifer = await kundeMit("active", "sub-liest-fremd", { settings: { agentName: "Mia" } });
+  const anderer = await kundeMit("active", "sub-wird-nicht-gezeigt", { settings: { agentName: "Iris" } });
+  const eigenerAnruf = await anrufVon(angreifer.tenantId);
+  await anrufVon(anderer.tenantId);
+
+  const { status, body } = await anfrage("GET", `${STATE}?tenantId=${anderer.tenantId}`, angreifer);
+
+  assert.equal(status, 200);
+  assert.deepEqual(body.calls.map((c) => c.id), [eigenerAnruf], "nur der eigene Anruf");
+  assert.equal(body.settings.agentName, "Mia", "der eigene Agentenname");
+  assert.equal(body.accountEmail, "sub-liest-fremd@kunde.de", "die eigene E-Mail");
+});
+
 test("(b) Einstellungen: B wählt Namen und Stil aus dem Katalog, sieht sie danach und setzt den Stil wieder zurück; der Betreiber behält seine", async () => {
   const b = await kundeMit("active", "sub-schreiben");
 

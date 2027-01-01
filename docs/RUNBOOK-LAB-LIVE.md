@@ -114,6 +114,23 @@ ohne die Var bricht der Build ab).
        ausliefern und koennte Gespraeche kappen.
      - Abweichungen: Den Lauf lesen und bei einem Schaden nach Schritt 6
        zurueckrollen.
+   - **Eine Stunde danach in Slack:** Ist der Server live, liest der Job
+     `nachschau` eine Stunde spaeter die Messwerte der Produktion. Neu ist ein
+     Serverfehler (5xx) auf einer Adresse, die in den 24 Stunden davor bei der
+     alten Version keinen hatte. Schon einer zaehlt.
+     - "in Ordnung": Gemessen, keine neuen Serverfehler.
+     - "neue Serverfehler": Die Nachricht nennt Adressen und Anzahl. Ob es ein
+       Vorfall ist, entscheidet ein Mensch; der Link oeffnet die Vorlage.
+     - "Nicht geprüft": Die Messwerte waren 10 Minuten lang nicht lesbar. Selbst
+       in Grafana unter "Fehler je Adresse" nachsehen und die Repo-Geheimnisse
+       `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` pruefen.
+     - "Nicht die ganze Stunde geprüft": Die Version sendet keine Messwerte mehr,
+       meist weil inzwischen eine andere live ist.
+     - `/api/minutenverbrauch` zaehlt nie mit, weil es ohne Preisliste gewollt
+       mit 503 antwortet. Ein echter Fehler nur dort wird nicht gemeldet.
+     - Ein roter Job `nachschau` heisst, dass keine Nachricht ankam, nicht, dass
+       es Fehler gab. Routen und Anzahlen stehen nie im Protokoll, denn es ist
+       oeffentlich.
    - **Nach einem roten Ausrollen den Agenten pruefen:** Der ElevenLabs-Agent
      wird vor dem Start des neuen Codes uebertragen. Scheitert der Deploy danach,
      laeuft der neue Agent mit dem alten Code. Hat sich
@@ -165,7 +182,9 @@ ohne die Var bricht der Build ab).
 6. **Rollback:**
    - **Vorher `ausrollen` anhalten:** Einen laufenden oder wartenden Lauf von
      `ausrollen` auf GitHub abbrechen. Einen schon beauftragten Deploy stoppt das
-     nicht, deshalb bei Render nachsehen und ihn dort abbrechen.
+     nicht, deshalb bei Render nachsehen und ihn dort abbrechen. Das Abbrechen
+     beendet auch die Nachschau. Laeuft nur noch der Job `nachschau`, muss
+     niemand etwas abbrechen: Er aendert nichts an der Produktion.
    - Workflow `notfall` mit `zurueckrollen` (Anrufpause und Aufwecken wie im
      Workflow beschrieben), oder Render-Dashboard -> `Hermes` ->
      Deploys -> den frueheren Deploy waehlen -> "Rollback" -> "Rollback to

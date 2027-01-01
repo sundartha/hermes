@@ -23,11 +23,16 @@ export const E164 = "+12025550167";
 export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
+const KUNDENDATEN_LESEN = /^\s*SELECT\b[\s\S]*\bowner_name\b[\s\S]*\bFROM tenant\b/;
 const LIEST_KUNDEN = /^\s*(?:SELECT|WITH)\b[\s\S]*\b(?:FROM|JOIN)\s+tenant\b/i;
 const NUMMER_ANLEGEN = /^\s*INSERT INTO number\b/;
 const ANGEHALTENE_SCHREIBWEGE = [
   ["vorNummernanlage", NUMMER_ANLEGEN],
   ["vorKaufanspruch", /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/],
+];
+const BEOBACHTETE_LESEWEGE = [
+  ["beimLesenDesAbos", ABO_LESEN],
+  ["beimLesenDerKundendaten", KUNDENDATEN_LESEN],
 ];
 export const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
 export const OFFENER_KAUF = {
@@ -163,19 +168,18 @@ const abgleiche = (store, orchestrator) => ({
 
 function abfrageMitEingriffen(db) {
   const stoerung = { bei: null, warteschlange: false };
-  const eingriff = { vorNummernanlage: null, nachNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
+  const eingriff = { vorNummernanlage: null, nachNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, beimLesenDerKundendaten: null, vorKaufanspruch: null };
+  const einmalEingreifen = (wege, text) => {
+    const weg = wege.find(([name, muster]) => eingriff[name] && muster.test(text));
+    if (!weg) return undefined;
+    const [name] = weg;
+    const eingreifen = eingriff[name];
+    eingriff[name] = null;
+    return eingreifen();
+  };
   const query = async (text, werte) => {
-    for (const [name, muster] of ANGEHALTENE_SCHREIBWEGE) {
-      if (!muster.test(text)) continue;
-      const eingreifen = eingriff[name];
-      eingriff[name] = null;
-      await eingreifen?.();
-    }
-    if (ABO_LESEN.test(text)) {
-      const eingreifen = eingriff.beimLesenDesAbos;
-      eingriff.beimLesenDesAbos = null;
-      eingreifen?.();
-    }
+    await einmalEingreifen(ANGEHALTENE_SCHREIBWEGE, text);
+    einmalEingreifen(BEOBACHTETE_LESEWEGE, text);
     if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
     const ergebnis = await db.query(text, werte);
     if (NUMMER_ANLEGEN.test(text)) eingriff.nachNummernanlage?.();
@@ -280,6 +284,7 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
       eingriff.beimLesenDesAbos = () =>
         imMandanten(MANDANT, () => db.query("UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = now() WHERE id = $1", [MANDANT, grund]));
     };
+    const beimLesenDerKundendaten = (arbeit) => (eingriff.beimLesenDerKundendaten = arbeit);
     const nummerVerschwindetVorDemKaufanspruch = () => {
       eingriff.vorKaufanspruch = async () => {
         await db.query("DELETE FROM provisioning_job WHERE tenant_id = $1", [MANDANT]);
@@ -303,7 +308,7 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
       await orchestrator.settleDueNumberMonthMeters();
       await store.schreibvorgaengeAbwarten();
     };
-    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummernanlageAnhalten: () => nummernanlageAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, kundenLesungenWaehrend: beobachtet.kundenLesungenWaehrend, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, beimLesenDerKundendaten, nummernanlageAnhalten: () => nummernanlageAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, kundenLesungenWaehrend: beobachtet.kundenLesungenWaehrend, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

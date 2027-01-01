@@ -111,16 +111,22 @@
         },
         {
           "pfad": "src/db/ueber-alle-kunden.ts",
-          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts", "src/billing/ueber-alle-kunden.ts"],
-          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
+          "nurAus": [
+            "src/store/",
+            "src/db/",
+            "src/nummern/ueber-alle-kunden.ts",
+            "src/betrieb/anrufstaende.ts",
+            "src/betrieb/kundenkennzahlen-sql.ts",
+            "src/betrieb/tagessummen-sql.ts",
+            "src/billing/ueber-alle-kunden.ts"
+          ],
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, im Betrieb anrufstaende.ts, kundenkennzahlen-sql.ts und tagessummen-sql.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
       "fachlogik": [
         "^src/store/stripe-ereignis-regeln\\.[jt]s$",
-        "^src/store/tagessummen\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
-        "^src/store/kundenkennzahlen\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
     },
@@ -178,7 +184,7 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP und das Lebenszeichen.",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen, Tagessummen und Anrufstände. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
       "quellen": [
         "src/betrieb/",
         "src/routes/api-deploy-info.js",
@@ -190,7 +196,7 @@
       "eingaenge": ["src/betrieb/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/betrieb/lebenszeichen-regeln\\.[jt]s$"
+        "^src/betrieb/(kundenkennzahlen|lebenszeichen-regeln|tagessummen)\\.[jt]s$"
       ]
     },
     {

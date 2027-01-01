@@ -17,6 +17,7 @@ for (const [fall, quelltext] of [
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
+  ["die Tageszahlen des Betriebs am übergebenen store", "export const lies = (store) => store.tagessummen();\n"],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
   test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
@@ -79,6 +80,11 @@ for (const [fall, name, quelltext] of [
     "die Startfrage nach dem Bestand des Betreibers am selbst importierten Speicher",
     "startBestand",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.startBestand();\n`,
+  ],
+  [
+    "die Tageszahlen des Betriebs am selbst importierten Speicher",
+    "tagessummen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.tagessummen();\n`,
   ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {

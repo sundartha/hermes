@@ -223,14 +223,6 @@
       "count": 6
     }
   },
-  "src/telephony/adapters/telnyx/numbers.js": {
-    "id-length": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/utils/middleware.ts": {
     "id-length": {
       "count": 2
