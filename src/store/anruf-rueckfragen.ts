@@ -5,7 +5,6 @@ import {
   ANRUF_AKTIV,
   CONSULT_ANSWER,
   CONSULT_STATUS,
-  CONSULT_WAIT,
   isInCallConsult,
   istWartbareKlingelRueckfrage,
   istZustellbareKlingelAntwort,
@@ -38,10 +37,6 @@ interface Klingelantwort extends Feldaenderung {
 
 interface KlingelantwortOderWarten extends Klingelantwort {
   waitFor: string | null;
-}
-
-interface Fristablauf extends Feldaenderung {
-  wait: (typeof CONSULT_WAIT)[keyof typeof CONSULT_WAIT];
 }
 
 interface Nachgeschlagen extends Feldaenderung {
@@ -91,9 +86,9 @@ function offeneRueckfrageZu(bestand: Anrufbestand, callId: string, eventId: unkn
   return { call, consult, outcome: null };
 }
 
-export function emitConsult(bestand: Anrufbestand, callId: string, fragen: unknown): Gestellt {
+export function emitConsult(bestand: Anrufbestand, callId: string, fragen: string[]): Gestellt {
   const call = getCall(bestand, callId);
-  const questions = Array.isArray(fragen) ? fragen.flatMap((frage: unknown) => (typeof frage === "string" && frage ? [frage] : [])) : [];
+  const questions = fragen.filter(Boolean);
   if (!call || questions.length === 0) return { call, changed: false, consult: null };
   const bisher = call.consults ?? [];
   const consult: GespeicherteRueckfrage = {
@@ -118,7 +113,7 @@ export function answerConsult(bestand: Anrufbestand, callId: string, { eventId, 
   if (isInCallConsult(gefunden.call, consult) && !rueckfrageInFrist(consult, { nowMs, fristMs: openMs }))
     return { call, changed: false, outcome: CONSULT_ANSWER.DEADLINE_PASSED, mergedFacts: 0 };
   const bekannt = gefunden.call.context?.key_facts ?? [];
-  if (facts.length > 0) gefunden.call.context = { ...gefunden.call.context, key_facts: [...bekannt, ...facts] };
+  gefunden.call.context = { ...gefunden.call.context, key_facts: [...bekannt, ...facts] };
   gefunden.call.consults = rueckfragenMit(gefunden.call, [consult], {
     status: CONSULT_STATUS.ANSWERED,
     answeredAt: jetztIso(),
@@ -137,13 +132,13 @@ export function ackConsult(bestand: Anrufbestand, callId: string, { eventId }: {
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED };
 }
 
-export function timeOutStagedConsult(bestand: Anrufbestand, callId: string, { consultId, reason, nowMs, stageMs }: Stufe): Fristablauf {
+export function timeOutStagedConsult(bestand: Anrufbestand, callId: string, { consultId, reason, nowMs, stageMs }: Stufe): Feldaenderung {
   const call = getCall(bestand, callId);
   const consult = rueckfrageMit(call, consultId);
   if (!call || consult?.status !== CONSULT_STATUS.OPEN || rueckfrageInFrist(consult, { nowMs, fristMs: stageMs }))
-    return { call, changed: false, wait: CONSULT_WAIT.NONE };
+    return { call, changed: false };
   call.consults = rueckfragenMit(call, [consult], { status: CONSULT_STATUS.TIMED_OUT, timeoutReason: reason });
-  return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
+  return { call, changed: true };
 }
 
 export function expireOpenConsults(bestand: Anrufbestand, callId: string): Feldaenderung {
@@ -180,7 +175,7 @@ export function takeOpeningAnswerOrWait(bestand: Anrufbestand, callId: string): 
 
 export function recordCallLookup(bestand: Anrufbestand, callId: string, query: string): Nachgeschlagen {
   const call = getCall(bestand, callId);
-  if (!call || !query) return { call, changed: false, seq: null };
+  if (!call) return { call, changed: false, seq: null };
   const bisher = call.lookupLog ?? [];
   const eintrag: Nachschlageeintrag = { seq: bisher.length, query, askedAt: jetztIso(), dauerMs: null, ok: null, factCount: null };
   call.lookupLog = [...bisher, eintrag];

@@ -187,7 +187,7 @@ interface AnrufKontext {
   key_facts?: unknown;
   recipient_relationship?: unknown;
   desired_outcome?: unknown;
-  open_questions?: unknown;
+  open_questions?: string[];
 }
 
 interface Koerper {
@@ -240,7 +240,7 @@ interface Bereiche {
       callId: string,
       antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: unknown },
     ) => Promise<{ outcome: string; mergedFacts: number }>;
-    emitConsult: (callId: string, fragen: unknown[]) => Promise<unknown>;
+    emitConsult: (callId: string, fragen: string[]) => Promise<unknown>;
     noteConsultPoll: (callId: string) => Promise<unknown>;
   };
   rueckfrageAbschluss: {
@@ -863,7 +863,7 @@ async function reiheWartendenAnrufEin(werk: Werk, { call, ctx, res }: { call: An
 async function emitOpeningConsult({ bereiche, audit }: Werk, { req, call, ctx }: { req: Request; call: Anruf; ctx: Kontext }) {
   const { context, tenantId, kunde } = ctx;
   if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
-  const questions = Array.isArray(context?.open_questions) ? context.open_questions : [];
+  const questions = context?.open_questions ?? [];
   if (!questions.length) return;
   await bereiche.rueckfrage.emitConsult(call.id, questions);
   audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
