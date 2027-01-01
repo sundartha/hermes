@@ -207,17 +207,11 @@
     }
   },
   "src/store/state-ops.js": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 3
     },
     "max-params": {
       "count": 2
-    },
-    "no-magic-numbers": {
-      "count": 1
     },
     "no-param-reassign": {
       "count": 2
