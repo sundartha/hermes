@@ -50,7 +50,7 @@ const KONTEN = z.array(
   }),
 );
 const KAUFKONTEN = z.array(z.object({ sub: z.string() }));
-const ADRESSEN = z.array(z.object({ sub: z.string(), email: z.string() }));
+export const ADRESSEN = z.array(z.object({ sub: z.string(), email: z.string() }));
 const ABGLEICH = z.array(
   z.object({
     tenantId: z.string(),
