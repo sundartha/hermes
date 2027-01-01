@@ -6,6 +6,7 @@ import { ausrollenStarten, repositoryAufGithub } from "../helpers/github-fuer-au
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const LETZTE_LAEUFE = 500;
+const ZWEI_TAGE_VOR_DEM_LIVE_DEPLOY = -4320;
 const VOR_DEM_LIVE_DEPLOY = -2880;
 const NACH_DEM_LIVE_DEPLOY = -60;
 const TABELLE_WEG = { "src/db/migrations/20270101110000_tabelle_weg.sql": "DROP TABLE alt;\n" };
@@ -98,8 +99,8 @@ function zurueckgerollteProduktion(t) {
   const github = repositoryAufGithub(t);
   const live = github.stand();
   const kaputt = github.commit();
-  const weitereDeploys = [{ id: "dep-kaputt", minute: VOR_DEM_LIVE_DEPLOY, commit: kaputt, trigger: "api", status: "deactivated" }];
-  return { kaputt, welt: { github, live, liveDurch: "rollback", laeufe: [{ commit: kaputt, art: "gruen" }], weitereDeploys } };
+  const weitereDeploys = [{ id: "dep-kaputt", minute: ZWEI_TAGE_VOR_DEM_LIVE_DEPLOY, commit: kaputt, trigger: "api", status: "deactivated" }];
+  return { kaputt, welt: { github, live, liveDeploys: { Hermes: { trigger: "rollback" } }, laeufe: [{ commit: kaputt, art: "gruen" }], weitereDeploys } };
 }
 
 for (const [fall, spaetere] of [
@@ -113,13 +114,31 @@ for (const [fall, spaetere] of [
   });
 }
 
+test("Ohne Commit bekommt Render keinen Auftrag, wenn die Produktion zurückgerollt und derselbe Stand danach neu ausgeliefert wurde", ZEITGRENZE, async (t) => {
+  const { kaputt, welt } = zurueckgerollteProduktion(t);
+  const rollback = { id: "dep-rollback", minute: VOR_DEM_LIVE_DEPLOY, commit: welt.live, trigger: "rollback", status: "deactivated" };
+  const neuAusgeliefert = { ...welt, liveDeploys: { Hermes: { trigger: "manual" } }, weitereDeploys: [...welt.weitereDeploys, rollback] };
+  abgelehnt(await ohneCommitAusrollen(t, neuAusgeliefert), new RegExp(`zurückgerollt.*${kaputt}.*neu starten.*Commit eintragen`));
+});
+
+test("Ohne Commit bekommt Render keinen Auftrag, wenn nur die Website zurückgerollt wurde", ZEITGRENZE, async (t) => {
+  const github = repositoryAufGithub(t);
+  const heil = github.stand();
+  const live = github.commit();
+  const neuester = github.commit();
+  const liveDeploys = { "hermes-web": { commit: heil, trigger: "rollback" } };
+  const weitereDeploys = [{ dienst: "hermes-web", id: "dep-webkaputt", minute: VOR_DEM_LIVE_DEPLOY, commit: live, trigger: "api", status: "deactivated" }];
+  const ergebnis = await ohneCommitAusrollen(t, { github, live, liveDeploys, laeufe: [{ commit: neuester, art: "gruen" }], weitereDeploys });
+  abgelehnt(ergebnis, new RegExp(`zurückgerollt.*${neuester}.*neu starten.*Commit eintragen`));
+});
+
 test("Nach einem Rollback wird ein eingetragener Commit ausgerollt", ZEITGRENZE, async (t) => {
   const { kaputt, welt } = zurueckgerollteProduktion(t);
   ausgerollt(await ausrollenStarten(t, { ...welt, commit: kaputt }), kaputt);
 });
 
 for (const [fall, rollback] of [
-  ["seit dem letzten Rollback wieder normal ausgerollt wurde", { minute: VOR_DEM_LIVE_DEPLOY, status: "deactivated" }],
+  ["seit dem letzten Rollback ein anderer Commit ausgerollt wurde", { minute: VOR_DEM_LIVE_DEPLOY, status: "deactivated" }],
   ["der letzte Rollback gescheitert ist", { minute: NACH_DEM_LIVE_DEPLOY, status: "update_failed" }],
 ]) {
   test(`Ohne Commit rollt der Ablauf den neuesten grün geprüften Commit aus, wenn ${fall}`, ZEITGRENZE, async (t) => {
@@ -128,6 +147,12 @@ for (const [fall, rollback] of [
     ausgerollt(await ohneCommitAusrollen(t, { github, live, laeufe: [{ commit: neuester, art: "gruen" }], weitereDeploys }), neuester);
   });
 }
+
+test("Ohne Commit rollt der Ablauf den neuesten grün geprüften Commit aus, wenn ein Rollback auf einen früheren Deploy des laufenden Commits gescheitert ist", ZEITGRENZE, async (t) => {
+  const { github, live, neuester } = dreiStaende(t);
+  const weitereDeploys = [{ id: "dep-rollback", minute: NACH_DEM_LIVE_DEPLOY, commit: live, trigger: "rollback", status: "update_failed" }];
+  ausgerollt(await ohneCommitAusrollen(t, { github, live, laeufe: [{ commit: neuester, art: "gruen" }], weitereDeploys }), neuester);
+});
 
 for (const [haekchen, bestaetigt] of [
   ["mit gesetztem Häkchen", "true"],

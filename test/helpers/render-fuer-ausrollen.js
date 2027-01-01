@@ -65,7 +65,7 @@ function auftragsAblauf({ antwort = "201 mit Kennung", sichtbarNachMinuten = 0, 
 }
 
 export async function renderUndProduktion(t, welt) {
-  const { live, liveDurch = "manual", healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, gestoertAbMinute = 0, beiAuftrag = () => {}, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
+  const { live, liveDeploys = {}, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, gestoertAbMinute = 0, beiAuftrag = () => {}, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
   const ablaeufe = { [SERVER]: auftragsAblauf(auftrag), [WEBSITE]: auftragsAblauf(website) };
   const auftraege = [];
   const verlauf = [];
@@ -111,7 +111,7 @@ export async function renderUndProduktion(t, welt) {
   }
 
   function deploysListen(name) {
-    const bisher = { id: BISHERIGE_DEPLOYS[name], minute: EIN_TAG_VORHER, commit: live, trigger: name === SERVER ? liveDurch : "manual", status: neuerStatus(name) === "live" ? "deactivated" : "live" };
+    const bisher = { id: BISHERIGE_DEPLOYS[name], minute: EIN_TAG_VORHER, commit: live, trigger: "manual", status: neuerStatus(name) === "live" ? "deactivated" : "live", ...liveDeploys[name] };
     const fremde = weitereDeploys.filter(({ dienst = SERVER }) => dienst === name);
     const weitere = [bisher, ...fremde].map(weitererDeploy).filter(({ seit }) => seit <= uhr.jetzt());
     const neu = neue.get(name);
