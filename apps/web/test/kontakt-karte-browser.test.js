@@ -28,6 +28,8 @@ const FOOTERS = [
 ];
 const FOOTER_CLOTH = "rgb(239, 231, 216)";
 const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
+const START_OF_PAGE = "rgb(85, 34, 46)";
+const DIMMED_START_OF_PAGE = "rgb(47, 18, 26)";
 const BEHIND_CLOCK_PX = 50;
 const PRIVACY_IN_THE_FOOTER = `[...document.querySelectorAll("footer a")].find((link) => link.innerText.trim() === "Datenschutz")`;
 const PLACE = "({ path: location.pathname, scrolled: scrollY })";
@@ -37,14 +39,15 @@ const HEADING_AND_NEXT_TO_THE_CARD = `(() => {
   return { heading: { left: left + 5, top: middle }, beside: { left: 20, top: middle } };
 })()`;
 
-async function tapOnPrivacyNextToTheCard(tab) {
+async function tapWithoutScrolling(tab, element) {
   const finger = await tab.evaluate(`(() => {
-    const { left, top, width, height } = ${PRIVACY_IN_THE_FOOTER}.getBoundingClientRect();
+    const { left, top, width, height } = ${element}.getBoundingClientRect();
     return { "x": left + width / 2, "y": top + height / 2 };
   })()`);
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
+const tapOnPrivacyNextToTheCard = (tab) => tapWithoutScrolling(tab, PRIVACY_IN_THE_FOOTER);
 
 const { Kreuz: closeWithCross, Escape: closeWithEscape } = Object.fromEntries(WAYS_TO_CLOSE_CARD);
 const WAYS_TO_CLOSE_ON_THE_PHONE = [
@@ -113,6 +116,34 @@ function phoneTests(visit) {
         assert.deepEqual(await tab.evaluate(PLACE), place, "Adresse und Rollstand nach dem Schließen");
       }));
   }
+}
+
+function topOfPageTests(visit) {
+  async function openCardAtTopOfPage(tab) {
+    await tapWithoutScrolling(tab, IN_THE_TEXT);
+    await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
+    await tab.settle();
+    assert.equal(await tab.evaluate("scrollY"), 0, "Die Seite steht bei offener Karte nicht mehr ganz oben");
+  }
+
+  test("Öffnet jemand am Handy ganz oben auf den AGB die Karte, hat die Fläche vor dem Seitenanfang, die Safari hinter der Uhr zeigt, die Farbe der abgedunkelten Seite und nach dem Schließen wieder die alte", () =>
+    visit("/agb", GERMAN_PHONE, async (tab) => {
+      await tab.settle();
+      await openCardAtTopOfPage(tab);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_START_OF_PAGE, "Farbe vor dem Seitenanfang bei offener Karte");
+      await closeWithCross(tab);
+      await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+      await tab.settle();
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), START_OF_PAGE, "Farbe vor dem Seitenanfang nach dem Schließen");
+    }));
+
+  test("Öffnet jemand am Handy ganz oben auf der Hilfeseite die Karte, ist der oberste Teil der Seite genau einmal abgedunkelt", () =>
+    visit("/support", GERMAN_PHONE, async (tab) => {
+      await tab.settle();
+      const closed = await colorAtTopOfWindow(tab);
+      await openCardAtTopOfPage(tab);
+      assertDimmedOnce(await colorAtTopOfWindow(tab), closed, "Oben im Fenster");
+    }));
 }
 
 describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
@@ -204,4 +235,5 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
     }));
 
   phoneTests(visit);
+  topOfPageTests(visit);
 });
