@@ -17,7 +17,8 @@ const VOM_RUNNER = Object.freeze({ GITHUB_SERVER_URL: "https://github.com", GITH
 const GITHUB = Object.freeze({ event_name: "workflow_dispatch", ref: "refs/heads/master", server_url: "https://github.com", repository: "o/r", run_id: "78" });
 const LAUF = "Lauf: https://github.com/o/r/actions/runs/78";
 const NICHTS_GEAENDERT = "Nicht ausgerollt, in der Produktion hat sich nichts geändert.";
-const SERVER_UNBESTAETIGT = "Nicht ausgerollt: Der Server ist nicht als live bestätigt, die Website blieb unberührt.";
+const SERVER_GESCHEITERT = "Nicht ausgerollt: Der Server ist nicht als live bestätigt, die Website blieb unberührt.";
+const SERVER_UNKLAR = "Unklar, ob ausgerollt: Der Server kann noch live gehen oder schon live sein, bitte bei Render nachsehen. Die Website blieb unberührt.";
 const NUR_SERVER = "Nur der Server ist ausgerollt, die Website ist nicht als live bestätigt.";
 
 function leseText(typ, roh) {
@@ -53,7 +54,7 @@ async function restDesAblaufs({ ausgaben = {}, status, slackAdresse = "", ordner
   return { rot: enden.some(({ rot }) => rot), protokoll: enden.map(({ protokoll }) => protokoll).join("\n") };
 }
 
-async function nachrichtenZumAusrollen(t, { abbruchBeiAuftragAn, ...welt }) {
+async function nachrichtenZumAusrollen(t, { abbruchBeiAuftragAn, eingabe, ...welt }) {
   const github = repositoryAufGithub(t);
   const live = github.stand();
   const commit = github.commit();
@@ -61,7 +62,7 @@ async function nachrichtenZumAusrollen(t, { abbruchBeiAuftragAn, ...welt }) {
   const datei = join(ordner, "ausgaben");
   const beimAbbruch = join(ordner, "ausgaben-beim-abbruch");
   const beiAuftrag = (dienst) => dienst === abbruchBeiAuftragAn && copyFileSync(datei, beimAbbruch);
-  const { gruen } = await ausrollenMitTestuhr(t, { github, live, commit, zusatz: { GITHUB_OUTPUT: datei }, beiAuftrag, ...welt });
+  const { gruen } = await ausrollenMitTestuhr(t, { github, live, commit: eingabe ?? commit, laeufe: [{ commit, art: "gruen" }], zusatz: { GITHUB_OUTPUT: datei }, beiAuftrag, ...welt });
   const ende = gruen ? GRUEN : ROT;
   const { adresse, nachrichten } = await slackKanal(t);
   const abgebrochen = abbruchBeiAuftragAn !== undefined;
@@ -72,12 +73,16 @@ async function nachrichtenZumAusrollen(t, { abbruchBeiAuftragAn, ...welt }) {
 for (const [fall, welt, aussage] of [
   ["Server und Website live sind und die Prüfung in Ordnung ist", {}, "Ausgerollt. Prüfung in Ordnung."],
   ["der Commit abgelehnt wird, weil ihn kein Staging-Lauf geprüft hat", { laeufe: [] }, NICHTS_GEAENDERT],
-  ["der Deploy des Servers scheitert", { auftrag: { endet: "build_failed" } }, SERVER_UNBESTAETIGT],
-  ["die Produktion den Commit nicht meldet, obwohl Render live ist", { auftrag: { gemeldetNachMinuten: NIE } }, SERVER_UNBESTAETIGT],
+  ["der Deploy des Servers scheitert", { auftrag: { endet: "build_failed" } }, SERVER_GESCHEITERT],
+  ["Render den Auftrag für den Server ablehnt", { auftrag: { antwort: "abgelehnt" } }, SERVER_GESCHEITERT],
+  ["der Deploy des Servers zu lange dauert und Render ihn auf Wunsch abbricht", { auftrag: { fertigNachMinuten: NIE } }, SERVER_GESCHEITERT],
+  ["der Deploy des Servers zu lange dauert und Render den Abbruch nicht annimmt", { auftrag: { fertigNachMinuten: NIE, abbruchAntwort: "409" } }, SERVER_UNKLAR],
+  ["der Deploy des Servers bei Render nie auftaucht", { auftrag: { antwort: "202 ohne Inhalt", sichtbarNachMinuten: NIE, fertigNachMinuten: NIE } }, SERVER_UNKLAR],
+  ["die Produktion den Commit nicht meldet, obwohl Render live ist", { auftrag: { gemeldetNachMinuten: NIE } }, SERVER_UNKLAR],
   ["der Deploy der Website scheitert", { website: { endet: "build_failed" } }, `${NUR_SERVER} Prüfung in Ordnung.`],
   ["die Produktion bei der Prüfung nur den alten Commit meldet", { alteInstanzMinuten: NIE }, "Ausgerollt. Prüfung nicht abgeschlossen."],
   ["die Prüfung an der Ratengrenze der Produktion abbricht", { abweichend: { "GET /api/state": 429 } }, "Ausgerollt. Prüfung nicht abgeschlossen."],
-  ["GitHub den Lauf abbricht, während der Server beauftragt wird", { abbruchBeiAuftragAn: "Hermes" }, SERVER_UNBESTAETIGT],
+  ["GitHub den Lauf abbricht, während der Server beauftragt wird", { abbruchBeiAuftragAn: "Hermes" }, SERVER_UNKLAR],
   ["GitHub den Lauf abbricht, während die Website beauftragt wird", { abbruchBeiAuftragAn: "hermes-web" }, `${NUR_SERVER} Prüfung nicht abgeschlossen.`],
 ]) {
   test(`In Slack steht genau eine Nachricht mit Ergebnis, Commit und Lauf, wenn ${fall}`, ZEITGRENZE, async (t) => {
@@ -93,6 +98,22 @@ test("Die Nachricht in Slack nennt jede Adresse, die in der Produktion falsch an
   assert.equal(ergebnis, "Ausgerollt. Die Prüfung fand Abweichungen:");
   const adressen = zeilen.filter((zeile) => zeile.startsWith("- ")).map((zeile) => zeile.split(" ").slice(1, 3).join(" "));
   assert.deepEqual(adressen.sort(), ["GET /api/plans", "GET /api/state", "POST /mcp"]);
+});
+
+test("Bricht die Prüfung an der Ratengrenze ab und antwortet auch POST /mcp falsch, steht beides in Slack", ZEITGRENZE, async (t) => {
+  const { commit, nachrichten } = await nachrichtenZumAusrollen(t, { abweichend: { "GET /api/state": 429 }, werkzeugliste: 429 });
+  const zeilen = [
+    "Ausgerollt. Prüfung nicht abgeschlossen, bisher mit Abweichungen:",
+    "- POST /mcp tools/list ohne Anmeldung: HTTP 429, erwartet 401",
+    `Commit: ${commit}`,
+    LAUF,
+  ];
+  assert.deepEqual(nachrichten, [zeilen.join("\n")]);
+});
+
+test("Bleibt das Feld für den Commit leer, nennt die Nachricht in Slack den gewählten Commit", ZEITGRENZE, async (t) => {
+  const { commit, nachrichten } = await nachrichtenZumAusrollen(t, { eingabe: "" });
+  assert.deepEqual(nachrichten, [["Ausgerollt. Prüfung in Ordnung.", `Commit: ${commit}`, LAUF].join("\n")]);
 });
 
 test("Scheitert schon das Holen des Codes, steht in Slack, dass sich in der Produktion nichts geändert hat", ZEITGRENZE, async (t) => {

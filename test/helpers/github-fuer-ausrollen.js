@@ -82,8 +82,9 @@ function vergleichen(ordner, [basis, kopf]) {
 
 function laeufeListen(laeufe, filter) {
   const passend = laeufe
-    .map(({ commit, art }, nummer) => ({ id: nummer + 1, head_sha: commit, head_branch: "master", status: art === "laufend" ? "in_progress" : "completed" }))
-    .filter((lauf) => (filter.get("head_sha") ?? lauf.head_sha) === lauf.head_sha && (filter.get("status") ?? lauf.status) === lauf.status);
+    .map(({ commit, art, zweig = "master" }, nummer) => ({ id: nummer + 1, head_sha: commit, head_branch: zweig, status: art === "laufend" ? "in_progress" : "completed" }))
+    .filter((lauf) => (filter.get("head_sha") ?? lauf.head_sha) === lauf.head_sha && (filter.get("status") ?? lauf.status) === lauf.status)
+    .filter((lauf) => (filter.get("branch") ?? lauf.head_branch) === lauf.head_branch);
   const je = Number(filter.get("per_page") ?? "30");
   const ab = (Number(filter.get("page") ?? "1") - 1) * je;
   return [200, { total_count: passend.length, workflow_runs: passend.slice(ab, ab + je) }];
