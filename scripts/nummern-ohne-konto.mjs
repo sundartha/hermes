@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { PROVIDER } from "../src/begriffe/nummern-vergabe.ts";
 import { config } from "../src/config.ts";
-import { nummernOhneKonto } from "../src/nummern/eingang.ts";
+import { nummerndaten, nummernOhneKonto } from "../src/nummern/eingang.ts";
+import { oeffneSpeicher } from "../src/store/eingang.js";
 import { numberProvisioning } from "../src/telephony/registry.ts";
 
 const LOG_PREFIX = "[nummern-ohne-konto]";
@@ -14,10 +15,9 @@ function zeile(nummer, eigeneVerbindung) {
 async function listeAusgeben() {
   const eigeneVerbindung = config.telephony.telnyxConnectionId;
   if (!eigeneVerbindung) throw new Error("TELNYX_CONNECTION_ID fehlt: eigene und andere Verbindung sind nicht zu unterscheiden");
-  const store = await import("../src/store/eingang.js");
-  await store.oeffneSpeicher();
+  await oeffneSpeicher();
   const nummern = await nummernOhneKonto({
-    bekannteNummern: store.speicherBereiche(store).nummernkauf.bekannteNummern,
+    bekannteNummern: nummerndaten.bekannteNummern,
     numberProvisioner: numberProvisioning(PROVIDER.TELNYX),
   });
   for (const nummer of nummern) console.log(zeile(nummer, eigeneVerbindung));
