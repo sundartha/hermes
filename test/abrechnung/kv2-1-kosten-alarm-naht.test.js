@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDurableAudit } from "../../src/store/eingang.js";
+import { makeDurableAudit } from "../../src/kundenkonto/eingang.ts";
 import { kostenAlarmFindings } from "../../src/konfiguration/boot-guard.ts";
 
 test("KV2-1 (a1): durableAudit ruft die Konsolen-Audit-Funktion UND den durablen Sink", async () => {

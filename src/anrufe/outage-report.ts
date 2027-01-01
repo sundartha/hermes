@@ -6,6 +6,7 @@ import {
   bridgeStateOf,
   istOutboundElProfil,
   NUMBER_HOLD_REASON,
+  type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
 import { outageBucket, outageWindow, beurteileAusfall, alarmZeile, meldeErlaubt, OUTAGE_VERDICT } from "./outage-detection.ts";
 import type { AusfallAnruf, AusfallFenster, Zaehlweise } from "./outage-detection.ts";
@@ -23,10 +24,7 @@ interface Marker {
   reportedAt?: string | null;
 }
 
-interface Nummer {
-  id: string;
-  tenantId: string;
-}
+type Nummer = Pick<GespeicherteNummer, "id" | "tenantId">;
 
 export interface AlarmConfig {
   billing: {

@@ -1,10 +1,6 @@
-import { NUMBER_SWAP_JOB } from "../../begriffe/eingang.ts";
+import { NUMBER_SWAP_JOB, type Nummernauftrag } from "../../begriffe/eingang.ts";
 
-interface TauschJob {
-  kind: string;
-  numberId: string;
-  idempotencyKey: string;
-}
+type TauschJob = Pick<Nummernauftrag, "kind" | "numberId" | "idempotencyKey">;
 
 const SWAP_KEY_PREFIX = "tausch_";
 export const swapKey = (oldNumberId: string): string => `${SWAP_KEY_PREFIX}${oldNumberId}`;

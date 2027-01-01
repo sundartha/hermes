@@ -1,36 +1,13 @@
 import { makeSingleFlight } from "../utils/eingang.ts";
-import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN } from "../begriffe/eingang.ts";
+import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN, type GespeicherteNummer, type Nummernauftrag } from "../begriffe/eingang.ts";
 import { auftragHaltGrund } from "../store/eingang.js";
 
 const FREMDER_AUFTRAG = "fremd";
 const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };
 
-export interface Nummer {
-  id: string;
-  tenantId: string;
-  e164: string | null;
-  status: string;
-  provider?: string;
-  country?: string | undefined;
-  providerNumberId?: string | null;
-  providerAgentPhoneNumberId?: string | null;
-  [feld: string]: unknown;
-}
-
-interface ProvisionZustand {
-  numbers: Nummer[];
-  [feld: string]: unknown;
-}
-
-export interface Bereitstellung {
-  id: string;
-  numberId: string;
-  tenantId: string;
-  idempotencyKey: string;
-}
-
-export interface Zustand extends ProvisionZustand {
-  provisioningJobs: Bereitstellung[];
+export interface Zustand {
+  numbers: GespeicherteNummer[];
+  provisioningJobs: Nummernauftrag[];
 }
 
 export interface Besitzlage {
@@ -39,12 +16,12 @@ export interface Besitzlage {
 }
 
 export interface FremderAuftrag {
-  job: Bereitstellung;
-  nummer: Nummer | null;
+  job: Nummernauftrag;
+  nummer: GespeicherteNummer | null;
   instanz: string | null;
 }
 
-export interface Einteilbar extends Pick<Zustand, "numbers" | "provisioningJobs"> {
+export interface Einteilbar extends Zustand {
   tenants: unknown[];
 }
 
@@ -72,8 +49,8 @@ interface AbgleichDeps {
   classifyQueuedProvisioningJobs: (
     zustand: Einteilbar,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
-  ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
-  redriveProvisioningJobs: (jobs: Bereitstellung[]) => void;
+  ) => { close: Nummernauftrag[]; hold: { job: Nummernauftrag; reason: string }[]; redrive: Nummernauftrag[] };
+  redriveProvisioningJobs: (jobs: Nummernauftrag[]) => void;
   jetzt: () => number;
 }
 
@@ -85,7 +62,7 @@ export function makeProvisioningAbgleich({
   redriveProvisioningJobs,
   jetzt,
 }: AbgleichDeps): () => Promise<void> {
-    async function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
+    async function closeSettledProvisioningJobs(jobs: Nummernauftrag[]) {
       for (const { tenantId, id } of jobs) {
         try {
           await bereiche.nummernkauf.auftragMarkieren({ tenantId, jobId: id, status: PROVISIONING_JOB_STATUS.DONE });
@@ -97,7 +74,7 @@ export function makeProvisioningAbgleich({
 
     const gemeldeterHalt = new Map<string, string>();
 
-    function meldeHalt(job: Bereitstellung, grund: string) {
+    function meldeHalt(job: Nummernauftrag, grund: string) {
       if (gemeldeterHalt.get(job.id) === grund) return;
       gemeldeterHalt.set(job.id, grund);
       console.warn(
@@ -105,7 +82,7 @@ export function makeProvisioningAbgleich({
       );
     }
 
-    async function versuchtUebernahme(job: Bereitstellung, alt: string | null, lage: Besitzlage) {
+    async function versuchtUebernahme(job: Nummernauftrag, alt: string | null, lage: Besitzlage) {
       try {
         return await bereiche.nummernkauf.uebernimmAuftrag({ tenantId: job.tenantId, jobId: job.id, alt, neu: lage.eigene });
       } catch {
@@ -114,8 +91,8 @@ export function makeProvisioningAbgleich({
       }
     }
 
-    async function uebernehmbareAuftraege(jobs: Bereitstellung[], lage: Besitzlage, besitzer: Map<string, string | null>) {
-      const frei: Bereitstellung[] = [];
+    async function uebernehmbareAuftraege(jobs: Nummernauftrag[], lage: Besitzlage, besitzer: Map<string, string | null>) {
+      const frei: Nummernauftrag[] = [];
       for (const job of jobs) {
         const alt = besitzer.get(job.id) ?? null;
         const grund = auftragHaltGrund(alt, lage);

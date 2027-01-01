@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeMetering } from "../../src/billing/eingang.ts";
-import { classifyQueuedProvisioningJobs, makeAuditStore, makeDurableAudit, speicherBereiche } from "../../src/store/eingang.js";
+import { makeAuditStore, makeDurableAudit } from "../../src/kundenkonto/eingang.ts";
+import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store/eingang.js";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";

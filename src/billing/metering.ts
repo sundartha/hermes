@@ -1,4 +1,4 @@
-import { type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import { type GespeicherteNummer, type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import { numbersDueForMonthMeter } from "../store/eingang.js";
 import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
 
@@ -22,11 +22,7 @@ export interface Nachbuchung {
   ereignisVorhanden: boolean;
 }
 
-interface Nummer {
-  id: string;
-  tenantId: string;
-  monthlyCostCents?: number;
-}
+type Nummer = Pick<GespeicherteNummer, "id" | "tenantId" | "monthlyCostCents">;
 
 interface Monatsbeleg extends Verbrauchsereignis {
   id: string;

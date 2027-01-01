@@ -131,6 +131,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/store/zustand/nummern.ts",
       "src/store/pg.js",
       "src/store/nummern-sql.js",
+      "src/begriffe/nummern.ts",
       "src/begriffe/inbound-path-decision.js",
     ],
     meldung:

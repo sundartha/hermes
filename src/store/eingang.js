@@ -521,10 +521,6 @@ export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";
 export { makePostgresPreisliste };
 
-export { makePortalStore, makeLoginBremse } from "./portal.js";
-export { makeAuditStore } from "./audit-store.js";
-export { makeDurableAudit } from "./durable-audit.js";
-
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
 

@@ -3,22 +3,13 @@ import {
   BESTELLSTATUS,
   KAUF_BESTELLUNGEN_JE_LAUF,
   kundenreferenz,
+  type GespeicherteNummer,
+  type RegistrierteNummer,
 } from "../begriffe/eingang.ts";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store/eingang.js";
 import { fehlerText, jetztDatum, zaehleNummernkaufAufgegeben } from "../utils/eingang.ts";
-
-export interface KaufNummer {
-  id: string;
-  tenantId: string;
-  status: string;
-  e164: string | null;
-  country?: string | undefined;
-  providerNumberId?: string | null;
-  providerAgentPhoneNumberId?: string | null;
-  monthlyCostCents?: number;
-}
 
 interface Ziel {
   tenantId: string;
@@ -26,15 +17,15 @@ interface Ziel {
 }
 
 export interface KaufSchreiben {
-  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null; land: string }) => Promise<KaufNummer | null>;
-  nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<KaufNummer>;
-  nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<KaufNummer | null>;
-  registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<KaufNummer>;
+  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null; land: string }) => Promise<GespeicherteNummer | null>;
+  nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<GespeicherteNummer>;
+  nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<GespeicherteNummer | null>;
+  registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<GespeicherteNummer>;
   trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<unknown>;
 }
 
 export interface KaufErgebnis {
-  number: KaufNummer;
+  number: GespeicherteNummer;
   registrierungOffen: boolean;
 }
 type ProviderPreis = Parameters<typeof monthlyCostCentsForProviderPrice>[0];
@@ -66,14 +57,8 @@ interface OnboardingSipRegistrar {
   ensureRegistration: (nummer: { e164: string | null; numberId: string }) => Promise<{ phoneNumberId: string; angelegt: boolean }>;
 }
 
-interface TrunkNummer {
-  id: string;
-  e164: string;
-  providerAgentPhoneNumberId: string;
-}
-
 interface OnboardingInboundTrunkSchreiber {
-  ensureInboundTrunk: (number: TrunkNummer) => Promise<string>;
+  ensureInboundTrunk: (number: RegistrierteNummer) => Promise<string>;
   zugangFp: string | null;
 }
 
@@ -90,7 +75,7 @@ interface OnboardingDeps {
 }
 
 interface ProvisionAuftrag {
-  number: KaufNummer;
+  number: GespeicherteNummer;
   lauf: string;
   countryCode: string | undefined;
   connectionId?: string | undefined;
@@ -103,7 +88,7 @@ const PROVISION_SEARCH_LIMIT = 10;
 interface Einrichtung {
   nummernkauf: KaufSchreiben;
   deps: OnboardingDeps;
-  number: KaufNummer;
+  number: GespeicherteNummer;
 }
 
 interface KaufKontext extends Einrichtung {
@@ -221,12 +206,12 @@ async function schliesseKaufAb(
   return richteNummerEin(kontext.nummernkauf, kontext.deps, aktiv);
 }
 
-const unveraendert = (number: KaufNummer): KaufErgebnis => ({ number, registrierungOffen: false });
+const unveraendert = (number: GespeicherteNummer): KaufErgebnis => ({ number, registrierungOffen: false });
 
 export async function richteNummerEin(
   nummernkauf: KaufSchreiben,
   deps: OnboardingDeps,
-  number: KaufNummer,
+  number: GespeicherteNummer,
 ): Promise<KaufErgebnis> {
   const einrichtung: Einrichtung = { nummernkauf, deps, number };
   const { agentNummernId, ...ergebnis } = await registriereNummerFailSoft(einrichtung);

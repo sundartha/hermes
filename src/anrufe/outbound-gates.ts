@@ -11,6 +11,7 @@ import {
   nummernsperre,
   type GespeicherterAnruf,
   type GespeicherterKunde,
+  type NummerMitRufnummer,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -34,10 +35,7 @@ import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 
 type Konfiguration = typeof defaultConfig;
 
-interface EigeneNummer {
-  e164: string;
-  provider?: string | undefined;
-}
+type EigeneNummer = Pick<NummerMitRufnummer, "e164" | "provider">;
 
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
@@ -106,7 +104,7 @@ interface Kontext extends AblehnungsKontext {
   kunde: KundeLesung;
   profile: Profil;
   fromNumber: string | null;
-  outboundProvider: string | undefined;
+  outboundProvider: string | null | undefined;
   minutenfaktor?: number;
   restminuten?: number;
   numberRecord: unknown;

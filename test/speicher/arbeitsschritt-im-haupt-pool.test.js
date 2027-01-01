@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createPgPoolRunner, makePortalStore } from "../../src/store/eingang.js";
+import { createPgPoolRunner, imMandantenArbeit } from "../../src/store/eingang.js";
 import { merkeTrennungenNeuerPools } from "../helpers/pool-getrennt.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { makePgStore } from "../pg-helpers.js";
@@ -17,7 +17,7 @@ test("laufen im Haupt-Pool zwoelf Arbeitsschritte mit je drei gleichzeitigen Spe
   const { runner, poolZustand, close } = await createPgPoolRunner(db.adresse);
   try {
     const store = makePgStore(runner);
-    const imSchritt = (kunde, arbeit) => makePortalStore(runner).withTenant(kunde, arbeit);
+    const imSchritt = (kunde, arbeit) => runner.withClient((client) => imMandantenArbeit(client, { tenantId: kunde }, arbeit));
     const landUndAgent = (kunde) =>
       imSchritt(kunde, async (client) => {
         const { rows } = await client.query("SELECT t.country, s.agent_name FROM tenant t JOIN settings s ON s.tenant_id = t.id WHERE t.id = $1", [kunde]);

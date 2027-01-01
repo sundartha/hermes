@@ -1,5 +1,6 @@
 import { createHmac, hkdfSync } from "node:crypto";
 import { z } from "zod";
+import type { Laeufer } from "../kundendaten/eingang.ts";
 import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const HKDF_INFO_LOGIN_BREMSE = Buffer.from("hermes-login-bremse-v1", "utf8");
@@ -23,17 +24,38 @@ const ZAEHLER = z.tuple([z.object({ anzahl: z.coerce.number(), beginn_ms: z.coer
 
 const ABGELAUFENE_ENTFERNEN_SQL = `DELETE FROM login_bremse WHERE fenster_ms = $1 AND beginn_ms <= $2`;
 
-function deriveLoginBremseKey(sessionSecret) {
+interface Anfrage {
+  schluessel: string;
+  nowMs: number;
+  windowMs: number;
+}
+
+interface Zaehlung {
+  anzahl: number;
+  beginnMs: number;
+}
+
+interface Eintrag {
+  anfrage: Anfrage;
+  resolve: (zaehlung: Zaehlung) => void;
+  reject: (fehler: Error) => void;
+}
+
+interface LoginBremse {
+  zaehlen: (anfrage: Anfrage) => Promise<Zaehlung>;
+}
+
+function deriveLoginBremseKey(sessionSecret: string): Buffer {
   return Buffer.from(
     hkdfSync("sha256", sessionSecret, Buffer.alloc(0), HKDF_INFO_LOGIN_BREMSE, HKDF_KEY_LENGTH),
   );
 }
 
-export function makeLoginBremse(runner, sessionSecret) {
+export function makeLoginBremse(runner: Laeufer, sessionSecret: string): LoginBremse {
   const key = deriveLoginBremseKey(sessionSecret);
-  const verschluesselt = (schluessel) => createHmac("sha256", key).update(schluessel).digest("hex");
+  const verschluesselt = (schluessel: string): string => createHmac("sha256", key).update(schluessel).digest("hex");
 
-  const zaehleInDatenbank = async ({ schluessel, nowMs, windowMs }) => {
+  const zaehleInDatenbank = async ({ schluessel, nowMs, windowMs }: Anfrage): Promise<Zaehlung> => {
     const { rows } = await runner.withClient(async (client) => {
       await client.query(ABGELAUFENE_ENTFERNEN_SQL, [windowMs, nowMs - windowMs]);
       return client.query(ZAEHLEN_SQL, [verschluesselt(schluessel), nowMs, windowMs]);
@@ -42,17 +64,17 @@ export function makeLoginBremse(runner, sessionSecret) {
     return { anzahl, beginnMs };
   };
 
-  const warteschlange = new Set();
+  const warteschlange = new Set<Eintrag>();
   let laufend = 0;
 
-  const naechste = () => {
+  const naechste = (): void => {
     const [eintrag] = warteschlange;
     if (!eintrag) return;
     warteschlange.delete(eintrag);
     starte(eintrag);
   };
 
-  const starte = ({ anfrage, resolve, reject }) => {
+  const starte = ({ anfrage, resolve, reject }: Eintrag): void => {
     laufend += 1;
     void zaehleInDatenbank(anfrage)
       .then(resolve, reject)
@@ -69,7 +91,7 @@ export function makeLoginBremse(runner, sessionSecret) {
           reject(new Error("login-bremse: Warteschlange voll"));
           return;
         }
-        const eintrag = {
+        const eintrag: Eintrag = {
           anfrage,
           resolve: (zaehlung) => {
             loescheWecker(frist);

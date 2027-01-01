@@ -2,22 +2,14 @@ import {
   NUMBER_DISPLAY_STATUS,
   NUMBER_STATUS,
   ANRUF_AKTIV,
+  type GespeicherteNummer,
   type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
 import { ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys, jetztDatum } from "../utils/eingang.ts";
 import type { MandantZustand } from "./zustand/grundzugriffe.ts";
 
-interface Nummer {
-  id: string;
-  tenantId: string;
-  e164: string | null;
-  status: string;
-  provider?: string;
-  country?: string | null;
-}
-
-export type Zustand = MandantZustand & { numbers: Nummer[] } & Parameters<
+export type Zustand = MandantZustand & { numbers: GespeicherteNummer[] } & Parameters<
     typeof ersatzZuAlterNummer
   >[0];
 
@@ -57,15 +49,15 @@ export function findActiveNumber(
   state: Zustand,
   tenantId: string,
   provider?: string,
-): Nummer | undefined {
-  const passt = (number: Nummer) =>
+): GespeicherteNummer | undefined {
+  const passt = (number: GespeicherteNummer) =>
     number.tenantId === tenantId &&
     number.status === NUMBER_STATUS.ACTIVE &&
     (provider === undefined || number.provider === provider);
   const ersatzNummern: ReadonlyMap<string | undefined, string> = ersatzZuAlterNummer(state);
   return (
     state.numbers.find(
-      (number: Nummer | null | undefined) =>
+      (number: GespeicherteNummer | null | undefined) =>
         ersatzNummern.has(number?.id) && number != null && passt(number),
     ) ?? state.numbers.find(passt)
   );

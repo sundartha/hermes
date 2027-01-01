@@ -5,6 +5,7 @@ import { macheKundeSql } from "./kunde-sql.ts";
 import { macheMandantSql } from "./mandant-sql.ts";
 
 export { kaufBestaetigen } from "./mandant-sql.ts";
+export type { Laeufer, Verbindung } from "./verbindung.ts";
 
 type Kundendaten = ReturnType<typeof macheHandyVerbinden> &
   ReturnType<typeof macheKontoLoeschen> &
