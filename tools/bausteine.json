@@ -430,7 +430,6 @@
     "src/store/login-bremse.js",
     "src/store/nummern-sql.js",
     "src/store/nutzung-pg.js",
-    "src/store/offene-auftraege-sql.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/portal.js",

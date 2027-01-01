@@ -5,7 +5,7 @@ import {
   kauflandFuer,
 } from "../begriffe/eingang.ts";
 import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
-import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.js";
+import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
 import { SPERRE_SQL, SPUR_SQL } from "./nummern-sql.js";
 import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";
 import { ersatzEntscheidung, swapKey, type ErsatzLage } from "./zustand/nummern.ts";

@@ -1,6 +1,4 @@
-import { geltendeFristMs } from "../db/antwortfrist.ts";
 import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import {
   NUMBER_STATUS,
   TENANT_STATUS,
@@ -9,15 +7,14 @@ import {
   PROVISION_NUMBER_JOB,
   normNum,
   tenantMayRequestNumber,
-  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import { innerhalbFrist, jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { findActiveNumber } from "./views.ts";
 import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
-import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
+import { macheNummernLesen, zeileZuNummer } from "./nummern-lesen.ts";
+import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./onboarding-sql.ts";
 
@@ -38,19 +35,9 @@ const UEBERNEHMEN_SQL = `UPDATE provisioning_job SET instanz = $1
   RETURNING ${AUFTRAG_SPALTEN}`;
 const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
-const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
-const NACHLADEN_FRIST_ABGELAUFEN = "Frist abgelaufen";
-const KUNDE_ZUR_NUMMER_SQL = `SELECT tenant_id FROM number WHERE e164 = $1`;
-const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
-const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
-const ALLE_AUFTRAEGE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 ORDER BY created_at, id`;
 const AUFTRAG_MARKIEREN_SQL = `UPDATE provisioning_job SET status = $3, last_error = $4, attempts = attempts + 1
   WHERE tenant_id = $1 AND id = $2 AND status <> '${PROVISIONING_JOB_STATUS.DONE}'
   RETURNING ${AUFTRAG_SPALTEN}`;
-const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_aller_mandanten() WHERE status <> $1`;
-const AKTIVE_VORHANDEN_SQL = `SELECT EXISTS (SELECT 1 FROM nummern_aller_mandanten() WHERE status = '${NUMBER_STATUS.ACTIVE}') AS vorhanden`;
-const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
-const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 const AKTIVE_SPERREN_SQL = `SELECT id FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' FOR UPDATE`;
 export const SPUR_LESEN_SQL = `SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
@@ -193,7 +180,7 @@ async function auftragMarkieren(client, { tenantId, jobId, status, lastError = n
   return rows[0] ? alsAuftrag(rows[0]) : null;
 }
 
-const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNummer }) =>
+const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }) =>
   imMandantenArbeit(client, { tenantId }, async () => {
     const { rows } = await client.query(UEBERNEHMEN_SQL, [neu, tenantId, jobId, PROVISIONING_JOB_STATUS.QUEUED, alt ?? null]);
     if (rows.length !== 1) return null;
@@ -201,102 +188,20 @@ const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNumm
     return { job: alsAuftrag(rows[0]), nummer: nummern[0] ? zeileZuNummer(nummern[0]) : null };
   });
 
-async function kundeZurNummer(runner, e164, fristMs) {
-  const [zeile] = await liesUeberAlleKunden(runner, KUNDE_ZUR_NUMMER_SQL, { werte: [e164], fristMs });
-  return zeile?.tenant_id;
-}
-
-async function nummerLesen(runner, { e164, nurUnter, fristMs }) {
-  const tenantId = nurUnter ? nurUnter.mandant : await kundeZurNummer(runner, e164, fristMs);
-  if (!tenantId) return null;
-  return runner.withClient((client) =>
-    imMandantenArbeit(client, { tenantId, fristMs }, async () => {
-      const { rows } = await client.query(NUMMER_LESEN_SQL, [tenantId, e164]);
-      return rows[0] ?? null;
-    }),
-  );
-}
-
-const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
-  runner.withClient((client) =>
-    imMandantenArbeit(client, { tenantId, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
-      const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
-      const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
-      return {
-        numbers: nummern.map(zeileZuNummer),
-        provisioningJobs: auftraege.map(alsAuftrag),
-      };
-    }),
-  );
-
-function macheNachladen({ runner, zeileZuNummer, fristMs }) {
-  return async (e164, nurUnter) => {
-    try {
-      const wartezeitMs = geltendeFristMs(fristMs);
-      const zeile = await innerhalbFrist(nummerLesen(runner, { e164, nurUnter, fristMs }), wartezeitMs, () => undefined);
-      if (zeile === false) throw Object.assign(new Error(NACHLADEN_FRIST_ABGELAUFEN), { frist: true });
-      return zeile && zeileZuNummer(zeile);
-    } catch (fehler) {
-      console.error(NACHLADEN_FEHLER, fehler.message);
-      throw fehler;
-    }
-  };
-}
-
-async function alleNummernLesen(client, zeileZuNummer, status) {
-  const { rows } = await client.query(ALLE_AKTIV_SQL, [status ?? null]);
-  return rows.map(zeileZuNummer);
-}
-
-async function bekannteLesen(client) {
-  const bekannte = [...(await client.query(BEKANNTE_SQL, [NUMBER_STATUS.RELEASED])).rows];
-  bekannte.push(...(await client.query(BINDUNGEN_SQL)).rows);
-  return bekannte.map((zeile) => ({
-    anbieterId: zeile.provider_number_id ?? null,
-    e164: zeile.e164 ?? null,
-    offeneNummerId: zeile.status === NUMBER_STATUS.PROVISIONING ? zeile.id : null,
-  }));
-}
-
-const isoZeitpunktOderNull = (wert) => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
-
-export function zeileZuNummer(zeile) {
-  const belegtAt = isoZeitpunktOderNull(zeile.el_inbound_trunk_belegt_at);
-  const aufgegebenAt = isoZeitpunktOderNull(zeile.kauf_aufgegeben_at);
-  return {
-    id: zeile.id, e164: zeile.e164, tenantId: zeile.tenant_id, provider: zeile.provider, status: zeile.status,
-    providerNumberId: zeile.provider_number_id,
-    country: zeile.country ?? null,
-    providerAgentPhoneNumberId: zeile.provider_agent_phone_number_id ?? null,
-    ...(belegtAt === null ? {} : { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null }),
-    ...(aufgegebenAt === null ? {} : { kaufAufgegebenAt: aufgegebenAt }),
-    ...(zeile.monthly_cost_cents === null || zeile.monthly_cost_cents === undefined
-      ? {} : { monthlyCostCents: zeile.monthly_cost_cents }),
-  };
-}
-
-async function aktiveVorhandenLesen(client) {
-  const [zeile] = (await client.query(AKTIVE_VORHANDEN_SQL)).rows;
-  return zeile.vorhanden;
-}
-
-export function macheNummernSql({ freigabeSql, runner, schreiber = runner, belegSql, standortSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ freigabeSql, runner, schreiber = runner, belegSql, standortSpalten, kennung = EIGENE_KENNUNG, fristMs }) {
   const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) =>
       unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)),
     );
-  const nummernbildVon = macheNummernbild({ runner, zeileZuNummer });
   const uebernehmen = (eingabe) =>
-    schreiber.withClient((client) => auftragUebernehmen(client, eingabe, { zeileZuNummer }));
+    schreiber.withClient((client) => auftragUebernehmen(client, eingabe));
   const nummerAendern = async (tenantId, sql, werte) => {
     const { rows } = await schreiben((client) => imMandanten(client, { tenantId }, () => client.query(sql, werte)));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {
-    nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
-    aktiveNummerVon: async (tenantId) => findActiveNumber(await nummernbildVon(tenantId), tenantId) ?? null,
-    nummernbildVon,
+    ...macheNummernLesen({ runner, fristMs }),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, standortSpalten }, eingabe)),
     anmeldungEintragen: (eingabe) =>
       unterSperre(
@@ -320,10 +225,6 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, beleg
       ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
-    bekannte: () => runner.withClient(bekannteLesen),
-    aktiveNummerVorhanden: () => runner.withClient(aktiveVorhandenLesen),
-    alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
-    offene: () => offeneLesen(runner, zeileZuNummer),
     auftragUebernommen: uebernehmen,
     auftragUebernehmen: async (eingabe) => (await uebernehmen(eingabe)) !== null,
     nummerFreigeben: async ({ tenantId, numberId }) => {

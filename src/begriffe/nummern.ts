@@ -49,6 +49,12 @@ export interface Nummernauftrag {
   createdAt: string;
 }
 
+export interface BekannteNummer {
+  anbieterId: string | null;
+  e164: string | null;
+  offeneNummerId: string | null;
+}
+
 export interface PlattformBindung {
   id: string;
   e164: string;
