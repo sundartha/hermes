@@ -2,6 +2,7 @@ import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
+import { macheSchreibreihe } from "./schreibreihe.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import {
@@ -33,7 +34,8 @@ import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
 async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
-  const store = makePgStore(runner, { wache, schreibvorgaenge });
+  const schreibreihe = macheSchreibreihe(schreibvorgaenge);
+  const store = makePgStore(runner, { wache, schreibvorgaenge, schreibreihe });
   await direkt(async (startRunner) => {
     await startRunner.withClient(abfragefristAnRolleSetzen);
     await store.init(startRunner);
