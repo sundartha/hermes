@@ -63,10 +63,9 @@ export async function einstellungenUpsert(
   const vorgaben: Record<string, unknown> = defaultSettings();
   const werte = SCHLUESSEL_REIHE.map((key) => settings[key] ?? vorgaben[key]);
   const platzhalter = SPALTEN.map((spalte, index) => `$${String(index + ERSTER_WERT_PLATZHALTER)}`);
-  const setzen = schluessel.flatMap((key) => {
-    const spalte = SPALTE_JE_SCHLUESSEL[key];
-    return spalte === undefined ? [] : [`${spalte} = EXCLUDED.${spalte}`];
-  });
+  const setzen = Object.entries(SPALTE_JE_SCHLUESSEL)
+    .filter(([key]) => schluessel.includes(key))
+    .map(([, spalte]) => `${spalte} = EXCLUDED.${spalte}`);
   const { rows } = await client.query(
     `INSERT INTO settings (tenant_id, ${SPALTEN.join(", ")})
      VALUES ($1, ${platzhalter.join(", ")})

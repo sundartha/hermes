@@ -16,10 +16,7 @@ export async function onboardingSchreiben(
 ): Promise<void> {
   const { firstName, lastName, ...standort } = werte;
   const neu = ownerIdentity(firstName, lastName);
-  const gesetzt = Object.entries(standort).flatMap(([feld, wert]) => {
-    const spalte = standortSpalten[feld];
-    return spalte === undefined ? [] : [{ spalte, wert }];
-  });
+  const gesetzt = Object.entries(standortSpalten).map(([feld, spalte]) => ({ spalte, wert: standort[feld] }));
   const setzen = gesetzt.map(({ spalte }, index) => `, ${spalte} = $${String(index + ERSTER_STANDORT)}`);
   await client.query(`${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`, [
     tenantId,
