@@ -1,6 +1,6 @@
-import { KYC_LEVEL, TENANT_STATUS, type KundenAbo } from "../begriffe/eingang.ts";
+import { KYC_LEVEL, TENANT_STATUS, type KundenAbo, type Profilergebnis, type Provisionsergebnis } from "../begriffe/eingang.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
-import { provisionCleared, type Provisionsergebnis } from "./provision-outcome.ts";
+import { provisionCleared } from "./provision-outcome.ts";
 
 interface Store {
   tenantSubscription: (tenant: string) => Promise<Pick<KundenAbo, "planSlug">>;
@@ -17,20 +17,14 @@ type Provisioned = Provisionsergebnis | null | undefined;
 
 type Provision = (tenant: string) => Promise<Provisioned>;
 
-interface ProfileResult {
-  provisioned: boolean;
-  reason: string | null;
-  keys: number;
-}
-
-async function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): Promise<ProfileResult> {
+async function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): Promise<Profilergebnis> {
   const { tier, skip } = await resolveTierForTenant({ store, tenant });
   if (skip) return { provisioned: false, reason: skip, keys: 0 };
   const { changed } = await store.setProfile(tenant, tier);
   return { provisioned: true, reason: null, keys: changed.length };
 }
 
-export function profileAuditDetail(profile: ProfileResult | null | undefined): string {
+export function profileAuditDetail(profile: Profilergebnis | null | undefined): string {
   if (!profile) return "profile=none";
   return profile.provisioned ? `profile=ok:${String(profile.keys)}` : `profile=skip:${String(profile.reason)}`;
 }
@@ -46,7 +40,7 @@ export async function activatePaidTenant({
   provision: Provision;
   tenant: string;
 }): Promise<{
-  profile: ProfileResult;
+  profile: Profilergebnis;
   activated: boolean;
   provisioned: Provisioned;
 }> {

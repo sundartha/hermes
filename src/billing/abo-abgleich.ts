@@ -3,8 +3,16 @@ import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
-import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { tenantGeoForCountry, tenantHasLiveNumber, type KundenAbo, type KundenStripe } from "../begriffe/eingang.ts";
+import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
+import {
+  ABGLEICH_ERGEBNIS,
+  tenantGeoForCountry,
+  tenantHasLiveNumber,
+  type AbgleichErgebnis,
+  type KundenAbo,
+  type KundenStripe,
+  type StripeAbgleichSpeicher,
+} from "../begriffe/eingang.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";
@@ -55,14 +63,7 @@ type Store = {
     jetzt: Date;
   }) => Promise<unknown>;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
-  stripeAbgleich: {
-    melde: (kunde: string) => Promise<string>;
-    uhr: () => Promise<string>;
-    ergebnisSeit: (kunde: string, zeit: string) => Promise<AbgleichErgebnis | null>;
-    erledige: (kunde: string, gelesen: { gelesenAm: string; ergebnis?: AbgleichErgebnis }) => Promise<void>;
-    lage: (kunde: string) => Promise<{ gemeldetAm: string; offen: boolean; ergebnis: AbgleichErgebnis | null } | null>;
-    vermerkeFehlversuch: (kunde: string, versuch: { seit: string; naechster: (versuche: number) => Date }) => Promise<void>;
-  };
+  stripeAbgleich: Pick<StripeAbgleichSpeicher, "melde" | "uhr" | "ergebnisSeit" | "erledige" | "lage" | "vermerkeFehlversuch">;
 } & ActivationArgs["store"] &
   CardStore &
   CleanupArgs["store"] &
@@ -95,12 +96,6 @@ export interface AbgleichAbhaengigkeiten {
     audit?: Audit | undefined;
     req?: unknown;
   };
-}
-
-export interface AbgleichErgebnis {
-  ergebnis: Kundenzustand["ergebnis"] | null;
-  stripeFehler: boolean;
-  aktivierung: Pick<Aktivierung, "activated" | "provisioned" | "profile"> | null;
 }
 
 async function typDerZahlungsart(billing: NonNullable<Billing>, zustand: Kundenzustand, id: string): Promise<string | null> {

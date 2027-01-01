@@ -3,11 +3,17 @@ import {
   STRIPE_EREIGNIS_WARTE_TAKT_MS,
 } from "../begriffe/eingang.ts";
 
-export function istAbgelaufen(ende, jetzt) {
+interface Warten<Zeile> {
+  versuch: () => Promise<Zeile | undefined>;
+  jetzt: () => number;
+  schlafen: (ms: number) => Promise<unknown>;
+}
+
+export function istAbgelaufen(ende: number, jetzt: number): boolean {
   return jetzt >= ende;
 }
 
-export async function wartenBisFrei({ versuch, jetzt, schlafen }) {
+export async function wartenBisFrei<Zeile>({ versuch, jetzt, schlafen }: Warten<Zeile>): Promise<Zeile> {
   const ende = jetzt() + STRIPE_EREIGNIS_WARTE_GRENZE_MS;
   for (;;) {
     const zeile = await versuch();

@@ -1,14 +1,9 @@
 import { z } from "zod";
-import { KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
+import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
 import { kaufbetraegeAus, monatCentsAus, type Kaufbetraege } from "./abo-preis.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 
 export { KUNDENZUSTAND };
-
-export const ABGLEICH_ERGEBNIS = Object.freeze({
-  WEISS_NICHT: "weiss_nicht",
-  ZWEI_LAUFENDE: "zwei_laufende",
-});
 
 type Zustand = Exclude<(typeof KUNDENZUSTAND)[keyof typeof KUNDENZUSTAND], typeof KUNDENZUSTAND.OHNE_ABO>;
 
