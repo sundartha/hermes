@@ -92,7 +92,7 @@ async function resolveNumberId(e164: string): Promise<string> {
     await assertTelnyxOk(res, "resolveNumberId", INCLUDE_TELNYX_DETAIL);
     const eintraege = await trefferListe(res);
     const passend = eintraege.find((eintrag) => NUMMER.parse(eintrag).phone_number === e164);
-    const { id } = NUMMER.parse(passend ?? eintraege[0]);
+    const { id } = NUMMER.parse(passend);
     if (id) return id;
     if (attempt < RESOURCE_POLL_ATTEMPTS - 1) await sleep(RESOURCE_POLL_INTERVAL_MS);
   }
