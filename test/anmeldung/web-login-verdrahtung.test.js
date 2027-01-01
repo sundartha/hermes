@@ -175,6 +175,17 @@ test("Logout nach einer Anmeldung über WorkOS: das alte Sitzungs-Cookie öffnet
   assert.equal((await portalStatus(dienst, session)).status, 401, "nach dem Logout gilt das Cookie nicht mehr");
 });
 
+test("Meldet sich ein Kunde an einem Gerät ab, bleibt er an seinem zweiten Gerät angemeldet", async () => {
+  const { session: laptop } = await devLogin(dienst.url, { sub: "zwei-geraete" });
+  const { session: handy } = await devLogin(dienst.url, { sub: "zwei-geraete" });
+  await freischalten(dienst, "zwei-geraete");
+
+  await abrufMitFrist(`${dienst.url}/auth/logout`, { method: "POST", headers: { cookie: laptop } });
+
+  assert.equal((await portalStatus(dienst, laptop)).status, 401, "am Laptop ist er abgemeldet");
+  assert.equal((await portalStatus(dienst, handy)).status, 200, "401 heißt, das Abmelden am Laptop hat auch die Sitzung am Handy beendet");
+});
+
 test("Ratenbegrenzung gilt unter /auth, nicht auf anderen Routen", async () => {
   const { url } = await starte(await makePgTestStore(), { config: { ...basis, auth: { ...basis.auth, loginRateLimitPerMin: 2 } } });
   const statusVon = async (pfad, anzahl) => {
@@ -275,6 +286,21 @@ test("Sperrt der Betreiber einen Kunden, ist der Kunde gesperrt, und das Prüfpr
   assert.deepEqual((await dienst.sql("SELECT status FROM tenant WHERE id = 't_zu-sperren'")).rows, [{ status: "suspended" }]);
   const { rows } = await dienst.sql("SELECT actor_sub, action FROM audit_log WHERE tenant_id = 't_zu-sperren' AND action = 'tenant_suspend'");
   assert.deepEqual(rows, [{ actor_sub: "chef", action: "tenant_suspend" }]);
+});
+
+test("Sperrt der Betreiber einen Kunden, bleibt ein anderer Kunde angemeldet", async () => {
+  const { session: betreiber } = await devLogin(dienst.url, { sub: "chef-sperrt", email: CHEF });
+  await freischalten(dienst, "chef-sperrt");
+  const { session: gesperrter } = await devLogin(dienst.url, { sub: "wird-gesperrt" });
+  await freischalten(dienst, "wird-gesperrt");
+  const { session: andererKunde } = await devLogin(dienst.url, { sub: "bleibt-aktiv" });
+  await freischalten(dienst, "bleibt-aktiv");
+
+  const sperre = await abrufMitFrist(`${dienst.url}/api/admin/tenants/t_wird-gesperrt/suspend`, { method: "POST", headers: { cookie: betreiber } });
+
+  assert.equal(sperre.status, 200, await sperre.text());
+  assert.equal((await portalStatus(dienst, gesperrter)).status, 401, "403 heißt, der Kunde ist gesperrt, seine Sitzung gilt aber weiter");
+  assert.equal((await portalStatus(dienst, andererKunde)).status, 200, "401 heißt, die Sperre hat auch die Sitzung eines anderen Kunden beendet");
 });
 
 async function speicherMitVertragsende(lauf) {
