@@ -12,7 +12,8 @@
 }
 
 [data-fassung] .fa-leiste > .fa-skip {
-  position: static;
+  position: relative;
+  inset: auto;
   font-size: 1em;
   white-space: nowrap;
   pointer-events: auto;
@@ -116,7 +117,11 @@
   }
 
   [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
-    height: 4.4em;
+    height: max(44px, 5em);
+  }
+
+  .fa-spiel.beim-titel > span > span {
+    font-size: 1.55em;
   }
 }
 
