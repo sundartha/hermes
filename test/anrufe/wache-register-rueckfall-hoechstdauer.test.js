@@ -34,6 +34,7 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const CAP_FAILURE_REASON = "max-duration-cap";
 const ISO_JETZT_SQL = `to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const ISO_VOR_ABLAUF_SQL = `to_char((now() - $5::int * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const GESPERRT_SEIT = "2025-12-01T08:00:00.000Z";
 const FAELLIG_IN_JEDEM_TAKT = "call_wache_ohne_anruf";
 
 function umgebungSetzen() {
@@ -154,6 +155,7 @@ console.error = (...teile) => {
   echtesError(...teile);
 };
 store = await import("../../src/store/eingang.js");
+const { kundendaten } = await import("../../src/kundendaten/eingang.ts");
 const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantenAnlegen();
@@ -416,12 +418,19 @@ test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt de
   await store.persistCall(geloescht.id);
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(geloescht.id), true);
-  await store.eraseTenantData(ZWEITER_MANDANT);
+  await kundendaten.eraseTenantData(ZWEITER_MANDANT);
   assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
   assert.equal(bewachteKennungen().includes(geloescht.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");
   assert.equal((await store.leseCall(bleibt.id))?.id, bleibt.id, "der Anruf eines anderen Mandanten bleibt hier gebunden");
   await store.endCallRecord(bleibt.id);
+});
+
+test("Wird ein Konto nicht gelöscht, weil das Abo des Kunden wieder läuft, überwacht Hermes seinen laufenden Anruf weiter", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  assert.equal(await kundendaten.kontoLoeschen(MANDANT, GESPERRT_SEIT), false, "Voraussetzung: das Konto eines zahlenden Kunden wird nicht gelöscht");
+  assert.equal(store.anrufHierBewacht(call.id), true, "der laufende Anruf bleibt bewacht, sonst endet er nicht an der Höchstdauer");
+  await store.endCallRecord(call.id);
 });
 
 test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs mit noch unbestätigtem Anlegen nicht, bleibt er bewacht", async () => {

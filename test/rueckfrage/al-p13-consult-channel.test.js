@@ -17,7 +17,7 @@ const UMGEBUNG = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENAB
 
 await importNachUmgebung(UMGEBUNG);
 const { oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
-const { db: datenbank } = await oeffneFassadeAufTestdatenbank();
+const { speicher, db: datenbank } = await oeffneFassadeAufTestdatenbank();
 
 let ops;
 let defaults;
@@ -501,7 +501,7 @@ test("AL-P13-32: die Aufbewahrung raeumt die Kette mit dem abgelaufenen Anruf ab
 });
 
 async function speicherMitAnrufImGespraech() {
-  const store = await import("../../src/store/eingang.js");
+  const store = speicher;
   const call = store.createCall({
     direction: "outbound",
     from: "+4930555006759",

@@ -9,6 +9,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HANDY = "+4915112345678";
@@ -153,6 +154,17 @@ test("Ohne Anmeldung lässt sich keine Nummer bestätigen", GRENZE, async () => 
   const { status, text } = await bestaetige(hermes, null, { privateNumber: HANDY });
 
   assert.equal(status, HTTP_UNAUTHORIZED, text);
+});
+
+test("Ein gesperrter Kunde kann keine Nummer bestätigen", GRENZE, async () => {
+  const kunde = await kundeMitGemerktemAnrufer(HANDY, { eigeneNummer: ALTE_NUMMER });
+  await hermes.sql("UPDATE tenant SET status = 'suspended' WHERE id = $1", [kunde.id]);
+
+  const { status, text } = await kunde.bestaetigt({ privateNumber: HANDY });
+
+  assert.equal(status, HTTP_FORBIDDEN, text);
+  const { rows } = await hermes.sql("SELECT private_number FROM tenant WHERE id = $1", [kunde.id]);
+  assert.deepEqual(rows, [{ private_number: ALTE_NUMMER }]);
 });
 
 test("Fällt die Datenbank beim OK aus, meldet Hermes das, und der Kunde kann danach noch bestätigen", GRENZE, async () => {
