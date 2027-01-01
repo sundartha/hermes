@@ -30,7 +30,7 @@ import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { makeGespraechGemeldet } from "./anrufe/gespraech-gemeldet.ts";
-import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
+import { classifyQueuedProvisioningJobs } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,
@@ -58,6 +58,7 @@ import {
   OWNER_ID,
   TENANT_REJECT,
 } from "./kundenkonto/request-tenant.js";
+import { makeDurableAudit } from "./kundenkonto/eingang.ts";
 import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { buildApp } from "./app.js";

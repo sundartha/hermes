@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema, seedDefaults } from "../../src/db/migrate.js";
-import { makePortalStore } from "../../src/store/portal.js";
+import { makePortalStore } from "../../src/kundenkonto/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const APP_ROLE = "app_user";

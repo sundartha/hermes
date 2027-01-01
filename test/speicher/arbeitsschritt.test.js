@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { imMandantenArbeit, inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
@@ -50,7 +50,7 @@ const mitZweiKunden = (name, pruefe) =>
         await pruefe({
           runner,
           store: makePgStore(runner),
-          imSchrittVonA: (arbeit) => makePortalStore(runner).withTenant(A, arbeit),
+          imSchrittVonA: (arbeit) => runner.withClient((client) => imMandantenArbeit(client, { tenantId: A }, arbeit)),
           sql: async (text) => (await verbindung.query(text)).rows,
         });
       });
