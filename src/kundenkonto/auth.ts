@@ -120,7 +120,7 @@ function deny401(res: Response, description: string): void {
   sendBearerChallenge(res, oauthBearerChallenge("invalid_token", description), { error: description });
 }
 
-const worte = (text: string): string[] => text.trim().split(/\s+/);
+const worte = (text: string): string[] => text.split(/\s/);
 
 function grantedScopes({ scope, scp }: JWTPayload): unknown[] {
   if (typeof scope === "string" && scope.trim() !== "") return worte(scope);
