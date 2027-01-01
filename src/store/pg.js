@@ -22,7 +22,7 @@ import {
   gebuehrBuchen,
   nutzungGelesen,
   turnBuchen,
-} from "./nutzung-pg.js";
+} from "./nutzung-pg.ts";
 import { baueUsageEvent } from "./nutzung-regeln.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
