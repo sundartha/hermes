@@ -13,7 +13,6 @@ import * as ops from "./state-ops.js";
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_LEVEL,
-  KYC_ORDER,
   TENANT_STATUS,
   resolveProfileFrom,
 
@@ -26,7 +25,6 @@ import {
 } from "../begriffe/eingang.ts";
 
 import { ABO_SPALTEN, aboLesungAus, macheMandantSql } from "./mandant-sql.js";
-import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
@@ -130,7 +128,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
-  const mandant = macheMandantSql(optionen);
   const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, aboSpalten: ABO_SPALTEN, aboLesungAus, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung });
@@ -152,7 +149,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {
@@ -161,7 +158,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
     ...mandantEinstellungenMethoden(kontext),
-    ...aboAbrechnungMethoden(kontext),
+    ...mandantMethoden({ runner, schreiber }),
     ...aktionKalenderMethoden(kontext),
 
     newId: ops.newId,
@@ -177,7 +174,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...plattformBindungMethoden(kontext),
 
     ...kostenBudgetMethoden(kontext),
-    ...mandantBudgetMethoden(kontext),
+    ...nutzungsereignisMethoden(kontext),
     ...minutenpaketMethoden({ runner, schreiber }),
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
@@ -590,7 +587,7 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   };
 }
 
-function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
+function aktionKalenderMethoden({ posteingang, kalender, kunde }) {
   return {
     addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
@@ -601,7 +598,6 @@ function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
       const gelesen = await kunde.lesenOderRueckfall(tenantId);
       return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null, profile: gelesen.profile };
     },
-    mandantSperreGelesen: (tenantId) => mandant.sperreLesen(tenantId),
   };
 }
 
@@ -643,7 +639,33 @@ function minutenpaketMethoden({ runner, schreiber }) {
   };
 }
 
-function mandantBudgetMethoden({ mandant, nutzungsereignisse }) {
+function mandantMethoden({ runner, schreiber }) {
+  const mandant = macheMandantSql({ runner, schreiber });
+  return {
+    mandantSperreGelesen: mandant.mandantSperreGelesen,
+    kycReached: mandant.kycReached,
+    tenantActiveSubscriber: mandant.tenantActiveSubscriber,
+    tenantInactive: mandant.tenantInactive,
+    tenantSuspendedAt: mandant.tenantSuspendedAt,
+    aboGelesen: mandant.aboGelesen,
+    tenantSubscription: mandant.tenantSubscription,
+    contractEndCleanupPending: mandant.contractEndCleanupPending,
+    mandantenSperren: mandant.mandantenSperren,
+    bestandsKundennummern: mandant.bestandsKundennummern,
+    tenantsPendingContractEndCleanup: mandant.tenantsPendingContractEndCleanup,
+    findTenantByCustomer: mandant.findTenantByCustomer,
+    setKycLevel: mandant.setKycLevel,
+    setSuspendedAtIfAbsent: mandant.setSuspendedAtIfAbsent,
+    clearSuspendedAt: mandant.clearSuspendedAt,
+    setTenantStripe: mandant.setTenantStripe,
+    setTenantSubscription: mandant.setTenantSubscription,
+    setContractEndCleanupPending: mandant.setContractEndCleanupPending,
+    stripeKundeSetzenFallsLeer: mandant.stripeKundeSetzenFallsLeer,
+    mandantZuAnmeldung: mandant.mandantZuAnmeldung,
+  };
+}
+
+function nutzungsereignisMethoden({ nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
     recordUsageEventBestaetigt: schreiben,
@@ -652,76 +674,6 @@ function mandantBudgetMethoden({ mandant, nutzungsereignisse }) {
     },
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
-
-    async setKycLevel(tenantId, level) {
-      if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
-      await mandant.direktSchreiben(tenantId, { kycLevel: level });
-    },
-    kycReached: async (tenantId, minLevel) => (await mandant.sperreLesen(tenantId)).kycReached(minLevel),
-
-    tenantActiveSubscriber: async (tenantId, minLevel) =>
-      (await mandant.sperreLesen(tenantId)).activeSubscriber(minLevel),
-    tenantInactive: async (tenantId) => (await mandant.sperreLesen(tenantId)).inactive(),
-
-    async setSuspendedAtIfAbsent(tenantId) {
-      await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
-    },
-    async clearSuspendedAt(tenantId) {
-      await mandant.suspendierungAufheben(tenantId);
-    },
-
-    tenantSuspendedAt: async (tenantId) => (await mandant.sperreLesen(tenantId)).suspendedAt(),
-  };
-}
-
-const ABO_SCHLUESSEL = Object.entries(ops.SUBSCRIPTION_PATCH_FIELDS);
-
-const STRIPE_SCHLUESSEL = [
-  ["customerId", "stripeCustomerId"],
-  ["paymentMethodId", "stripePaymentMethodId"],
-  ["paymentMethodType", "stripePaymentMethodType"],
-];
-
-const AUFRAEUMEN_SCHLUESSEL = [
-  ["numberReleasePending", "numberReleasePending"],
-];
-
-const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch) => {
-  const werte = {};
-  for (const [feld, key] of schluesselListe) {
-    if (patch[feld] !== undefined) werte[key] = patch[feld];
-  }
-  await mandant.direktSchreiben(tenantId, werte);
-};
-
-function aboAbrechnungMethoden({ mandant }) {
-  const schreibeStripe = direktSchreiben({ mandant }, STRIPE_SCHLUESSEL);
-  const schreibeAbo = direktSchreiben({ mandant }, ABO_SCHLUESSEL);
-  const schreibeAufraeumen = direktSchreiben({ mandant }, AUFRAEUMEN_SCHLUESSEL);
-  return {
-    setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
-
-    async setTenantSubscription(tenantId, patch) {
-      assertKnownPlanSlugIfSet(patch?.planSlug);
-      return schreibeAbo(tenantId, patch);
-    },
-    aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
-    mandantenSperren: (optionen) => mandant.mandantenSperren(optionen),
-    mandantZuAnmeldung: (sub, optionen) => mandant.mandantZuAnmeldung(sub, optionen),
-    async stripeKundeSetzenFallsLeer(tenantId, customerId) {
-      const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
-      return felder.stripeCustomerId;
-    },
-    tenantSubscription: async (tenantId) => (await mandant.aboLesen(tenantId)).abo,
-    findTenantByCustomer: async (customerId) =>
-      customerId ? mandant.mandantZuStripeKunde(customerId) : null,
-
-    setContractEndCleanupPending: (tenantId, patch = {}) => schreibeAufraeumen(tenantId, patch),
-    async contractEndCleanupPending(tenantId) {
-      const { felder } = await mandant.aboLesen(tenantId);
-      return { numberReleasePending: felder.numberReleasePending ?? false };
-    },
-    tenantsPendingContractEndCleanup: () => mandant.mandantenMitVermerk("numberReleasePending"),
   };
 }
 

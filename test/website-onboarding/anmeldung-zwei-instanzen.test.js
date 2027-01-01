@@ -315,7 +315,7 @@ async function gleichzeitigAnmelden(t, umgebung, angaben) {
   });
 }
 
-test("Meldet sich derselbe neue Kunde gleichzeitig auf zwei Servern an, gelingt eine Anmeldung, die andere bekommt tenant_cap, und es gibt eine Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Meldet sich derselbe neue Kunde gleichzeitig auf zwei Servern an, gelingt eine Anmeldung, die andere bekommt tenant_cap, und es gibt einen Kunden mit einer Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await echteDatenbank(t);
   if (!umgebung) return;
 
@@ -324,6 +324,7 @@ test("Meldet sich derselbe neue Kunde gleichzeitig auf zwei Servern an, gelingt 
   const [gelungen, abgelehnt] = antworten.sort((eine, andere) => eine.status - andere.status);
   assert.equal(gelungen.status, 200, JSON.stringify(gelungen));
   assert.deepEqual(abgelehnt, { status: 409, error: "tenant_cap" });
+  assert.deepEqual(await umgebung.alsMandant(KUNDE, "SELECT id, status FROM tenant WHERE idp_subject = $1", [SUB]), [{ id: KUNDE, status: "active" }]);
   assert.deepEqual(await umgebung.nummern(KUNDE), [{ id: gelungen.numberId, status: "provisioning" }]);
 });
 
