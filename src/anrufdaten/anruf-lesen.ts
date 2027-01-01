@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV, BESTAETIGTE_ZEITZONE_SPALTEN, type GespeicherterAnruf, type Transkriptzeile } from "../begriffe/eingang.ts";
-import { findeAnrufZuKennung, imMandantenArbeit, mitZeitgrenze as zeitgrenze } from "../store/eingang.js";
+import { findeAnrufZuKennung, imMandantenArbeit, mitZeitgrenze } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import { anrufAusSpalten, leseAnrufzeile, type Anrufzeile } from "./anruf-aus-zeile.ts";
 import { anlegenAbwarten, lesefristMs } from "./lesefrist.ts";
@@ -26,10 +26,6 @@ export const ANSICHT_SPALTEN: readonly string[] = [
 
 const SEGMENTZEILEN = z.array(z.object({ call_id: z.string(), role: z.string(), text: z.string(), at: z.string() }));
 const PUNKTZEILEN = z.array(z.object({ id: z.string(), call_id: z.string().nullable() }));
-
-type MitZeitgrenze = <T>(runner: Laeufer, transaktion: { arbeit: (client: Verbindung) => Promise<T>; nurFrist: true }) => Promise<T>;
-
-const mitZeitgrenze: MitZeitgrenze = zeitgrenze;
 
 interface NurUnter {
   mandant: string;
