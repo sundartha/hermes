@@ -13,13 +13,15 @@ const TABELLE_WEG = { [`${ORDNER}/20270101110000_tabelle_weg.sql`]: "DROP TABLE 
 const SPALTE_WEG = { [`${ORDNER}/20270101120000_spalte_weg.sql`]: "ALTER TABLE anruf DROP COLUMN alt;\n" };
 const UNBEKANNTER_COMMIT = "f".repeat(40);
 
-function erlaubt({ exit, protokoll }, commit) {
+function erlaubt({ exit, protokoll, auftraege }, commit) {
+  assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`], protokoll);
   assert.equal(exit, 0, protokoll);
   assert.match(protokoll, new RegExp(`${commit}.*darf in die Produktion`));
 }
 
-function abgelehnt({ exit, protokoll }, grund) {
+function abgelehnt({ exit, protokoll, auftraege }, grund) {
   assert.match(protokoll, grund);
+  assert.deepEqual(auftraege, [], protokoll);
   assert.doesNotMatch(protokoll, /darf in die Produktion/);
   assert.equal(exit, 1, protokoll);
 }
@@ -58,7 +60,7 @@ test("Kennt GitHub den Commit der Produktion nicht, wird jeder Commit abgelehnt"
   abgelehnt(await ausrollenStarten(t, { github, live: UNBEKANNTER_COMMIT, commit: github.commit() }), /HTTP 404/);
 });
 
-for (const [was, gestoert] of [
+for (const [was, githubGestoert] of [
   ["den Vergleich mit master", /\/compare\//],
   ["die Liste der Staging-Läufe", /\/staging\.yml\/runs$/],
   ["die Jobs des Staging-Laufs", /\/jobs$/],
@@ -66,7 +68,7 @@ for (const [was, gestoert] of [
   test(`Ein Commit wird abgelehnt, wenn GitHub ${was} nicht liefert`, ZEITGRENZE, async (t) => {
     const github = repositoryAufGithub(t);
     const live = github.stand();
-    abgelehnt(await ausrollenStarten(t, { github, live, commit: github.commit(), gestoert }), /HTTP 500/);
+    abgelehnt(await ausrollenStarten(t, { github, live, commit: github.commit(), githubGestoert }), /HTTP 500/);
   });
 }
 
@@ -109,6 +111,15 @@ for (const [wie, zusatz] of [
     assert.match(ergebnis.protokoll, new RegExp(commit));
   });
 }
+
+test("Löschende Migrationen halten den Commit auch auf, wenn der Befehl aus einem Unterordner startet", ZEITGRENZE, async (t) => {
+  const github = repositoryAufGithub(t);
+  const live = github.stand();
+  const commit = github.commit(TABELLE_WEG);
+  const startordner = join(checkoutVonMaster(t, github), "src");
+  const ergebnis = await ausrollenStarten(t, { github, live, commit, startordner, zusatz: { GITHUB_WORKSPACE: undefined } });
+  abgelehnt(ergebnis, /20270101110000_tabelle_weg\.sql/);
+});
 
 test("Mit bestätigter Löschung darf ein Commit mit löschender Migration in die Produktion", ZEITGRENZE, async (t) => {
   const github = repositoryAufGithub(t);
