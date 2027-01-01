@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { EMAIL_HINDERNIS, tenantIdForSubject, TENANT_STATUS, isKnownPlanSlug } from "../begriffe/eingang.ts";
+import { TENANT_STATUS, isKnownPlanSlug } from "../begriffe/eingang.ts";
 import {
   safeEqual,
   auditAuthFailed,
@@ -21,27 +21,11 @@ import {
   HTTP_OK,
   HTTP_SERVER_ERROR,
   HTTP_UNAUTHORIZED,
-  normalizeEmail,
 } from "../utils/eingang.ts";
-import {
-  anmeldungHinterlegen,
-  kaufBestaetigen,
-  kontoAnlegen,
-  kontoEmailSetzen,
-  kontoEntfernen,
-  kontoRolleSetzen,
-  kundenstatusSetzen,
-  kundeZurAnmeldungAnlegen,
-  stripeKundeEintragen,
-} from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
-import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";
 import { SESSION_AUFBEWAHRUNG_TAGE } from "./session-aufbewahrung.ts";
-import { sitzungEintragen } from "./sitzungen-ablage.ts";
 
-const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
 const PKCE_VERIFIER_BYTES = 32;
 const JWT_TEILE = 3;
@@ -371,176 +355,6 @@ export function makeOidc(config, { _fetch = anfrage } = {}) {
       const params = new URLSearchParams({ session_id: workosSessionId });
       if (returnTo) params.set("return_to", returnTo);
       return `${config.auth.workosApiBase}/user_management/sessions/logout?${params}`;
-    },
-  };
-}
-
-async function offenerMandantZurEmail(client, email) {
-  const { rows } = await client.query(
-    `SELECT a.tenant_id FROM account a JOIN tenant t ON t.id = a.tenant_id
-     WHERE a.email = $1 AND t.status <> $2 ORDER BY a.created_at ASC LIMIT 1`,
-    [email, TENANT_STATUS.CLOSED],
-  );
-  return rows[0]?.tenant_id ?? null;
-}
-
-const emailSperren = (client, email) => client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
-
-async function resolveOrCreateTenant(client, { sub, email, geo }) {
-  await emailSperren(client, email);
-  const vorhanden = await offenerMandantZurEmail(client, email);
-  if (vorhanden) return { tenantId: vorhanden, neu: false };
-  const tenantId = tenantIdForSubject(sub);
-  const { neu } = await kundeZurAnmeldungAnlegen(client, { tenantId, sub, standort: geo });
-  return { tenantId, neu };
-}
-
-async function selectAccountAuth(client, sub, { sperren = false } = {}) {
-  const { rows } = await client.query(
-    `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", a.kauf_unbestaetigt AS "kaufUnbestaetigt", t.status
-     FROM account a JOIN tenant t ON t.id = a.tenant_id WHERE a.sub = $1${sperren ? " FOR UPDATE OF a" : ""}`,
-    [sub],
-  );
-  return rows[0] || null;
-}
-
-function inTransaktion(runner, arbeit) {
-  const speichern = (ergebnis) => ergebnis !== null;
-  return runner.withClient((client) =>
-    inEigenerTransaktion(client, { grund: GRUND, speichern }, () => arbeit(client)),
-  );
-}
-
-async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache }, { geo, willkommenVormerken }) {
-  const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email, geo });
-  if (neu) await kontoAnlegen(client, { sub, tenantId, email, kaufUnbestaetigt: true });
-  const konto = await selectAccountAuth(client, sub);
-  if (konto?.tenantId !== tenantId) return null;
-  if (!(await stripeKundeEintragen(client, { tenantId, stripeKunde }))) return null;
-  if (neu) await willkommenVormerken?.(client, { tenantId, sprache });
-  return { tenantId };
-}
-
-async function sitzungAusKaufSchreiben(client, { tenantId, ttlSeconds }) {
-  const { rows } = await client.query(
-    "SELECT sub FROM account WHERE tenant_id = $1 AND kauf_unbestaetigt ORDER BY created_at, sub LIMIT 1 FOR UPDATE",
-    [tenantId],
-  );
-  return rows[0] ? sitzungEintragen(client, { sub: rows[0].sub, tenantId, ttlSeconds }) : null;
-}
-
-async function emailBerichtigenSchreiben(client, { sub, email }, beimAnbieter) {
-  await emailSperren(client, email);
-  const konto = await selectAccountAuth(client, sub, { sperren: true });
-  if (!konto?.kaufUnbestaetigt) return { hindernis: EMAIL_HINDERNIS.BESTAETIGT };
-  const mandantZurEmail = (gesucht) => offenerMandantZurEmail(client, gesucht);
-  const hindernis = await beimAnbieter({ tenantId: konto.tenantId, mandantZurEmail });
-  if (!hindernis) await kontoEmailSetzen(client, { sub, email });
-  return { hindernis };
-}
-
-async function kontenDesMandanten(client, tenantId) {
-  const { rows } = await client.query(
-    `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
-    [tenantId],
-  );
-  return rows;
-}
-
-export function newestAccountIfUnanimousEmail(rows) {
-  if (rows.length === 0) return null;
-  const [newest] = rows;
-  const email = normalizeEmail(newest.email);
-  if (!rows.every((row) => normalizeEmail(row.email) === email)) return null;
-  return { sub: newest.sub, email: newest.email };
-}
-
-export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {}) {
-  const signupGeo = tenantGeoForCountry(resolveOnboardCountry({ fallbackCountry: defaultCountry }));
-  const transaktion = (arbeit) => inTransaktion(runner, arbeit);
-  return {
-    async upsertOnFirstLogin({ sub, email, sprache }) {
-      const normalizedEmail = normalizeEmail(email);
-      if (!normalizedEmail) {
-        console.warn("[web-auth] Login abgelehnt: Email nicht verifiziert");
-        throw new Error("login rejected: verified email required");
-      }
-      return transaktion(async (client) => {
-        const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
-        await kontoAnlegen(client, { sub, tenantId, email: normalizedEmail });
-        const row = await selectAccountAuth(client, sub);
-        await kaufBestaetigen(client, row.tenantId);
-        if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
-        return { tenantId: row.tenantId, status: row.status, role: row.role };
-      });
-    },
-
-    async kontoAusKauf(kauf) {
-      return transaktion((client) => kontoAusKaufSchreiben(client, kauf, { geo: signupGeo, willkommenVormerken }));
-    },
-
-    async sitzungAusKauf(angaben) {
-      return transaktion((client) => sitzungAusKaufSchreiben(client, angaben));
-    },
-
-    async emailBerichtigen(angaben, beimAnbieter) {
-      return transaktion((client) => emailBerichtigenSchreiben(client, angaben, beimAnbieter));
-    },
-
-    async mandantZurEmail(email) {
-      return runner.withClient((client) => offenerMandantZurEmail(client, email));
-    },
-
-    async resolve(sub) {
-      return runner.withClient((client) => selectAccountAuth(client, sub));
-    },
-
-    async accountByTenant(tenantId) {
-      return newestAccountIfUnanimousEmail(await runner.withClient((client) => kontenDesMandanten(client, tenantId)));
-    },
-
-    async hatKonto(tenantId) {
-      return (await runner.withClient((client) => kontenDesMandanten(client, tenantId))).length > 0;
-    },
-
-    async accountsForOrphanReconcile() {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `SELECT t.id AS "tenantId", t.idp_subject AS "idpSubject",
-                  a.sub, a.email, a.created_at AS "createdAt"
-             FROM tenant t JOIN account a ON a.tenant_id = t.id
-            WHERE t.id IN (SELECT tenant_id FROM account GROUP BY tenant_id HAVING count(*) > 1)
-               OR (t.idp_subject IS NOT NULL
-                   AND t.idp_subject NOT IN (SELECT sub FROM account WHERE tenant_id = t.id))
-            ORDER BY t.id, a.created_at`,
-        );
-        return rows;
-      });
-    },
-
-    async dropAccount(sub) {
-      return runner.withClient((client) => kontoEntfernen(client, sub));
-    },
-
-    async setIdpSubject(tenantId, sub) {
-      return runner.withClient((client) => anmeldungHinterlegen(client, { tenantId, sub }));
-    },
-
-    async setStatus(tenantId, status) {
-      return runner.withClient((client) => kundenstatusSetzen(client, { tenantId, status }));
-    },
-
-    async listTenants() {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `SELECT id, status, created_at AS "createdAt" FROM tenant ORDER BY created_at`,
-        );
-        return rows;
-      });
-    },
-
-    async setRole(email, role) {
-      return runner.withClient((client) => kontoRolleSetzen(client, { email, role }));
     },
   };
 }

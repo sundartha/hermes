@@ -3,6 +3,7 @@ import type { GeleseneAbos, kundenzustandAus, nacheinanderJeSchluessel, SperreSt
 import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
 import { aboNachKauf, hatZustimmung, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
+import type { EmailHindernis, Kontenablage } from "./konten-ablage.ts";
 
 const ABO = z.object({ id: z.string().min(1) }).passthrough();
 const MERKMALE = z.record(z.string(), z.string()).nullable();
@@ -43,11 +44,7 @@ interface Abhaengigkeiten {
     setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<unknown>;
   };
   alarm: (vorfall: { schluessel: string; meldezeile: string }) => Promise<boolean>;
-  accounts: {
-    resolve: (sub: string) => Promise<{ tenantId: string } | null>;
-    mandantZurEmail: (email: string) => Promise<string | null>;
-    kontoAusKauf: (kauf: { sub: string; email: string; stripeKunde: string; sprache: string }) => Promise<{ tenantId: string } | null>;
-  };
+  accounts: Pick<Kontenablage, "resolve" | "mandantZurEmail" | "kontoAusKauf">;
   workos: {
     createUser: (angaben: { email: string; firstName: string | undefined; lastName: string | undefined; externalId: string }) => Promise<Nutzer | null>;
     userByExternalId: (kennung: string) => Promise<Nutzer | null>;
@@ -133,16 +130,9 @@ export function makeEmailHatKonto(deps: EmailSuche) {
   };
 }
 
-type Hindernis = (typeof EMAIL_HINDERNIS)[keyof typeof EMAIL_HINDERNIS] | null;
-
 interface Berichtigung {
-  accounts: {
-    emailBerichtigen: (
-      angaben: { sub: string; email: string },
-      beimAnbieter: (konto: { tenantId: string; mandantZurEmail: Abhaengigkeiten["accounts"]["mandantZurEmail"] }) => Promise<Hindernis>,
-    ) => Promise<{ hindernis: Hindernis }>;
-  };
-  workos: Pick<Abhaengigkeiten["workos"], "usersByEmail"> & { updateUserEmail: (sub: string, email: string) => Promise<Hindernis> };
+  accounts: Pick<Kontenablage, "emailBerichtigen">;
+  workos: Pick<Abhaengigkeiten["workos"], "usersByEmail"> & { updateUserEmail: (sub: string, email: string) => Promise<EmailHindernis> };
   billing: { updateCustomerEmail: (kunde: string, email: string) => Promise<void> };
   store: SperreStore;
   abrechnung: Pick<Abhaengigkeiten["abrechnung"], "nacheinanderJeSchluessel">;
@@ -156,7 +146,7 @@ interface EmailAuftrag {
 }
 
 export function makeEmailBerichtigen({ accounts, workos, billing, store, abrechnung }: Berichtigung) {
-  async function ueberallAendern({ sub, email, stripeKunde }: EmailAuftrag): Promise<Hindernis> {
+  async function ueberallAendern({ sub, email, stripeKunde }: EmailAuftrag): Promise<EmailHindernis> {
     const { hindernis } = await accounts.emailBerichtigen({ sub, email }, async ({ tenantId, mandantZurEmail }) => {
       const { treffer, mandant } = await kontenZurEmail({ accounts: { mandantZurEmail }, workos }, email);
       const fremd = treffer.some((nutzer) => nutzer.id !== sub) || (mandant !== null && mandant !== tenantId);
@@ -166,7 +156,7 @@ export function makeEmailBerichtigen({ accounts, workos, billing, store, abrechn
     return hindernis;
   }
 
-  return function emailBerichtigen(auftrag: EmailAuftrag): Promise<Hindernis> {
+  return function emailBerichtigen(auftrag: EmailAuftrag): Promise<EmailHindernis> {
     return abrechnung.nacheinanderJeSchluessel(store, `konto-email:${auftrag.tenantId}`, () => ueberallAendern(auftrag));
   };
 }
