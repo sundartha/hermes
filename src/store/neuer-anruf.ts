@@ -45,17 +45,11 @@ const FELDER = z.object({
   minutenfaktor: z.number().default(1),
   requestedBy: text,
   provider: text,
-  reserveCents: z.number().default(0),
   calleeIsOwner: nurWahr,
   callerIsOwner: nurWahr,
   instanz: text,
   costProfile: text,
 });
-
-export interface NeuerAnruf extends AktiverAnruf {
-  reserveCents: number;
-  reserveReleased: boolean;
-}
 
 const nochLeer = () => ({
   callerName: null,
@@ -75,7 +69,6 @@ const nochLeer = () => ({
   callControlId: null,
   elCallControlId: null,
   assistantId: null,
-  reserveReleased: false,
   noSpeechStreak: 0,
   consultPolledAtMs: 0,
   telnyxConversationId: null,
@@ -98,7 +91,7 @@ const nochLeer = () => ({
   actionItemIds: [],
 });
 
-export function neuerAnruf(eingabe: object): NeuerAnruf {
+export function neuerAnruf(eingabe: object): AktiverAnruf {
   const felder = FELDER.parse(eingabe);
   const { tenantId, openingLine } = felder;
   if (!tenantId) throw new Error("createCall: tenantId ist Pflicht (kein Default-Tenant)");
