@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { sharedPages } from "./gemeinsame-seite.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -217,21 +218,9 @@ function placeOfSection(id) {
   return { top: top + scrollY, bottom: bottom + scrollY };
 }
 
-async function meanColor(base64) {
-  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))]));
-  const canvas = new OffscreenCanvas(1, 1).getContext("2d");
-  canvas.imageSmoothingQuality = "high";
-  canvas.drawImage(image, 0, 0, 1, 1);
-  return [...canvas.getImageData(0, 0, 1, 1).data];
-}
+const colorAtLeftEdge = (tab, top) => meanColorOnPage(tab, { left: 0, top, width: STRIP_WIDTH_PX, height: STRIP_HEIGHT_PX });
 
-async function colorAtLeftEdge(tab, top) {
-  const strip = { ["x"]: 0, ["y"]: top, width: STRIP_WIDTH_PX, height: STRIP_HEIGHT_PX, scale: 1 };
-  const { data } = await tab.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: strip });
-  return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
-}
-
-const inPage = (call) => `(() => { ${[isShown, headingBesideGuests, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBesideGuests, headingBelowTopEdge, placeOfSection, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests({ onHome, onShared }) {
   for (const size of HALF_WINDOWS) {
@@ -404,7 +393,6 @@ function edgeColorTests(onShared) {
 }
 
 function colorBesidePageTests(onHome) {
-  const BESIDE_PAGE = "getComputedStyle(document.body).backgroundColor";
   const colorOf = (selector) => `getComputedStyle(document.querySelector('${selector}')).backgroundColor`;
 
   test("Am Seitenende hat die Fläche unter der Seite, die Safari hinter seiner Leiste zeigt, die Farbe des Fußes, und zurück am Anfang wieder die des Startbildschirms", () =>
@@ -414,7 +402,7 @@ function colorBesidePageTests(onHome) {
       const besidePageAt = async (place) => {
         await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
         await tab.settle();
-        return tab.evaluate(BESIDE_PAGE);
+        return tab.evaluate(COLOR_BESIDE_PAGE);
       };
       assert.equal(await besidePageAt("document.documentElement.scrollHeight"), footer, "Am Seitenende");
       assert.equal(await besidePageAt(0), start, "Zurück am Anfang");

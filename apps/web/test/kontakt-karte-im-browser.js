@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { shownText } from "./neue-seite-im-browser.js";
 
 export const CONTACT = "kontakt@sundartha.com";
@@ -5,6 +6,8 @@ const GMAIL = "https://mail.google.com/mail/?view=cm&fs=1&to=kontakt@sundartha.c
 const OUTLOOK = "https://outlook.live.com/mail/0/deeplink/compose?to=kontakt@sundartha.com";
 const MAIL_APP = "mailto:kontakt@sundartha.com";
 const NEXT_TO_THE_CARD = 20;
+const VEIL = Object.freeze({ red: 28, green: 10, blue: 15, opacity: 0.66 });
+const LARGEST_COLOR_STEP = 3;
 
 export const GERMAN_CARD = {
   heading: "Schreib uns. Wir lesen es.",
@@ -53,4 +56,11 @@ export const WAYS_TO_CLOSE_CARD = Object.entries({
 export async function openCardWith(tab, name, link) {
   await tab.clickOn(name, link);
   await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
+}
+
+export function assertDimmedOnce(open, closed, where) {
+  const veil = [VEIL.red, VEIL.green, VEIL.blue];
+  const expected = closed.map((value, channel) => Math.round(value * (1 - VEIL.opacity) + veil[channel] * VEIL.opacity));
+  const step = Math.max(...open.map((value, channel) => Math.abs(value - expected[channel])));
+  assert.ok(step <= LARGEST_COLOR_STEP, `${where}: Bei offener Karte ist die Farbe ${open}, einmal abgedunkelt wäre sie ${expected}, ohne Karte ist sie ${closed}`);
 }
