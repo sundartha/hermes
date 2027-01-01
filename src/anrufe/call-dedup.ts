@@ -1,16 +1,14 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
+
 export const DEDUP_WINDOW_MS = 180000;
 
-interface AktiverAnruf {
-  direction: string;
-  to: string | null;
-  startedAt: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "direction" | "to" | "startedAt">;
 
-function imFenster(call: AktiverAnruf, nowMs: number) {
+function imFenster(call: Anruf, nowMs: number) {
   return Date.parse(call.startedAt) >= nowMs - DEDUP_WINDOW_MS;
 }
 
-export function findDuplicateOutboundCall<T extends AktiverAnruf>(
+export function findDuplicateOutboundCall<T extends Anruf>(
   activeCalls: T[] | null | undefined,
   { to, nowMs }: { to: string | null | undefined; nowMs: number },
 ): T | null {

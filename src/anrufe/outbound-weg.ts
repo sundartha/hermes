@@ -1,4 +1,4 @@
-import { KOSTENPROFIL, OUTBOUND_WEG, inboundElPathFor } from "../begriffe/eingang.ts";
+import { KOSTENPROFIL, OUTBOUND_WEG, inboundElPathFor, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 export const WEG_GRUND = Object.freeze({
@@ -30,11 +30,7 @@ interface WegStore {
   numberRecordByE164: (e164: string | null, nurUnter: { mandant: unknown }) => Promise<WegNummer>;
 }
 
-interface WegAnruf {
-  id: string;
-  tenantId: unknown;
-  from: string | null;
-}
+type WegAnruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "from">;
 
 type WegArt = keyof typeof KOSTENPROFIL_FUER_WEG;
 

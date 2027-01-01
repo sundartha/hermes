@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV, elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, elevenLabsWaehlt, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import {
   fehlerText,
   HTTP_TOO_MANY_REQUESTS,
@@ -13,18 +13,19 @@ const LOG_TAG = "[leitung-nachfrage]";
 const LIMIT = 20;
 const SCHONFRIST_MS = MS_PER_MINUTE;
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  provider?: string | undefined;
-  status?: string;
-  direction?: string;
-  costProfile?: unknown;
-  startedAt?: string | null;
-  answeredAt?: string | null;
-  callControlId?: string | null;
-  twilioSid?: string | null;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "provider"
+  | "status"
+  | "direction"
+  | "costProfile"
+  | "startedAt"
+  | "answeredAt"
+  | "callControlId"
+  | "twilioSid"
+>;
 
 interface Nachfrage {
   callId: string;
@@ -37,7 +38,7 @@ interface Abhaengigkeiten {
     vermerkeLeitungLebt: (vermerk: { callId: string; tenantId: string; lebteUm: string }) => Promise<void>;
     leseCallUngebunden: (callId: string) => Promise<Anruf | null>;
   };
-  voiceControl: (provider: string | undefined) => {
+  voiceControl: (provider: Anruf["provider"]) => {
     leitungsstand: (callControlId: string) => Promise<Leitungsstand>;
     texmlStand: (callSid: string) => Promise<Leitungsstand>;
   };
