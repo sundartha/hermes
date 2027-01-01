@@ -35,7 +35,7 @@ export function folgeDerLeitungsmeldung({ anruf, elevenLabsWaehlt, ereignis }: {
   return elevenLabsWaehlt && !aufgelegt ? "auflegen" : "uebergehen";
 }
 
-export const abgehobenUm = ({ startedAt }: { startedAt: Anruf["startedAt"] | undefined }, gemeldetUm: string | undefined): string | undefined =>
+export const abgehobenUm = ({ startedAt }: Pick<Anruf, "startedAt">, gemeldetUm: string | undefined): string | undefined =>
   startedAt && gemeldetUm ? endeZwischenBeginnUndJetzt(startedAt, gemeldetUm) : gemeldetUm;
 
 export function standVon(call: Anruf | null | undefined): Anrufstand {
@@ -66,7 +66,7 @@ interface Gespraechszeiten {
 }
 
 interface Zeitfrage {
-  call: { startedAt?: string | null; answeredAt?: string | null };
+  call: Pick<Anruf, "startedAt" | "answeredAt">;
   grenzeUm: string;
   gespraech: AnbieterGespraech | null;
 }
@@ -76,7 +76,7 @@ function abhebenLautElevenLabs({ call, gespraech }: Zeitfrage): string | undefin
   const { accepted_time_unix_secs: angenommen, start_time_unix_secs: begonnen } = gespraech?.metadata ?? {};
   const abgehobenS = zahlOderNull(angenommen) ?? zahlOderNull(begonnen);
   if (abgehobenS === null) return undefined;
-  return abgehobenUm({ startedAt: call.startedAt ?? undefined }, new Date(abgehobenS * MS_PER_SECOND).toISOString());
+  return abgehobenUm(call, new Date(abgehobenS * MS_PER_SECOND).toISOString());
 }
 
 export function zeitenLautElevenLabs(frage: Zeitfrage): Gespraechszeiten | null {

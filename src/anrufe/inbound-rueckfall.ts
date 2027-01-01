@@ -8,21 +8,26 @@ import {
   ANRUF_AKTIV,
   ELEVENLABS_HOECHSTDAUER_S,
   EL_BEGRUESSUNGSLAUT_PFAD,
+  type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "./inbound-bridges.ts";
 import { elSipUri } from "../elevenlabs/registry.ts";
 import { callMaxDurationMs } from "./call-duration.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 
-interface Anruf {
-  id: string;
-  to: string | null;
-  streamToken?: string | undefined;
-  status?: unknown;
-  elBoundAt?: string | null;
-  answeredAt?: string | null | undefined;
-  maxDurationS?: number | null;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "to"
+  | "streamToken"
+  | "status"
+  | "elBoundAt"
+  | "answeredAt"
+  | "maxDurationS"
+  | "costProfile"
+  | "elFallbackAt"
+  | "elevenlabsConversationId"
+>;
 
 type AnrufOderLeer = Anruf | null | undefined;
 
@@ -68,7 +73,7 @@ export function msSeitBindung(call: AnrufOderLeer, nowMs: number): number | null
   return msSeitIso(call?.elBoundAt, nowMs);
 }
 
-export function msSeitAnnahme(call: AnrufOderLeer, nowMs: number): number | null {
+export function msSeitAnnahme(call: Pick<Anruf, "answeredAt"> | null | undefined, nowMs: number): number | null {
   return msSeitIso(call?.answeredAt, nowMs);
 }
 

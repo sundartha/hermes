@@ -9,6 +9,7 @@ import {
   normalizeDialTarget,
   KUNDENZUSTAND,
   nummernsperre,
+  type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -74,7 +75,7 @@ interface Speicher extends PausenSpeicher {
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
   tenantSubscription: (tenantId: string) => Promise<Abonnement>;
-  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null; minutenfaktor: number }[]>;
+  activeCallsForSql: (tenantId: string) => Promise<readonly Pick<GespeicherterAnruf, "answeredAt" | "minutenfaktor">[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;

@@ -1,7 +1,7 @@
 import { HTTP_OK, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { bisZeitpunkt } from "../store/eingang.js";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
@@ -70,10 +70,7 @@ interface Ablage {
   beantworten: (kennung: string, bindung: Bindung, antwort: Antwort) => Promise<unknown>;
 }
 
-interface Anruf {
-  webhookAnchors?: string[];
-  costProfile?: string | null;
-}
+type Anruf = Pick<GespeicherterAnruf, "tenantId" | "provider" | "language" | "costProfile" | "elFallbackAt">;
 
 interface WebhookStore {
   webhookZustellung?: Ablage | null;

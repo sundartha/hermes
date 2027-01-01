@@ -32,7 +32,7 @@ interface Meldungswege {
 }
 
 export async function beendeNachAuflegen<Fertig, Speicher extends Endespeicher>(
-  call: Omit<Anruf, "status" | "tenantId" | "minutenfaktor">,
+  call: Pick<Anruf, "id" | "startedAt" | "answeredAt" | "maxDurationS">,
   meldung: MeldungMitLeitung,
   wege: Abschlusswege<Fertig, Speicher>,
 ): Promise<void> {
