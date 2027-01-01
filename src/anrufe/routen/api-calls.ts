@@ -223,8 +223,8 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   zusatzminuten: RestminutenSpeicher["zusatzminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
-  leseCall?: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
-  getCall: (callId: string) => Anruf | null | undefined;
+  leseCall: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: {
@@ -348,11 +348,6 @@ async function anrufVonAndererInstanz(store: Speicher, callId: string, tenantId:
   const { status } = await store.rueckfrageGelesen(callId, tenantId, null);
   return status === null ? null : { id: callId, tenantId };
 }
-
-const leseAnruf = (store: Speicher, callId: string) => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
-
-const leseAnrufDesKunden = (store: Speicher, callId: string, mandant: string | undefined) =>
-  store.leseCall ? store.leseCall(callId, { mandant }) : store.getCall(callId);
 
 function providerStatusOf(err: unknown): number | string | undefined {
   const status: unknown = Reflect.get(Object(err), "providerStatus");
@@ -651,7 +646,7 @@ async function bereiteVorspannVor({ erzeugeVorspann }: Werk, call: Anruf) {
 }
 
 async function beendeOhneAnbieter({ store, abschlusswege }: Werk, callId: string, reason: string) {
-  await leseAnruf(store, callId);
+  await store.leseCall(callId);
   return beendeAnruf({ id: callId }, { ende: { endstatus: "failed", fehlergrund: reason }, auflegen: null }, abschlusswege);
 }
 
@@ -687,7 +682,7 @@ async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): P
 
 async function bereiteAuftragVor({ store, config, anrufstart: { uhr } }: Werk, beauftragung: AnrufBeauftragung<Anruf>, callId: string) {
   try {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCall(callId);
     if (!call) throw new Error("Anruf nicht lesbar");
     const maxDurationS = await liesGespraechsgrenzeS({ store, minutenJeTarif: config.billing.minutenJeTarif, call, jetztMs: uhr.jetztMs() });
     if (maxDurationS <= 0) return { grund: GRUND_MINUTEN_AUFGEBRAUCHT };
@@ -743,7 +738,7 @@ function armeTimer({ arm }: Werk, call: Anruf) {
 
 async function leseVorDemEnde({ store }: Werk, call: Anruf): Promise<Anruf> {
   try {
-    return (await leseAnruf(store, call.id)) ?? call;
+    return (await store.leseCall(call.id)) ?? call;
   } catch (fehler) {
     console.error(`[place_call] Lesen vor dem Ende fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
     return call;
@@ -1080,7 +1075,7 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   const tenantId = tenant.requestTenant(req);
   const call = sichtbarerAnruf(
     werk,
-    (await leseAnrufDesKunden(store, callId, tenantId)) ??
+    (await store.leseCall(callId, { mandant: tenantId })) ??
       (await anrufVonAndererInstanz(store, callId, tenantId)),
     tenantId,
   );
@@ -1110,7 +1105,7 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   if (callId === undefined) return undefined;
   const tenantId = tenant.requireTenant(req, res);
   if (!tenantId) return undefined;
-  const call = sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
+  const call = sichtbarerAnruf(werk, await store.leseCall(callId, { mandant: tenantId }), tenantId);
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
@@ -1148,7 +1143,7 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const tenantId = tenant.requestTenant(req);
-  const leseSichtbaren = async () => sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
+  const leseSichtbaren = async () => sichtbarerAnruf(werk, await store.leseCall(callId, { mandant: tenantId }), tenantId);
   const call = await leseSichtbaren();
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });

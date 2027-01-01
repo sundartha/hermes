@@ -149,17 +149,17 @@ test("terminateAndBillCall wirft TypeError VOR jedem Seiteneffekt, wenn bill feh
   }
 });
 
-test("billThunk liest den Call bei JEDEM Aufruf des Thunks frisch (nicht einmalig beim Erzeugen)", () => {
+test("billThunk liest den Call bei JEDEM Aufruf des Thunks frisch (nicht einmalig beim Erzeugen)", async () => {
   const calls = { "call-1": { id: "call-1", status: "active" } };
-  const store = { getCall: (callId) => calls[callId] };
+  const store = { leseCallUngebunden: async (callId) => calls[callId] };
   const finishCallArgs = [];
   const thunk = billThunk((call) => finishCallArgs.push(call), store, "call-1");
   calls["call-1"] = { id: "call-1", status: "completed", billedAt: "2026-07-15T00:00:00.000Z" };
-  thunk();
+  await thunk();
   assert.equal(
     finishCallArgs[0],
     calls["call-1"],
-    "der Thunk kapselt store.getCall(callId), nicht einen bereits gelesenen Call-Snapshot",
+    "abgerechnet wird der Anruf, wie er beim Abrechnen gespeichert ist, nicht wie er beim Erzeugen war",
   );
 });
 

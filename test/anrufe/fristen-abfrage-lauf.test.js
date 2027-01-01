@@ -8,7 +8,7 @@ function abfrageLauf(pollen) {
   const store = {
     faelligeFristen: async () => [{ callId: ANRUF, tenantId: "tenant_abfrage", faelligAt: "x", versuche: 1 }],
     attachActiveCall: async () => null,
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
   };
   return makeFristenLauf({ store, beende: async () => {}, limitJeMandant: 5, leaseMs: 15000, abfrage: { pollen } });
 }

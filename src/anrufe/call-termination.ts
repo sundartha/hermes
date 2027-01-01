@@ -101,14 +101,13 @@ function mitAbhebezeit(zeile: unknown, beendet: unknown): unknown {
 
 export function billThunk(
   finishCall: (call: unknown) => void | Promise<void>,
-  store: { getCall: (callId: string) => unknown; leseCallUngebunden?: (callId: string) => unknown },
+  store: { leseCallUngebunden: (callId: string) => Promise<unknown> },
   callId: string,
 ): AbrechnungsSchritt {
   return (beendet) => {
     const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
-    const lese = () => (store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId));
-    const zeile = lese();
-    return zeile instanceof Promise ? zeile.catch(lese).then(fertigMit) : fertigMit(zeile);
+    const lese = () => store.leseCallUngebunden(callId);
+    return lese().catch(lese).then(fertigMit);
   };
 }
 

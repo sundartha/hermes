@@ -173,5 +173,5 @@ test("Doppelte Zustellung, das Lesen der ersten Antwort scheitert an der Datenba
     freigeben: async () => undefined,
     beantworten: async () => undefined,
   };
-  assert.deepEqual(await stelleZu(t, { webhookZustellung, getCall: () => null }, "CA_uhr_lesefehler"), FREMDE);
+  assert.deepEqual(await stelleZu(t, { webhookZustellung, leseCallUngebunden: async () => null }, "CA_uhr_lesefehler"), FREMDE);
 });

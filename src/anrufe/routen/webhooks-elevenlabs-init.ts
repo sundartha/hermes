@@ -81,9 +81,7 @@ interface Bindung {
 
 interface Speicher extends InitiationsSpeicher {
   aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: unknown): Promise<Anruf[]>;
-  getCall(callId: string): Anruf | null | undefined;
-  leseCall?(callId: string): Promise<Anruf | null | undefined>;
-  attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
+  leseCall(callId: string): Promise<Anruf | null | undefined>;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
   setzeAbfrageFrist(frist: { callId: string; tenantId: string; faelligAt: string }): Promise<unknown>;
 }
@@ -359,15 +357,9 @@ async function bindungUebernommen({
   return true;
 }
 
-async function leseOderAnhaengen(
-  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
-  callId: string,
-): Promise<Anruf | null | undefined> {
-  if (store.leseCall) {
-    const gelesen = await store.leseCall(callId);
-    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
-  }
-  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+async function leseAktiven(store: Pick<Speicher, "leseCall">, callId: string): Promise<Anruf | null> {
+  const gelesen = await store.leseCall(callId);
+  return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
 }
 
 async function abfrageSofortFaellig({ store, call, nowMs }: { store: Speicher; call: Anruf; nowMs: number }): Promise<void> {
@@ -397,7 +389,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });
 
-  const angehaengt = await leseOderAnhaengen(store, call.id);
+  const angehaengt = await leseAktiven(store, call.id);
   if (!angehaengt)
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
 

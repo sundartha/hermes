@@ -78,10 +78,9 @@ interface FristEintrag {
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
 interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
-  getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
   bewachteAnrufe: () => Call[];
-  leseCall?: (callId: string) => Promise<Call | null | undefined>;
+  leseCall: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
 }
@@ -171,22 +170,14 @@ async function loescheOhneAuflegeweg(
   await geschrieben;
 }
 
-function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefined): boolean {
-  return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
-}
-
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
   const nowMs = jetztMs();
   return store.bewachteAnrufe().filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
 }
 
-function readCall(store: Store, callId: string): Promise<Call | null | undefined> | Call | null | undefined {
-  return store.leseCall ? store.leseCall(callId) : store.getCall(callId);
-}
-
 async function readCallOrNull(store: Store, callId: string): Promise<{ call: Call | null | undefined } | null> {
   try {
-    return { call: await readCall(store, callId) };
+    return { call: await store.leseCall(callId) };
   } catch (err) {
     console.error(LESE_FEHLER, callId, Reflect.get(Object(err), "message"));
     return null;
@@ -253,7 +244,7 @@ export function makeCallLifecycle({
       const frueheresEnde = await endeLautElevenLabs(call, grenzeUm);
       const hierBewacht = store.anrufHierBewacht?.(callId);
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (nochBewacht(store, callId, hierBewacht)) {
+        if (hierBewacht) {
           const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: jetztDatum().toISOString() };
           await beendeAnruf({ id: callId }, { ende }, { store });
         }
@@ -313,7 +304,7 @@ export function makeCallLifecycle({
 
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const gefuehrt = await endeLautElevenLabs(angebunden, endeAnDerGrenze(angebunden));
-    const call = await readCall(store, angebunden.id);
+    const call = await store.leseCall(angebunden.id);
     if (!call || call.answeredAt) return;
     if (gefuehrt) return beendeOhneAbhebemeldung(call, gefuehrt);
     await beendeGescheitertenStart(call, call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON);

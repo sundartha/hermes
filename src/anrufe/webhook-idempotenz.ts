@@ -74,8 +74,7 @@ type Anruf = Pick<GespeicherterAnruf, "tenantId" | "provider" | "language" | "co
 
 interface WebhookStore {
   webhookZustellung?: Ablage | null;
-  getCall: (id: unknown) => Anruf | null | undefined;
-  leseCallUngebunden?: (id: string) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (id: string) => Promise<Anruf | null | undefined>;
   recordWebhookAnchors: (callId: unknown, anchors: Anker) => unknown;
 }
 
@@ -478,14 +477,12 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
     };
   }
 
-  const leseAnruf = (id: string) => (store.leseCallUngebunden ? store.leseCallUngebunden(id) : store.getCall(id));
-
   const forIncoming = makeGuard({
     weg: "incoming",
     ablage: store.webhookZustellung ?? null,
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
-    frueherAngelegt: { lesen: (req) => leseAnruf(signierterCallSid(req)), lesefehlerAntwort: stoerungsantwort },
+    frueherAngelegt: { lesen: (req) => store.leseCallUngebunden(signierterCallSid(req)), lesefehlerAntwort: stoerungsantwort },
     bis: bisZeitpunkt,
   });
 

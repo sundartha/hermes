@@ -18,7 +18,7 @@ function makeBetrieb() {
       return [];
     },
     attachActiveCall: async () => null,
-    getCall: () => null,
+    leseCallUngebunden: async () => null,
   };
   const beende = async (call) => {
     if (betrieb.beendenScheitert) throw new Error("hangup weg");

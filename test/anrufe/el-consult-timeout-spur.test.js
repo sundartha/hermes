@@ -92,7 +92,7 @@ function storeDouble(t, { callId, conversationId, zustellenNachMs = null, quitti
     aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
       store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
-    getCall: (id) => ops.getCall(state, id),
+    leseCall: async (id) => ops.getCall(state, id),
     anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
     emitConsult: (id, questions) => {
       const call = ops.emitConsult(state, id, questions).call;
@@ -288,7 +288,7 @@ test("P3-5: die Spur ist inhaltsfrei - der Fragetext steht in keinem Detail und 
     const res = await frageUndWarte({ ...route, zeit }, { conversationId, question }, STAGES.deliveryDeadlineMs);
     assert.ok(res.ok);
 
-    const persistedCall = store.getCall(callId);
+    const persistedCall = await store.leseCall(callId);
     const persistedConsult = persistedCall.consults.find((eintrag) => eintrag.id === CONSULT_ID);
     assert.ok(
       persistedConsult && persistedConsult.questions.some((frage) => frage.includes(MARKER)),

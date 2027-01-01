@@ -54,9 +54,8 @@ export function makeInboundBridges({
   uebernahmeMs = 0,
 }: {
   store: {
-    getCall: (id: string) => Anruf | null | undefined;
     setzeUebergabeFrist?: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
-    leseCallUngebunden?: (id: string) => Promise<Anruf | null | undefined>;
+    leseCallUngebunden: (id: string) => Promise<Anruf | null | undefined>;
   };
   umleiten: (umleitung: Umleitung) => unknown;
   now: () => number;
@@ -67,11 +66,7 @@ export function makeInboundBridges({
   };
 
   function mitAnruf(callId: string, weiter: (call: Anruf | null | undefined) => void): void {
-    const gelesen = store.leseCallUngebunden?.(callId);
-    if (!gelesen) {
-      weiter(store.getCall(callId));
-      return;
-    }
+    const gelesen = store.leseCallUngebunden(callId);
     imHintergrund(
       () =>
         gelesen.then(weiter, () => {
@@ -88,7 +83,7 @@ export function makeInboundBridges({
   }
 
   async function uebergabeDurchLauf(callId: string): Promise<void> {
-    const call = store.leseCallUngebunden ? await store.leseCallUngebunden(callId) : store.getCall(callId);
+    const call = await store.leseCallUngebunden(callId);
     if ((await leiteUmWennWartend(callId, FRIST_LAUF, call)) === false)
       throw new Error(`Uebergabe weder umgeleitet noch aufgelegt: ${callId}`);
   }

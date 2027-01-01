@@ -25,7 +25,7 @@ function macheTakt(uhr) {
   let ausloesen;
   let lies = () => [];
   const takt = starteFristenTakt({
-    store: { faelligeFristen: async ({ art }) => (art === "geld" ? lies() : []), getCall: () => null, attachActiveCall: async () => null },
+    store: { faelligeFristen: async ({ art }) => (art === "geld" ? lies() : []), leseCallUngebunden: async () => null, attachActiveCall: async () => null },
     beende: async () => {},
     minuten: { erschoepft: async () => false, beende: async () => {} },
     nachholen: async () => ereignisse.emit("letzterSchritt"),
