@@ -5,7 +5,7 @@ import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER } from "./ausgabe.mjs";
 import { aufweckenMelden, AUSGANG, dienstAusrollen, dienstFrei, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit, gitLesen } from "./git.mjs";
 import { LAEUFE_HOECHSTENS, neuesterGruenerCommit, notfallErlaubt, stagingLaeufe, stagingUrteil } from "./herkunft.mjs";
-import { laufAdresse, vorfallSenden } from "./hoertest.mjs";
+import { laufAdresse, slackSenden } from "./hoertest.mjs";
 import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
 import { AUFWACHEN_TAKTE, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
 import { produktionPruefen } from "./zurueckrollen.mjs";
@@ -89,6 +89,7 @@ async function nachfolgerErlaubt(kontext, commit) {
   const { github, ausgabe } = kontext;
   const live = await liveCommit(kontext);
   if (live === null) return false;
+  kontext.festhalten({ vorher: live });
   const { stand, vorgaenger } = await vergleichen(github, { schritt: "vergleich", basis: live, kopf: commit });
   if (stand === "behind") {
     ausgabe.melde("rot_aelter_als_produktion", { commit });
@@ -109,7 +110,7 @@ async function freieDienste(kontext) {
 }
 
 async function serverAusrollen(kontext, server, commit) {
-  kontext.festhalten({ server: BEAUFTRAGT });
+  kontext.festhalten({ server: BEAUFTRAGT, seit: new Date(kontext.uhr.jetzt()).toISOString() });
   const ausgang = await dienstAusrollen(kontext, server, commit);
   if (ausgang === GESCHEITERT) kontext.festhalten({ server: GESCHEITERT });
   const live = ausgang === LIVE && (await produktionAbwarten(kontext, commit));
@@ -163,15 +164,10 @@ export function ergebnisText({ commit, laufUrl, ...stand }) {
 }
 
 export async function ausrollenMelden({ einstellungen, ausgabe }) {
-  if (einstellungen.slackUrl === null) {
-    ausgabe.melde("slack_uebersprungen");
-    return false;
-  }
   const stand = { ...LEERER_STAND, ...JSON.parse(einstellungen.ausrollenStand) };
   const abweichungen = JSON.parse(stand.abweichungen);
   const text = ergebnisText({ ...stand, abweichungen, laufUrl: laufAdresse(einstellungen) });
-  const adresse = einstellungen.slackUrl;
-  return vorfallSenden({ adresse, koerper: { text }, vorsilbe: "slack", gesendet: "slack_ergebnis_gesendet", ausgabe });
+  return slackSenden({ einstellungen, text, gesendet: "slack_ergebnis_gesendet", ausgabe });
 }
 
 async function commitWaehlen({ github, ausgabe, festhalten }) {

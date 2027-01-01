@@ -116,7 +116,7 @@ function frischGemeldet(vorher, jetzt) {
   return Number.isFinite(geaendert) && jetzt - geaendert < VORFALL_ENTPRELLEN_MS;
 }
 
-export async function vorfallSenden({ adresse, koerper, vorsilbe, gesendet = vorsilbe + "_gesendet", ausgabe }) {
+async function vorfallSenden({ adresse, koerper, vorsilbe, gesendet = vorsilbe + "_gesendet", ausgabe }) {
   const { status } = await anfrage(adresse, { methode: "POST", koerper });
   if (status < HTTP_OK || status >= HTTP_NICHT_OK_AB) {
     ausgabe.melde(vorsilbe + "_nicht_zugestellt", { http: status });
@@ -146,19 +146,18 @@ async function vorfallMelden({ einstellungen, vorfall, vorher, ausgabe }) {
   }
 }
 
-export async function alarmprobe({ einstellungen, ausgabe }) {
+export async function slackSenden({ einstellungen, text, gesendet, ausgabe }) {
   if (einstellungen.slackUrl === null) {
     ausgabe.melde("slack_uebersprungen");
     return false;
   }
+  return vorfallSenden({ adresse: einstellungen.slackUrl, koerper: { text }, vorsilbe: "slack", gesendet, ausgabe });
+}
+
+export async function alarmprobe({ einstellungen, ausgabe }) {
   const text =
     "Probe, kein echter Fehler (Alarmweg-Probe, Lauf " + laufAdresse(einstellungen) + ")";
-  return vorfallSenden({
-    adresse: einstellungen.slackUrl,
-    koerper: { text },
-    vorsilbe: "slack",
-    ausgabe,
-  });
+  return slackSenden({ einstellungen, text, ausgabe });
 }
 
 export async function heartbeatMelden({ einstellungen, ausgabe }) {
