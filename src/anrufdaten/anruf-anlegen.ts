@@ -14,8 +14,6 @@ import {
 import {
   ENDE_NACHTRAG_SQL,
   ENDE_NACHTRAG_WERTE,
-  anrufZaehlen,
-  aufVerbindung,
   imMandantenArbeit,
   neuerAnruf,
   ohneZeitpunkt,
@@ -86,12 +84,17 @@ async function schreibeAnrufZeile(client: Verbindung, call: GespeicherterAnruf):
   return ANGELEGT.parse(rows)[0].status;
 }
 
-async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf, { laeufer }: Schreibvorgaenge): Promise<void> {
+interface Zaehllaeufer {
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+}
+
+const aufVerbindung = (client: Verbindung): Zaehllaeufer => ({ withClient: (arbeit) => arbeit(client) });
+
+async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf): Promise<void> {
   await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
     const status = await schreibeAnrufZeile(client, call);
     if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
   });
-  await anrufZaehlen(laeufer(aufVerbindung(client)), call.tenantId);
 }
 
 const eigenerAnruf = (felder: object): NeuerAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });
@@ -102,6 +105,7 @@ interface Abhaengigkeiten {
   wache: WacheRegister;
   schreibreihe: Schreibreihe;
   schreibvorgaenge: Schreibvorgaenge;
+  anrufZaehlen: (runner: Zaehllaeufer, tenantId: string) => Promise<void>;
 }
 
 interface AnrufAnlegen {
@@ -111,7 +115,7 @@ interface AnrufAnlegen {
   beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<NeuerAnruf | null>;
 }
 
-export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schreibvorgaenge }: Abhaengigkeiten): AnrufAnlegen {
+export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schreibvorgaenge, anrufZaehlen }: Abhaengigkeiten): AnrufAnlegen {
   const neuAngelegte = new Map<string, NeuerAnruf>();
   const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
     runner: schreiber,
@@ -126,6 +130,11 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     meldeVerlust: schreibvorgaenge.meldeVerlust,
   });
+
+  async function anlegenUndZaehlen(client: Verbindung, call: GespeicherterAnruf): Promise<void> {
+    await anrufZeileAnlegen(client, call);
+    await anrufZaehlen(schreibvorgaenge.laeufer(aufVerbindung(client)), call.tenantId);
+  }
 
   async function bestaetigen(callId: string): Promise<void> {
     try {
@@ -142,7 +151,7 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
       const call = eigenerAnruf(felder);
       wache.eintragen(call, false);
       neuAngelegte.set(call.id, call);
-      schreibreihe.beginne(call.id, () => runner.withClient((client) => anrufZeileAnlegen(client, call, schreibvorgaenge)));
+      schreibreihe.beginne(call.id, () => runner.withClient((client) => anlegenUndZaehlen(client, call)));
       return call;
     },
     persistCall(callId) {
