@@ -26,7 +26,7 @@ const auszug = () => ({
 
 function speicher(ueberschreibung = {}) {
   return mitAboGelesen({
-    nummernbildVon: async () => ({ numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: LESE_E164 }], provisioningJobs: [] }),
+    nummernsicht: async () => ({ number: LESE_E164, numberStatus: "active", numberCountry: null }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     kunde: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantDataGelesen: async () => auszug(),

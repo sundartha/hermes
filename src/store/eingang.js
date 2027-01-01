@@ -280,7 +280,6 @@ export const {
   beanspruecheEingehend,
   uebernimmAnruf,
   anrufHierBewacht,
-  bewachteAnrufe,
   leseCall,
   leseCallUngebunden,
   leseCallAusDatenbank,
@@ -317,15 +316,9 @@ export const {
   finishCallLookup,
   pruneOldData,
 
-  nummernSql,
-  nummernkaufSql,
-  aktiveNummerVon,
   aktiveNummerVorhanden,
   alleNummern,
   nummernbildVon,
-  numberRecordByE164,
-  numberHasActiveCall,
-  ersatzAnfordern,
   seedBootstrapNumber,
   bootstrapTenant,
 
@@ -399,6 +392,22 @@ export const {
   kundenkennzahlenFesthalten,
 } = backend;
 
+export function nummernSql() {
+  return backend.nummernSql();
+}
+
+export function nummernkaufSql() {
+  return backend.nummernkaufSql();
+}
+
+export function bewachteAnrufe() {
+  return backend.bewachteAnrufe();
+}
+
+export function numberHasActiveCall(e164) {
+  return backend.numberHasActiveCall(e164);
+}
+
 export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
 }
@@ -451,10 +460,8 @@ export {
   requestNumber,
   kaufNummer,
   findTenant,
-  numberBusyReason,
   kaufAufgegebenFuer,
   classifyQueuedProvisioningJobs,
-  tenantNumbersForErase,
 
   aiCostCents,
   convertProviderMicroToBucketCents,
@@ -467,7 +474,6 @@ export {
 
 export {
   NUMBER_STATUS,
-  NUMBER_DISPLAY_STATUS,
   TAUSCH_ERGEBNIS,
   assertKaufbareRufnummer,
   assertKaufbaresLand,
@@ -478,10 +484,6 @@ export {
 
 export {
   publicCall,
-
-  findActiveNumber,
-  activeNumberFor,
-  numberStatusFor,
 
   upcomingCalendar,
 } from "./views.ts";

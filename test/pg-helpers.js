@@ -155,7 +155,6 @@ export async function makePgTestStore({ mitHalt = false } = {}) {
   offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
-  store.withStoreLock = macheSpeicherSperre();
   await store.init();
   datenbankJeSpeicher.set(store, db);
   return { store, db, runner };
@@ -238,17 +237,15 @@ export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), einstellungenFristMs, ...optionen } = {}) {
   const speicher = pgSpeicher.makePgStore(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
+  speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
   const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, einstellungenFristMs });
-  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...macheNummerndaten(verbindungen) };
+  const nummerndaten = macheNummerndaten({ ...speicher, ...verbindungen, kundendaten });
+  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen), ...nummerndaten };
 }
 
-export function makePgStoreMitSperre(runner, optionen) {
-  const store = makePgStore(runner, optionen);
-  store.withStoreLock = macheSpeicherSperre();
-  return store;
-}
+export const makePgStoreMitSperre = makePgStore;
 
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });

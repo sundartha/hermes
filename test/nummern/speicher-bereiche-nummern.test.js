@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { speicherMitNummern } from "../pg-helpers.js";
 
 const SICHT_FAELLE = [
@@ -68,7 +67,7 @@ const { store } = await speicherMitNummern({ numbers: beimKunden("numbers"), pro
 
 for (const { fall, tenantId, erwartet } of SICHT_FAELLE) {
   test(`Der Kunde sieht Nummer, Zustand und Land seiner Nummer: ${fall}`, async () => {
-    assert.deepEqual(await speicherBereiche(store).nummern.nummernsicht(tenantId), erwartet);
+    assert.deepEqual(await store.nummernsicht(tenantId), erwartet);
   });
 }
 
@@ -76,5 +75,5 @@ test("Sind die Nummern nicht lesbar, bekommt der Aufrufer den Fehler statt „ke
   const { store: ausgefallen, db } = await speicherMitNummern({ numbers: [{ id: "n_ausfall", tenantId: "t_ausfall", status: "active", e164: "+14155550125" }] });
   await db.query("ALTER TABLE number RENAME TO number_ausgefallen");
 
-  await assert.rejects(speicherBereiche(ausgefallen).nummern.nummernsicht("t_ausfall"), /relation "number" does not exist/);
+  await assert.rejects(ausgefallen.nummernsicht("t_ausfall"), /relation "number" does not exist/);
 });

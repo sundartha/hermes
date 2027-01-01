@@ -61,23 +61,13 @@ export {
   PLATFORM_TTS_COST_CENTER_ID,
   convertProviderMicroToBucketCents,
 } from "./zustand/nutzung.js";
-import {
-} from "./zustand/nummern.ts";
 export {
   startnummer,
   requestNumber,
   kaufNummer,
-  platformNumberBindings,
-  numberBusyReason,
-  activeCallOnNumber,
   kaufAufgegebenFuer,
   redriveAgeHoldReason,
   classifyQueuedProvisioningJobs,
-  tenantNumbersForErase,
-  setContractEndCleanupPending,
-  contractEndCleanupPending,
-  tenantsPendingContractEndCleanup,
-  platformHoldEscalationCandidates,
 } from "./zustand/nummern.ts";
 
 export function makeDefaultState() {

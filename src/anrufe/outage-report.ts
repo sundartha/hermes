@@ -24,6 +24,10 @@ interface Marker {
   reportedAt?: string | null;
 }
 
+interface HoldSpeicher {
+  holdKandidaten: (grenze: { nowMs: number; maxAgeMs: number }) => Promise<Nummer[]>;
+}
+
 type Nummer = Pick<GespeicherteNummer, "id" | "tenantId">;
 
 export interface AlarmConfig {
@@ -85,7 +89,6 @@ interface Bereiche {
       nowMs: number;
       frei: (marker: EinmalMarker | null | undefined) => boolean;
     }) => Promise<boolean>;
-    holdKandidaten: (auftrag: { nowMs: number; maxAgeMs: number }) => Promise<Nummer[]>;
   };
 }
 
@@ -448,13 +451,12 @@ async function meldeHoldEskalation({ store, config, audit, messaging, mailer, nu
   }
 }
 
-export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs(), holdInZustellung }: Sweep): Promise<void> {
+export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs(), holdInZustellung }: Sweep & { store: HoldSpeicher }): Promise<void> {
   if (!holdInZustellung) throw new Error("runPlatformHoldEscalationSweep braucht holdInZustellung");
   try {
     const maxAgeMs = config.billing.platformHoldEscalationMaxAgeMs;
     if (maxAgeMs <= 0) return;
-    const bereiche = await bereicheVon(store);
-    const candidates = await bereiche.ausfall.holdKandidaten({ nowMs, maxAgeMs });
+    const candidates = await store.holdKandidaten({ nowMs, maxAgeMs });
     const zahlen = holdEskalationsZahlen(candidates);
     for (const number of candidates)
       await meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId: number.id, zahlen, nowMs, holdInZustellung });
@@ -463,7 +465,7 @@ export async function runPlatformHoldEscalationSweep({ store, config, audit, mes
   }
 }
 
-export function makeOutageWatch({ store, config, audit, messaging, mailer }: Omit<Sweep, "nowMs" | "holdInZustellung" | "entwarnungInArbeit">): {
+export function makeOutageWatch({ store, config, audit, messaging, mailer }: Omit<Sweep, "nowMs" | "holdInZustellung" | "entwarnungInArbeit"> & { store: HoldSpeicher }): {
   runRecoverySweep: () => Promise<void>;
   runAlertChannelSelfTest: () => Promise<void>;
   runHoldEscalationSweep: () => Promise<void>;

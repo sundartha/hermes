@@ -1,17 +1,8 @@
 import {
-  NUMBER_DISPLAY_STATUS,
-  NUMBER_STATUS,
   ANRUF_AKTIV,
-  ersatzZuAlterNummer,
-  type GespeicherteNummer,
   type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
 import { omitKeys, jetztDatum } from "../utils/eingang.ts";
-import type { MandantZustand } from "./zustand/grundzugriffe.ts";
-
-export type Zustand = MandantZustand & { numbers: GespeicherteNummer[] } & Parameters<
-    typeof ersatzZuAlterNummer
-  >[0];
 
 export type AnrufSicht = Partial<GespeicherterAnruf>;
 
@@ -43,42 +34,6 @@ export function publicCall(call: AnrufSicht): Record<string, unknown> {
   if (call.status !== ANRUF_AKTIV && "transcript" in sicht) sicht["transcript"] = [];
   const stimmenAnzahl = call.elDetectorCounts?.stimmenAnzahl;
   return Number.isInteger(stimmenAnzahl) ? { ...sicht, stimmenAnzahl } : sicht;
-}
-
-export function findActiveNumber(
-  state: Omit<Zustand, keyof MandantZustand>,
-  tenantId: string,
-  provider?: string,
-): GespeicherteNummer | undefined {
-  const passt = (number: GespeicherteNummer) =>
-    number.tenantId === tenantId &&
-    number.status === NUMBER_STATUS.ACTIVE &&
-    (provider === undefined || number.provider === provider);
-  const ersatzNummern: ReadonlyMap<string | undefined, string> = ersatzZuAlterNummer(state);
-  return (
-    state.numbers.find(
-      (number: GespeicherteNummer | null | undefined) =>
-        ersatzNummern.has(number?.id) && number != null && passt(number),
-    ) ?? state.numbers.find(passt)
-  );
-}
-
-export function activeNumberFor(state: Zustand, tenantId: string): string | null {
-  const hit = findActiveNumber(state, tenantId);
-  return hit ? hit.e164 : "";
-}
-
-export { NUMBER_DISPLAY_STATUS };
-
-export function numberStatusFor(state: Zustand, tenantId: string): string {
-  const own = state.numbers.filter((number) => number.tenantId === tenantId);
-  if (own.some((number) => number.status === NUMBER_STATUS.ACTIVE))
-    return NUMBER_DISPLAY_STATUS.ACTIVE;
-  if (own.some((number) => number.status === NUMBER_STATUS.PROVISIONING))
-    return NUMBER_DISPLAY_STATUS.PROVISIONING;
-  if (own.some((number) => number.status === NUMBER_STATUS.FAILED))
-    return NUMBER_DISPLAY_STATUS.FAILED;
-  return NUMBER_DISPLAY_STATUS.NONE;
 }
 
 export async function upcomingCalendar(

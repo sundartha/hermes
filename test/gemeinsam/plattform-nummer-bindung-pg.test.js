@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 
 const KUNDE = "t1";
@@ -81,7 +80,7 @@ test("Gibt Hermes eine Nummer frei, deren Bindung demselben Kunden gehört, wird
   await betreiberBenutzt("+4915112345605", KUNDE);
 
   const nummer = (await store.nummernbildVon(KUNDE)).numbers.find((eintrag) => eintrag.id === "n5");
-  await speicherBereiche(store).nummern.nummerFreigeben(nummer);
+  await store.nummerFreigeben(nummer);
 
   assert.deepEqual((await db.query("SELECT status, e164 FROM number WHERE id = 'n5'")).rows, [{ status: "released", e164: null }]);
   const [bindung] = (await db.query("SELECT released_at FROM platform_number_use WHERE e164 = '+4915112345605'")).rows;

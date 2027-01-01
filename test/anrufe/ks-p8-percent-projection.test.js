@@ -32,7 +32,7 @@ function seedQuotaState({ usedMinutes = 0 } = {}) {
 function makeMockStore({ state, subscription = {} } = {}) {
   return mitAboGelesen({
     load: () => ({ ...state, calls: [], actionItems: [], notifications: [], numbers: [] }),
-    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    nummernsicht: async () => ({ number: "", numberStatus: "none", numberCountry: null }),
     gebuchteSprachminuten: async (_tenantId, abIso) => state.gebuchtAb(abIso),
     zusatzminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),

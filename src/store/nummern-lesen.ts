@@ -13,7 +13,6 @@ import {
 } from "../begriffe/eingang.ts";
 import { fehlerText, innerhalbFrist, POOL_GRENZEN } from "../utils/eingang.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen, type Laeufer, type OffenerAuftrag } from "./offene-auftraege-sql.ts";
-import { findActiveNumber } from "./views.ts";
 
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const NACHLADEN_FRIST_ABGELAUFEN = "Frist abgelaufen";
@@ -62,7 +61,6 @@ interface Nummernbild {
 
 export interface NummernLesen {
   nummerZurRufnummer: (e164: string, nurUnter?: NurUnter) => Promise<GespeicherteNummer | null>;
-  aktiveNummerVon: (tenantId: string) => Promise<GespeicherteNummer | null>;
   nummernbildVon: (tenantId: string) => Promise<Nummernbild>;
   bekannte: () => Promise<BekannteNummer[]>;
   aktiveNummerVorhanden: () => Promise<boolean>;
@@ -138,11 +136,9 @@ async function bekannteLesen(client: Verbindung): Promise<BekannteNummer[]> {
 }
 
 export function macheNummernLesen({ runner, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }: Abhaengigkeiten): NummernLesen {
-  const nummernbildVon = macheNummernbild(runner);
   return {
     nummerZurRufnummer: macheNachladen({ runner, fristMs }),
-    aktiveNummerVon: async (tenantId) => findActiveNumber(await nummernbildVon(tenantId), tenantId) ?? null,
-    nummernbildVon,
+    nummernbildVon: macheNummernbild(runner),
     bekannte: () => runner.withClient(bekannteLesen),
     aktiveNummerVorhanden: () =>
       runner.withClient(async (client) => {

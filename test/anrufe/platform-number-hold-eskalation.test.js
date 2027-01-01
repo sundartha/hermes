@@ -1,6 +1,6 @@
 import { afterEach, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { platformHoldEscalationCandidates } from "../../src/store/state-ops.js";
+import { platformHoldEscalationCandidates } from "../../src/nummern/nummern-regeln.ts";
 import { makeOutageWatch, runPlatformHoldEscalationSweep, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON } from "../../src/begriffe/nummern-vergabe.ts";

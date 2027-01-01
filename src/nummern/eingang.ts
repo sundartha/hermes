@@ -1,5 +1,15 @@
 import type { AbgleichAbhaengigkeiten } from "../billing/eingang.ts";
-import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { kundendaten } from "../kundendaten/eingang.ts";
+import {
+  bewachteAnrufe,
+  leseVerbindung,
+  numberHasActiveCall,
+  nummernkaufSql,
+  nummernSql,
+  schreibVerbindung,
+  withStoreLock,
+} from "../store/eingang.js";
+import { macheNummernAblage, type NummernAblage, type Speicherzugang } from "./nummern-ablage.ts";
 import { machePlattformNutzung, type PlattformNutzung, type Verbindungen } from "./plattform-nutzung.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
@@ -47,13 +57,55 @@ export const nummernFreigabe = {
   releaseTenantNumbersOnErase,
 } satisfies NonNullable<AbgleichAbhaengigkeiten["deps"]["nummernFreigabe"]>;
 
-export function macheNummerndaten({ lesend, schreibend }: Verbindungen): PlattformNutzung {
+export function macheNummerndaten({
+  lesend,
+  schreibend,
+  kundendaten,
+  nummernSql,
+  nummernkaufSql,
+  bewachteAnrufe,
+  numberHasActiveCall,
+  withStoreLock,
+}: Verbindungen & Speicherzugang): PlattformNutzung & NummernAblage {
   const plattformNutzung = machePlattformNutzung({ lesend, schreibend });
+  const ablage = macheNummernAblage({
+    kundendaten,
+    nummernSql,
+    nummernkaufSql,
+    bewachteAnrufe,
+    numberHasActiveCall,
+    withStoreLock,
+    plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
+    eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
+  });
   return {
     plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
     plattformBindungenAbgleichen: plattformNutzung.plattformBindungenAbgleichen,
     eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
+    numberRecordByE164: ablage.numberRecordByE164,
+    aktiveNummerVon: ablage.aktiveNummerVon,
+    aktiveNummern: ablage.aktiveNummern,
+    nummernsicht: ablage.nummernsicht,
+    kaufbild: ablage.kaufbild,
+    nummerntauschKandidaten: ablage.nummerntauschKandidaten,
+    ersatzAnfordern: ablage.ersatzAnfordern,
+    registrierungEintragen: ablage.registrierungEintragen,
+    freigabeBild: ablage.freigabeBild,
+    nummerBelegt: ablage.nummerBelegt,
+    nummerFreigeben: ablage.nummerFreigeben,
+    trunkBelegSetzen: ablage.trunkBelegSetzen,
+    trunkBelegLoeschen: ablage.trunkBelegLoeschen,
+    holdKandidaten: ablage.holdKandidaten,
   };
 }
 
-export const nummerndaten = macheNummerndaten({ lesend: leseVerbindung, schreibend: schreibVerbindung });
+export const nummerndaten = macheNummerndaten({
+  lesend: leseVerbindung,
+  schreibend: schreibVerbindung,
+  kundendaten,
+  nummernSql,
+  nummernkaufSql,
+  bewachteAnrufe,
+  numberHasActiveCall,
+  withStoreLock,
+});
