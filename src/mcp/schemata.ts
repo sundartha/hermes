@@ -128,7 +128,7 @@ function mandateFields() {
       .string()
       .optional()
       .describe(
-        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Phrase it concretely enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Never invent one: take the frame from what the user has already said, otherwise leave the field out. Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal. Hard prohibitions do NOT belong here, they belong in constraints.",
+        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Phrase it concretely enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Never invent one: take the frame from what the user has already said, otherwise leave the field out. In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only. Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal. Hard prohibitions do NOT belong here, they belong in constraints.",
       ),
     fallback_order: z
       .string()
