@@ -92,7 +92,7 @@ nie gemessen.
   tut, und benennt, was er nicht tut (Teil A, Teil A2, Teil B); der Test zu diesem Dokument
   prueft jede genannte Code-Stelle und jedes Werkzeug-Zitat gegen Code und echten Draht.
 - Zweckbindung im Werkzeugtext: die Server-Instructions tragen den vollen Satz
-  (`src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE`), die Beschreibung von `place_call` eine Kurzfassung:
+  (`src/mcp/mcp-server-info.ts#CALL_PURPOSE_RULE`), die Beschreibung von `place_call` eine Kurzfassung:
   Server-Instructions: "Place calls only when the user asks for them, for themselves or someone they act for, such as booking, rescheduling, enquiring or complaining - not for telemarketing, unsolicited advertising or sales calls, political campaigning, or mass or automated dialling of many numbers."
 - Serverseitige Gates vor jedem Anruf (Einzelheiten unter "Telemarketing, Spam, Betrug"):
   Abo- und Verifikationspflicht des Kontos (Gate `kyc`, `src/anrufe/outbound-gates.ts#gate "kyc"`;
@@ -148,13 +148,13 @@ nie gemessen.
   - Die Werkzeugbeschreibung sagt dem Modell, dass der Server entscheidet:
     Werkzeugtext (place_call): "Which destinations are allowed is decided by the server through its safety gates"
   - Zweckbindung als Nutzungsregel an das Modell: die Server-Instructions tragen den Satz woertlich
-    (`src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE`). Er beschraenkt Anrufe auf Anliegen, um die der Nutzer fuer
+    (`src/mcp/mcp-server-info.ts#CALL_PURPOSE_RULE`). Er beschraenkt Anrufe auf Anliegen, um die der Nutzer fuer
     sich oder fuer jemanden bittet, fuer den er handelt, und schliesst Telemarketing,
     unaufgeforderte Werbe- und Verkaufsanrufe, Wahlkampf und die massenhafte oder automatische
     Anwahl vieler Nummern aus. Die Beschreibung von `place_call` traegt nur eine Kurzfassung
-    (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`, `src/mcp/mcp-server-info.js#CALL_PURPOSE_SHORT_RULE`), ohne Verkaufsanrufe, ohne
+    (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`, `src/mcp/mcp-server-info.ts#CALL_PURPOSE_SHORT_RULE`), ohne Verkaufsanrufe, ohne
     Massenanwahl und ohne den Auftrag fuer Dritte. Beide Fassungen entstehen aus derselben Liste
-    der ausgeschlossenen Zwecke (`src/mcp/mcp-server-info.js#CALL_PURPOSE_EXCLUSIONS`); dort ist fuer jeden Zweck
+    der ausgeschlossenen Zwecke (`src/mcp/mcp-server-info.ts#CALL_PURPOSE_EXCLUSIONS`); dort ist fuer jeden Zweck
     festgelegt, ob er in der Kurzfassung steht.
     Server-Instructions: "Place calls only when the user asks for them, for themselves or someone they act for, such as booking, rescheduling, enquiring or complaining - not for telemarketing, unsolicited advertising or sales calls, political campaigning, or mass or automated dialling of many numbers."
     Werkzeugtext (place_call): "Not for telemarketing, unsolicited advertising or political campaign calls."
@@ -168,7 +168,7 @@ nie gemessen.
   liefert je Datei 0 in `src/anrufe/outbound-gates.ts` (Gate-Kette),
   `src/anrufe/routen/api-calls.ts` (Anrufroute) und `src/kundenkonto/routen/_validation.ts` (Eingabepruefung).
   Gegenprobe mit demselben Muster:
-  in `src/mcp/mcp-server-info.js`, wo die Anweisungstexte entstehen, liefert es Treffer; und
+  in `src/mcp/mcp-server-info.ts`, wo die Anweisungstexte entstehen, liefert es Treffer; und
   `grep -ciE 'gate' <datei>` liefert in jeder der drei Dateien Treffer. Folgt ein Modell der
   Anweisung nicht, passiert ein einzelner Werbeanruf alle Gates; die Mengen-Gates bremsen
   Masse, aber sie verhindern keinen einzelnen Werbeanruf. Eine Stichwortpruefung des
@@ -275,16 +275,16 @@ nie gemessen.
     in Produktion loescht Hermes das Gespraech dort zusaetzlich, sobald das Ergebnis feststeht
     (`src/billing/anrufkosten-lauf.ts`, Zeile in `docs/AUFBEWAHRUNG.md`). Fristen siehe Teil B.
 - Was an OpenAI geht: `get_call_status` liefert die letzten Zeilen des Gespraechs
-  (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`, hoechstens `LAST_TRANSCRIPT_LINES = 6`, `src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), also
+  (`src/mcp/mcp-tools.ts#pickCallStatus.last_transcript_lines`, hoechstens `LAST_TRANSCRIPT_LINES = 6`, `src/mcp/mcp-tools.ts#LAST_TRANSCRIPT_LINES`), also
   woertliche Aussagen des Dritten. Vor der Ausgabe werden darin Zahlungskartennummern,
-  beschriftete behoerdliche Kennnummern und Zugangsdaten maskiert (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`,
+  beschriftete behoerdliche Kennnummern und Zugangsdaten maskiert (`src/mcp/mcp-tools.ts#pickCallStatus.last_transcript_lines`,
   Umfang siehe "Eingeschraenkte und besonders schutzwuerdige Daten"); alles Uebrige - Namen,
   Adressen, Gesundheitsangaben, unbeschriftete Nummern - geht unveraendert heraus.
   Der Handler gibt Zeilen nur bei laufendem Anruf aus (`src/mcp/anruf-lesen.ts#pickCallStatus`); Rohzeilen gibt es auch
   nur waehrend eines laufenden Anrufs (`src/store/views.ts#publicCall`). Nach dem Anruf geht
   kein Transkript mehr an OpenAI/ChatGPT.
   Werkzeugtext (get_call_status): "duration and the last transcript lines"
-  `get_call_result` gibt nur Zusammenfassung und Ergebnis zurueck (`src/mcp/mcp-tools.js#uiTool("get_call_result")`).
+  `get_call_result` gibt nur Zusammenfassung und Ergebnis zurueck (`src/mcp/mcp-tools.ts#uiTool("get_call_result")`).
   Werkzeugtext (get_call_result): "This tool NEVER returns the raw transcript"
 - Status: `teilweise`. Der Dritte willigt nicht ein; er wird nur informiert (Offenlegung).
   Luecke 8 in Teil C (Suchanfragen an Such-Anbieter). Die Luecken 11 und 12 sind mit #8555 erledigt.
@@ -352,13 +352,13 @@ nie gemessen.
 - Einschlaegig: ja, `place_call` hat mehrere Freitextfelder.
 - Mechanismus: die Beschreibungen begrenzen das `briefing` auf den Kontext dieses Anrufs,
   nennen als Inhalt eine Zusammenfassung statt Rohtext und sehen `context` nur fuer das vor,
-  was im `briefing` fehlt, jedes Unterfeld ist freiwillig (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing`,
-  `src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`).
+  was im `briefing` fehlt, jedes Unterfeld ist freiwillig (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.briefing`,
+  `src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context`).
   Werkzeugtext (place_call): "Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone."
   Werkzeugtext (place_call): "A summary, not a raw copy."
   Werkzeugtext (place_call): "Only so the agent can state why it calls: 1-3 sentences, not a copy of the chat."
   Jedes Unterfeld von `context` nennt in seiner Beschreibung einen engen Zweck (wozu der Agent
-  es im Gespraech braucht) statt einer offenen Sammelkategorie (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`);
+  es im Gespraech braucht) statt einer offenen Sammelkategorie (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context`);
   die Notwendigkeit je Feld begruendet das Werkzeug-Inventar.
   Werkzeugtext (place_call): "Optional structured BACKGROUND, only for what the briefing lacks; every subfield is optional."
 - Was dagegen spricht: die Begrenzung steht nur in den Beschreibungen, das Schema erzwingt sie
@@ -391,7 +391,7 @@ nie gemessen.
 - Mechanismus, Eingabe: `place_call` prueft alle Argumente ausser den Schluesseln in
   `src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS` (`to`, `language`, dazu ein Altschluessel
   `confirmation_code`), bevor ein Anruf gestartet wird (`src/mcp/gateway.ts#placeCallHop`); `answer_consult` prueft
-  die Antworten (`src/mcp/mcp-tools.js#uiTool("answer_consult")`). Ein Treffer ergibt einen Werkzeugfehler, der Feld
+  die Antworten (`src/mcp/mcp-tools.ts#uiTool("answer_consult")`). Ein Treffer ergibt einen Werkzeugfehler, der Feld
   und Kategorie nennt, nie den Wert; es entsteht kein Anruf.
 - Mechanismus, Ausgabe: dieselbe Erkennung maskiert Treffer in `get_call_status`,
   `get_call_result`, `await_call_event`, `list_calls`, `check_inbox` und `list_action_items`
@@ -442,10 +442,10 @@ nie gemessen.
 > "Response minimization: Tool responses must return only data that is directly relevant to the user’s request and the tool’s stated purpose." - https://developers.openai.com/plugins/app-guidelines (Abschnitt "Data collection")
 
 - Einschlaegig: ja.
-- Mechanismus: `get_call_result` filtert ueber eine Whitelist (`src/mcp/mcp-tools.js#uiTool("get_call_result")`) und
+- Mechanismus: `get_call_result` filtert ueber eine Whitelist (`src/mcp/mcp-tools.ts#uiTool("get_call_result")`) und
   liefert nie das Roh-Transkript; `get_call_status` liefert hoechstens sechs letzte Zeilen
-  (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), aber nur waehrend eines laufenden Anrufs (Luecke 11 in Teil C, erledigt).
-- `get_agent_status` gibt den Namen des Auftraggebers zurueck (`src/mcp/mcp-tools.js#pickAgentStatus.owner`); die
+  (`src/mcp/mcp-tools.ts#LAST_TRANSCRIPT_LINES`), aber nur waehrend eines laufenden Anrufs (Luecke 11 in Teil C, erledigt).
+- `get_agent_status` gibt den Namen des Auftraggebers zurueck (`src/mcp/mcp-tools.ts#pickAgentStatus.owner`); die
   Beschreibung nennt ihn jetzt als Zweck.
 - Teilweise geprueft: welche Felder jedes der Werkzeuge zurueckgibt und zu welcher
   Datenkategorie sie gehoeren, steht in Teil B ("Werkzeug-Antworten Feld fuer Feld"). Ob jedes
@@ -488,8 +488,8 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
 > "Users may sign in to an existing paid account and access features already included in their subscription. Plugins must not display subscription plans, initiate new subscriptions, or promote upgrades. If a certain plugin feature requires a different plan or entitlement (e.g., a different subscription tier or additional credits) than the user’s, the plugin may explain that. This information should help users understand why the feature is unavailable, and should not initiate a checkout or transaction flow. Specifically, plugins may: Explain that a certain feature is not available with the user’s current plan or entitlement. Link to an informational page describing available plans or entitlement options. Plugins may not: Link directly to a checkout or other transactional page. Link to a page that explicitly initiates the process to upgrade, subscribe, or complete a purchase." - https://developers.openai.com/plugins/plugin-guidelines (Abschnitt 5.1 "Commerce and monetization", abgerufen am 2026-12-27)
 
 - Einschlaegig: ja, Hermes rechnet ueber ein Abo ab.
-- Befund: `grep -rliE 'upgrade|pricing|checkout|subscribe' src/ui src/mcp/mcp-tools.js src/mcp/mcp-server-info.js`
-  liefert 0 Dateien (Gegenprobe `grep -rliE 'call_id' src/ui src/mcp/mcp-tools.js` liefert 2).
+- Befund: `grep -rliE 'upgrade|pricing|checkout|subscribe' src/ui src/mcp/mcp-tools.ts src/mcp/mcp-server-info.ts`
+  liefert 0 Dateien (Gegenprobe `grep -rliE 'call_id' src/ui src/mcp/mcp-tools.ts` liefert 2).
 - Hinweis ohne Hermes-Konto: Wer verbunden ist, aber kein Hermes-Konto hat, erfaehrt von jedem Werkzeug,
   dass es ohne Tarif nicht verfuegbar ist (`src/i18n/mcp-texts.ts#NO_TENANT_LINKED`). Der Link fuehrt auf die
   Preisuebersicht der Website (`src/begriffe/website.ts#PREISUEBERSICHT_URL`), nicht auf die Kasse. Preise und
@@ -514,7 +514,7 @@ selbst zusagen, statt jede Frage als Nachricht zurueckzugeben.
 
 **Wer setzt das Mandat?** Das Modell im Chat, auf Grundlage dessen, was der Nutzer gesagt hat.
 Die Server-Anweisungen verlangen, den Rahmen nur aus den Worten des Nutzers zu nehmen
-(`src/mcp/mcp-server-info.js#WORKING_RULES`), die Feldbeschreibung nennt genau das als Inhalt:
+(`src/mcp/mcp-server-info.ts#WORKING_RULES`), die Feldbeschreibung nennt genau das als Inhalt:
 Werkzeugtext (place_call): "Contains only what the user has said."
 Das Modell, das vor dem Anruf ein Hintergrund-Briefing erstellt, bekommt im Mandat nur Rahmen und
 Reihenfolge angeboten (`src/elevenlabs/precall-briefing.ts#briefingTool`). Ob das Modell im Chat
@@ -534,7 +534,7 @@ Arbeit, Kredit, Versicherung, Recht, Medizin). Es gibt nur einen Hinweis an das 
 Vertraegen, Krediten, Versicherungen, Miete, Arbeit und Rechtsfragen ist der Rahmen nur fuer
 Terminzeiten gedacht. Das steht als Angabe im Feld `mandate.decide_freely` von `place_call`
 (`src/mcp/schemata.ts#mandateFields`) und als Regel in den Server-Anweisungen
-(`src/mcp/mcp-server-info.js#WORKING_RULES`):
+(`src/mcp/mcp-server-info.ts#WORKING_RULES`):
 Werkzeugtext (place_call): "In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only."
 
 **Bewertung.** Die Entscheidung trifft der Mensch vorab (Rahmen aus seinen Worten); die Zusage
@@ -559,18 +559,18 @@ alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL
 |---|---|---|---|---|
 | Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/kundenkonto/konten-ablage.ts#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
-| Mandant: Name des Auftraggebers, eigene Nummer, Nummer des Anrufers beim Verbinden des Handys, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `handy_anrufer` (`src/db/migrations/20261227155400_handy_verbinden.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Bestaetigen der eigenen Nummer, Abrechnung | keine Frist im Code; die Nummer des Anrufers wird zehn Minuten lang angezeigt und bleibt bis zur Bestaetigung, bis zum naechsten Verbinden oder bis zur Loeschung der Kundendaten gespeichert | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.ts#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.ts#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/eroeffnung.ts#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Nummer des Anrufers beim Verbinden: nur der angemeldete Mandant selbst (`src/kundenkonto/routen/self-service-routes.ts#router.get("/api/self-service/state")`). Abrechnungs-Kennungen: Zahlungsanbieter |
-| Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.js#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.js#pickAgentStatus.number`) |
-| Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
+| Mandant: Name des Auftraggebers, eigene Nummer, Nummer des Anrufers beim Verbinden des Handys, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `handy_anrufer` (`src/db/migrations/20261227155400_handy_verbinden.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Bestaetigen der eigenen Nummer, Abrechnung | keine Frist im Code; die Nummer des Anrufers wird zehn Minuten lang angezeigt und bleibt bis zur Bestaetigung, bis zum naechsten Verbinden oder bis zur Loeschung der Kundendaten gespeichert | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.ts#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.ts#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.ts#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/eroeffnung.ts#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.ts#pickCall`). Nummer des Anrufers beim Verbinden: nur der angemeldete Mandant selbst (`src/kundenkonto/routen/self-service-routes.ts#router.get("/api/self-service/state")`). Abrechnungs-Kennungen: Zahlungsanbieter |
+| Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.ts#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.ts#pickAgentStatus.number`) |
+| Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.ts#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
 | Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
-| Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp/mcp-tools.js#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
-| Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, spätestens 24 Stunden nach Anrufende (`src/anrufdaten/gespraechsverlauf-sql.ts#zusammenfassungSchreiben`); Rohzeilen gibt es nur während eines laufenden Anrufs | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), nur waehrend des laufenden Anrufs (`src/store/views.ts#publicCall`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
+| Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp/mcp-tools.ts#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp/mcp-tools.ts#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
+| Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, spätestens 24 Stunden nach Anrufende (`src/anrufdaten/gespraechsverlauf-sql.ts#zusammenfassungSchreiben`); Rohzeilen gibt es nur während eines laufenden Anrufs | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.ts#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), nur waehrend des laufenden Anrufs (`src/store/views.ts#publicCall`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
 | Woertliche Zitate im Ergebnis | `result.evidence` | nur noch Bestand: Hermes prueft das Zitat zu einer Zusage oder Absage gegen das Transkript und speichert es nicht (`src/elevenlabs/llm/gegenseiten-urteil.ts#gegenseitenUrteil`) | vorhandene Zitate entfernt der Loeschlauf (`src/config.ts#rawConfig.evidenceRetentionDays`, Code-Default 0 = beim naechsten Lauf) | - |
-| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/anrufdaten/anrufe-loeschen-sql.ts#AUFBEWAHREN`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/posteingang/abruf-sql.ts#inboxEntryView`) |
+| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/anrufdaten/anrufe-loeschen-sql.ts#AUFBEWAHREN`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp/mcp-tools.ts#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/posteingang/abruf-sql.ts#inboxEntryView`) |
 | Benachrichtigungen | Tabelle `notification` (`src/db/migrations/0001_ausgang.sql#notification`) | Hinweise an den Nutzer | 30 Tage | - |
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/posteingang/abruf-sql.ts#abrufen`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
-| Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) (nur Bestand, Hermes schreibt nichts mehr hinein) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
+| Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) (nur Bestand, Hermes schreibt nichts mehr hinein) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.ts#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.ts#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
 | Kalender | Tabelle `calendar_event` (`src/db/migrations/0001_ausgang.sql#calendar_event`) | Anzeige der naechsten Termine | keine Frist im Code | keiner mehr - das MCP-Kalender-Werkzeug ist entfallen, die Daten bleiben im Store, gehen aber ueber kein Werkzeug mehr nach aussen |
 | Feedback: Text, Sprache, Zeitpunkt; die E-Mail-Adresse des Kontos nur, wenn der Nutzer eine Antwort erlaubt | Tabelle `kundenwunsch` (`src/db/migrations/20261231112015_kundenwunsch_herkunft.sql`), Eingang ueber `send_feedback` (`src/kundenkonto/feedback.ts#makeFeedbackAnnahme`) | Hermes verbessern, Antwort auf Wunsch | 12 Monate, taeglicher Lauf `kundenwunsch` (`docs/AUFBEWAHRUNG.md`) | nur die Betreiber ueber `/app/wuensche`; der Hinweis per E-Mail an sie enthaelt weder Text noch Adresse |
 | Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/kundenkonto/audit-store.ts#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
@@ -590,7 +590,7 @@ Reproduzierbar mit
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
 | Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/config.ts#rawConfig.brevoApiBase`, `src/betrieb/smtp-mail.ts#buildTransporter` |
-| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnisse, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
+| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnisse, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.ts` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
 `src/utils/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
@@ -608,17 +608,17 @@ im Abschnitt "Minimale Antworten" behandelt.
 
 | Werkzeug | Felder der Antwort | Kategorie |
 |---|---|---|
-| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated`, `plan_minutes_per_call_minute`, `max_call_minutes` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
-| `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.js#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
-| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
-| `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
-| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
+| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated`, `plan_minutes_per_call_minute`, `max_call_minutes` (`src/mcp/mcp-tools.ts#uiTool("place_call")`) | Anruf-Datensatz |
+| `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.ts#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
+| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.ts#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
+| `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.ts#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
+| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.ts#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
 | `cancel_call` | `status`, bei einem Anruf ueber den Sprach-Agenten zusaetzlich technische Angaben zum Auflegen (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) | Anruf-Datensatz (nur Status) |
-| `get_agent_number` | `number` (`src/mcp/mcp-tools.js#pickMyNumber`) | Rufnummer des Assistenten |
-| `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.js#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung und Ergebnis |
+| `get_agent_number` | `number` (`src/mcp/mcp-tools.ts#pickMyNumber`) | Rufnummer des Assistenten |
+| `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.ts#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung und Ergebnis |
 | `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/posteingang/abruf-sql.ts#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
-| `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.js#actionItemsText`) | Aufgaben |
-| `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
+| `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.ts#actionItemsText`) | Aufgaben |
+| `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.ts#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
 | `send_feedback` | `received`, `reply_by_email` (`src/mcp/feedback.ts#registerSendFeedback`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Feedback erfasst |
 
 `get_agent_status` nennt jetzt jedes Feld der Antwort beim Namen, einschliesslich des Namens
@@ -647,12 +647,12 @@ Einwilligungsformel sind Sache des Rechtstextes.
 
 ### Kontrollen, die der Code dem Nutzer gibt
 
-- Laufenden Anruf abbrechen: `cancel_call` (`src/mcp/mcp-tools.js#uiTool("cancel_call")`). Das beendet die
+- Laufenden Anruf abbrechen: `cancel_call` (`src/mcp/mcp-tools.ts#uiTool("cancel_call")`). Das beendet die
   Verbindung und setzt den Status `cancelled` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`);
   das bis dahin entstandene Roh-Transkript wird beim Abschluss gelöscht, `get_call_status` liefert
   danach keine Zeilen mehr (Lücken 11 und 12 in Teil C, erledigt).
 - Eingangs-Eintraege erneut lesen, ohne Markierungen zu aendern: `check_inbox` mit
-  `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
+  `include_seen` (`src/mcp/mcp-tools.ts#uiTool("check_inbox")`).
   Werkzeugtext (check_inbox): "With true, entries already marked as seen are returned again. Changes NO marker."
 - Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
   Sprache und Stil des Assistenten (`src/kundenkonto/self-service.ts#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
@@ -695,7 +695,7 @@ bestehende Durchsetzung.
 1. **Keine serverseitige Zweckpruefung**: die Zweckbindung gegen Telemarketing, Werbe- und
    Verkaufsanrufe, Wahlkampf und Massenanwahl steht als Anweisung an das Modell woertlich in der
    den Server-Instructions
-   (`src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE`), als Kurzfassung in `place_call` (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); der
+   (`src/mcp/mcp-server-info.ts#CALL_PURPOSE_RULE`), als Kurzfassung in `place_call` (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); der
    Server prueft den Zweck eines Anrufs nicht. Eine Bestaetigung je Anruf durch einen Menschen
    gibt es nicht mehr (#3265). Serverseitig gebremst wird ausserdem die Masse:
    Stundenlimit und Ziel-Grenze. Klauseln: "telemarketing", "spam", "political campaigning".
@@ -703,8 +703,8 @@ bestehende Durchsetzung.
    der Nutzer vor dem Waehlen eine Erklaerung zum Zweck bestaetigt (Rechtstext); eine
    Stichwortpruefung ist bewusst nicht gebaut (Grund siehe "Telemarketing, Spam, Betrug").
 2. **`context` bleibt ein zweites optionales Feld** neben dem `briefing`
-   (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`); die Beschreibung beschraenkt `context` auf das, was das Briefing
-   nicht enthaelt, jedes Unterfeld nennt einen engen Zweck (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context`),
+   (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context`); die Beschreibung beschraenkt `context` auf das, was das Briefing
+   nicht enthaelt, jedes Unterfeld nennt einen engen Zweck (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context`),
    das Schema erzwingt die Begrenzung aber nicht. Drei Unterfelder (Anlass, Beziehung zum
    Angerufenen, gewuenschtes Ergebnis) decken Inhalte, die auch die Beschreibung von
    `briefing` anfordert; eigenstaendig sind die Fakten, die der Agent korrekt nennen muss, und
@@ -714,7 +714,7 @@ bestehende Durchsetzung.
    aendert die Eingabeschnittstelle von `place_call`.
 3. **Gesundheitsangaben und andere besondere Kategorien werden erhoben, nicht abgelehnt und
    nicht maskiert**: die Beschreibungen von `briefing` und `context` begrenzen sensible
-   Angaben auf das Noetige (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing`); ein Hinweis vor der
+   Angaben auf das Noetige (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.briefing`); ein Hinweis vor der
    Erhebung und eine Einwilligung fehlen; erkannt, abgelehnt oder maskiert werden diese Angaben nicht, und
    amtliche Kennnummern werden nur mit Beschriftung erkannt. Klauseln: "Restricted data",
    "Regulated Sensitive Data".
@@ -723,10 +723,10 @@ bestehende Durchsetzung.
    Arzttermine trotz der Restricted-Data-Liste zulaessig sind (Rechtstext).
 4. Erledigt mit #8786: das wirkungslose Feld `on_out_of_scope` ist aus `place_call` entfernt.
 5. **Keine Sperre fuer Mandate in sensiblen Bereichen** (Wohnen, Arbeit, Kredit, Versicherung,
-   Recht, Medizin) (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely`); es gibt nur
+   Recht, Medizin) (`src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely`); es gibt nur
    einen Hinweis an das Modell, dort den Rahmen auf Terminzeiten zu beschraenken,
    im Feld `mandate.decide_freely` von `place_call` (`src/mcp/schemata.ts#mandateFields`) und in den
-   Server-Anweisungen (`src/mcp/mcp-server-info.js#WORKING_RULES`), den kein Code durchsetzt:
+   Server-Anweisungen (`src/mcp/mcp-server-info.ts#WORKING_RULES`), den kein Code durchsetzt:
    Werkzeugtext (place_call): "In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only."
    Klausel: "automation of
    high-stakes decisions in sensitive areas without human review".
@@ -780,10 +780,10 @@ bestehende Durchsetzung.
 ## Anker (maschinenlesbar)
 
 <!-- ANKER-BEGIN
-src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | maskRestrictedText(
+src/mcp/mcp-tools.ts#pickCallStatus.last_transcript_lines | maskRestrictedText(
 src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS | export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
 src/mcp/gateway.ts#placeCallHop | rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
-src/mcp/mcp-tools.js#uiTool("answer_consult") | rejectRestrictedData({ answers }, []);
+src/mcp/mcp-tools.ts#uiTool("answer_consult") | rejectRestrictedData({ answers }, []);
 src/sperrdaten/restricted-data.ts#maskRestrictedText | export function maskRestrictedText(text)
 src/sperrdaten/restricted-data.ts#luhnValid | function luhnValid(digits)
 src/sperrdaten/restricted-data.ts#GOVERNMENT_ID_LABELS | const GOVERNMENT_ID_LABELS
@@ -820,18 +820,18 @@ src/anrufe/call-finish.ts#finishCall | return;
 src/anrufe/call-finish.ts#finishCall | if (uebergabeGescheitert(call)) {
 src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel") | status: "cancelled"
 src/elevenlabs/gespraech-beenden.ts#macheGespraechBeenden | beendeAnruf({ id: callId }, grund, { store, finishCall, terminateAndBillCall, billThunk })
-src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
-src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | .slice(-LAST_TRANSCRIPT_LINES)
-src/mcp/mcp-tools.js#callStatusResult | pickCallStatus(call_id, c, loc.mcp)
-src/mcp/mcp-tools.js#pickCallStatus | bewusst offener Befund
+src/mcp/mcp-tools.ts#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
+src/mcp/mcp-tools.ts#pickCallStatus.last_transcript_lines | .slice(-LAST_TRANSCRIPT_LINES)
+src/mcp/mcp-tools.ts#callStatusResult | pickCallStatus(call_id, c, loc.mcp)
+src/mcp/mcp-tools.ts#pickCallStatus | bewusst offener Befund
 src/kundenkonto/self-service.ts#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
 src/kundenkonto/self-service.ts#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
 src/kundenkonto/self-service.ts#selfServicePatch | alles andere (allowSummaries
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings") | res.json(settings);
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings") | rejected=
-src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
-src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
+src/mcp/mcp-tools.ts#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
+src/mcp/mcp-tools.ts#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
@@ -887,8 +887,8 @@ src/config.ts#rawConfig.workosApiBase | https://api.workos.com
 src/config.ts#rawConfig.brevoApiBase | https://api.brevo.com
 src/betrieb/smtp-mail.ts#buildTransporter | import nodemailer from "nodemailer";
 src/utils/render-api.ts | der Server spricht nie mit Render
-src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
-src/mcp/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
+src/mcp/mcp-tools.ts#uiTool("cancel_call") | "cancel_call"
+src/mcp/mcp-tools.ts#uiTool("check_inbox") | "check_inbox"
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/private-number/connect") | router.post("/api/self-service/private-number/connect", webAuthMw
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/private-number/confirm") | router.post("/api/self-service/private-number/confirm", webAuthMw
@@ -896,14 +896,14 @@ src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/pri
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
-src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
-src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | Optional structured BACKGROUND, only for what the briefing lacks
-src/mcp/mcp-tools.js#PLACE_CALL_DESCRIPTION | CALL_PURPOSE_SHORT_RULE
-src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE | export const CALL_PURPOSE_RULE
-src/mcp/mcp-server-info.js#CALL_PURPOSE_SHORT_RULE | export const CALL_PURPOSE_SHORT_RULE
-src/mcp/mcp-server-info.js#CALL_PURPOSE_EXCLUSIONS | export const CALL_PURPOSE_EXCLUSIONS
-src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | open_questions: OPEN_QUESTIONS_FIELD
-src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely | decide_freely: z
+src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
+src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context | Optional structured BACKGROUND, only for what the briefing lacks
+src/mcp/mcp-tools.ts#PLACE_CALL_DESCRIPTION | CALL_PURPOSE_SHORT_RULE
+src/mcp/mcp-server-info.ts#CALL_PURPOSE_RULE | export const CALL_PURPOSE_RULE
+src/mcp/mcp-server-info.ts#CALL_PURPOSE_SHORT_RULE | export const CALL_PURPOSE_SHORT_RULE
+src/mcp/mcp-server-info.ts#CALL_PURPOSE_EXCLUSIONS | export const CALL_PURPOSE_EXCLUSIONS
+src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.context | open_questions: OPEN_QUESTIONS_FIELD
+src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely | decide_freely: z
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bevor sie rausgeht
 src/elevenlabs/precall-briefing.ts#fetchPrecallBriefing | tenantAllows: mandant.settings.allowResearch
 src/elevenlabs/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
@@ -922,24 +922,24 @@ src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.f
 src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
-src/mcp/mcp-tools.js#pickAgentStatus | function pickAgentStatus(s, texts)
-src/mcp/mcp-tools.js#pickAgentStatus.number | number: s.agent.number ?? null
-src/mcp/mcp-tools.js#pickAgentStatus.owner | owner: s.agent.owner ?? null
-src/mcp/mcp-tools.js#pickAgentStatus.calls | calls: s.usage.calls
-src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent | planUsagePercent: s.usage.planUsagePercent ?? null
-src/mcp/mcp-tools.js#pickAgentStatus.permissions | permissions: permissionsSummary(s.settings, texts.permissionLabels)
-src/mcp/mcp-tools.js#pickMyNumber | function pickMyNumber(s)
-src/mcp/mcp-tools.js#pickMyNumber.number | return { number: s.agent.number ?? null };
-src/mcp/mcp-tools.js#pickCall | function pickCall(c, formatDate)
-src/mcp/mcp-tools.js#pickCall | counterparty: (c.direction === "outbound" ? c.to : c.from) ?? null
-src/mcp/mcp-tools.js#pickCallStatus | function pickCallStatus(callId, c, texts)
-src/mcp/mcp-tools.js#pickTranscript | export function pickTranscript(callId, c, texts = null)
-src/mcp/mcp-tools.js#awaitEventView | function awaitEventView({ callId, event, finished, texts })
-src/mcp/mcp-tools.js#awaitEventView.questions | questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : []
-src/mcp/mcp-tools.js#uiTool("place_call") | const data = {
-src/mcp/mcp-tools.js#uiTool("answer_consult") | /consult/answer
-src/mcp/mcp-tools.js#uiTool("answer_consult") | structuredContent: { accepted: true, merged_facts: mergedFacts }
-src/mcp/mcp-tools.js#actionItemsText | ${maskRestrictedText(item.text)}
+src/mcp/mcp-tools.ts#pickAgentStatus | function pickAgentStatus(s, texts)
+src/mcp/mcp-tools.ts#pickAgentStatus.number | number: s.agent.number ?? null
+src/mcp/mcp-tools.ts#pickAgentStatus.owner | owner: s.agent.owner ?? null
+src/mcp/mcp-tools.ts#pickAgentStatus.calls | calls: s.usage.calls
+src/mcp/mcp-tools.ts#pickAgentStatus.planUsagePercent | planUsagePercent: s.usage.planUsagePercent ?? null
+src/mcp/mcp-tools.ts#pickAgentStatus.permissions | permissions: permissionsSummary(s.settings, texts.permissionLabels)
+src/mcp/mcp-tools.ts#pickMyNumber | function pickMyNumber(s)
+src/mcp/mcp-tools.ts#pickMyNumber.number | return { number: s.agent.number ?? null };
+src/mcp/mcp-tools.ts#pickCall | function pickCall(c, formatDate)
+src/mcp/mcp-tools.ts#pickCall | counterparty: (c.direction === "outbound" ? c.to : c.from) ?? null
+src/mcp/mcp-tools.ts#pickCallStatus | function pickCallStatus(callId, c, texts)
+src/mcp/mcp-tools.ts#pickTranscript | export function pickTranscript(callId, c, texts = null)
+src/mcp/mcp-tools.ts#awaitEventView | function awaitEventView({ callId, event, finished, texts })
+src/mcp/mcp-tools.ts#awaitEventView.questions | questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : []
+src/mcp/mcp-tools.ts#uiTool("place_call") | const data = {
+src/mcp/mcp-tools.ts#uiTool("answer_consult") | /consult/answer
+src/mcp/mcp-tools.ts#uiTool("answer_consult") | structuredContent: { accepted: true, merged_facts: mergedFacts }
+src/mcp/mcp-tools.ts#actionItemsText | ${maskRestrictedText(item.text)}
 src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer") | const { event_id: eventId, answers, status } = req.body
 src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel") | status: "cancelled"
 src/anrufe/routen/api-read.ts#router.get("/api/state") | number: activeNumberFor(s, tenantId)

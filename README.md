@@ -215,7 +215,7 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 ```
 src/server.js      Gateway: Provider-Webhooks, REST-API, MCP ueber HTTP (/mcp), Dashboard-Hosting
 src/elevenlabs/claude.ts  Zusammenfassung nach dem Anruf
-src/mcp/mcp-tools.js   MCP-Tool-Definitionen (gemeinsam fuer HTTP- und stdio-Transport)
+src/mcp/mcp-tools.ts   MCP-Tool-Definitionen (gemeinsam fuer HTTP- und stdio-Transport)
 src/mcp-server.js  MCP stdio-Einstieg fuer Claude Desktop
 src/store/eingang.js  Speicher-Eingang (Postgres): Calls, Transkripte, Action Items, Kalender, Budget
 src/config.ts      .env-Konfiguration + Validierung
