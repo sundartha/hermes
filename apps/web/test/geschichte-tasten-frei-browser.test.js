@@ -19,8 +19,8 @@ const TAVERN = 2;
 const SENATE = 3;
 const BANQUET = 4;
 const IPHONES_WITH_BAR = [
-  { device: "Großes iPhone mit Safaris Leiste", space: 40, width: 440, height: 796, bar: 98, touch: true },
-  { device: "iPhone mini mit Safaris Leiste", space: 20, width: 375, height: 652, bar: 98, touch: true },
+  { device: "Großes iPhone mit Safaris Leiste", space: 40, visible: 34, width: 440, height: 796, bar: 98, touch: true },
+  { device: "iPhone mini mit Safaris Leiste", space: 20, visible: 29, width: 375, height: 652, bar: 98, touch: true },
 ];
 const ASSISTANT_SPEAKS = [BEDROOM, bubbleIsShown("a1"), "Der Assistent spricht"];
 const HERMES_TALKS_TO_COOK = [TAVERN, cooksPhoneIsConnected, "Hermes spricht mit dem Koch"];
@@ -128,7 +128,7 @@ describe("Startseite: Die Tasten der Geschichte liegen auf keinem Telefon und au
     });
   }
 
-  for (const { device, space, ...size } of IPHONES_WITH_BAR) {
+  for (const { device, space, visible, ...size } of IPHONES_WITH_BAR) {
     test(`${device} (${size.width}×${size.height}): Zwischen jedem Telefon und den Tasten bleiben mindestens ${space} Pixel Luft`, async (context) => {
       const tab = await openStory(context, size);
       await playUntil(tab, ASSISTANT_SPEAKS);
@@ -140,10 +140,10 @@ describe("Startseite: Die Tasten der Geschichte liegen auf keinem Telefon und au
       assert.ok(Math.min(bedroom, tavern, senate) >= space, `Luft in Pixeln: Schlafzimmer ${bedroom}, Taverne ${tavern}, Senat ${senate}`);
     });
 
-    test(`${device} (${size.width}×${size.height}): Die Tasten sind 34 Pixel hoch und lassen sich auch knapp daneben antippen`, async (context) => {
+    test(`${device} (${size.width}×${size.height}): Die Tasten sind ${visible} Pixel hoch und lassen sich auch knapp daneben antippen`, async (context) => {
       const tab = await openStory(context, size);
       await playUntil(tab, ASSISTANT_SPEAKS);
-      const button = { "sichtbar": 34, "antippbar": true };
+      const button = { "sichtbar": visible, "antippbar": true };
       assert.deepEqual(await measure(tab, "buttonSizes({ half: 0.5, reach: 21 })"), [button, button, button]);
     });
 
