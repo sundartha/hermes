@@ -159,6 +159,15 @@ describe("Hängt eine Nummer länger als die Frist an der Plattform fest, erfäh
   });
 });
 
+test("Hängt eine Nummer erst 23 Stunden an der Plattform fest, erfährt der Betreiber noch nichts, nach 25 Stunden bekommt er eine Meldung", async () => {
+  const store = await makeStore(seed({ suspendedAt: "2026-08-26T12:00:00Z" }));
+  const spies = makeSpies();
+  await sweep(store, spies, { nowMs: Date.parse("2026-08-27T11:00:00Z") });
+  assert.deepEqual(spies.vorfaelle.map(({ id }) => id), [], "nach 23 Stunden");
+  await sweep(store, spies, { nowMs: Date.parse("2026-08-27T13:00:00Z") });
+  assert.deepEqual(spies.vorfaelle.map(({ id }) => id), ["hold:platform_number_in_use:n1"], "nach 25 Stunden");
+});
+
 test("C8 (d) Neustart zwischen den Sweeps -> immer noch KEIN zweiter Befund (Marker ueberlebt den Prozess-Neustart)", async () => {
   const stateVorNeustart = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const storeVorNeustart = await makeStore(stateVorNeustart);
