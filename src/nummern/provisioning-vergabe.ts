@@ -144,7 +144,7 @@ interface Anlage {
 
 export interface AusloeserNummernkauf {
   kaufbild: (tenantId: string) => Promise<Zustand>;
-  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant"; job?: Nummernauftrag }>;
+  legeNummerAn: (eingabe: Anlage) => Promise<Ergebnis<{ job: Nummernauftrag | null }, "mandant">>;
 }
 
 export interface Ausloeser {
@@ -194,8 +194,8 @@ export function makeProvisioningAusloeser({
       hoechstens: Math.min(1, config.provisioning.maxNumbersPerTenant),
       auftrag,
     });
-    if (gebucht.grund === "mandant") return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
-    return ok({ numberId: number.id, job: gebucht.job, wiederaufnahme: false });
+    if (!gebucht.ok) return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
+    return ok({ numberId: number.id, job: gebucht.wert.job ?? undefined, wiederaufnahme: false });
   }
 
   async function entscheideKauf(tenantId: string): Promise<Kaufentscheid> {

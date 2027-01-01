@@ -13,8 +13,6 @@ import {
   KYC_LEVEL,
   TENANT_STATUS,
 
-  NUMBER_STATUS,
-
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
@@ -36,8 +34,8 @@ import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { wirfGesammelt } from "./kunde-mit-faelligem.ts";
 
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { zeileZuNummer } from "./nummern-lesen.ts";
-import { macheNummernSql } from "./nummern-sql.js";
+import { macheNummernLesen, zeileZuNummer } from "./nummern-lesen.ts";
+import { macheNummernSchreiben } from "./nummern-schreiben.ts";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
@@ -80,20 +78,6 @@ async function mitStartFrist(client, arbeit) {
 
 export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
-const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
-  el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
-  WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.ACTIVE}', '${NUMBER_STATUS.FAILED}') RETURNING *`;
-
-const TRUNK_BELEG_SQL = {
-  setzen: `UPDATE number SET el_inbound_trunk_belegt_at = $3, el_inbound_trunk_zugang_fp = $4
-  WHERE tenant_id = $1 AND id = $2 AND status = '${NUMBER_STATUS.ACTIVE}'
-    AND (el_inbound_trunk_belegt_at IS NULL OR el_inbound_trunk_zugang_fp IS DISTINCT FROM $4)
-  RETURNING *`,
-  loeschen: `UPDATE number SET el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
-  WHERE tenant_id = $1 AND id = $2 AND (el_inbound_trunk_belegt_at IS NOT NULL OR el_inbound_trunk_zugang_fp IS NOT NULL)
-  RETURNING *`,
-};
-
 const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister(), schreibvorgaenge = macheSchreibvorgaenge(), schreibreihe = macheSchreibreihe(schreibvorgaenge) } = {}) {
@@ -107,7 +91,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, standortSpalten: STANDORT_SPALTEN, kennung });
+  const nummernSql = { ...macheNummernLesen(optionen), ...macheNummernSchreiben({ schreiber, standortSpalten: STANDORT_SPALTEN, kennung }) };
   const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
   const { schreibeJeAnruf } = schreibreihe;
   const schreibeMitVerbindung = (callId, arbeit) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
