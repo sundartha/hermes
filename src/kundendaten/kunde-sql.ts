@@ -28,7 +28,7 @@ const KONTEN_SPALTE = `(SELECT COALESCE(json_agg(json_build_object('sub', a.sub,
     FROM account a WHERE a.tenant_id = i.id) AS konten`;
 const VORHANDEN_SQL = "SELECT 1 FROM tenant WHERE id = $1";
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
-  WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
+  WHERE id = $1 AND COALESCE(owner_name, '') = ''`;
 
 const EINSTELLUNGEN_SPERREN_SQL = "SELECT * FROM settings WHERE tenant_id = $1 FOR UPDATE";
 const PROFIL_AENDERN_SQL = `INSERT INTO profile (tenant_id, data) VALUES ($1, $2)
@@ -202,7 +202,7 @@ function macheLeser({ runner, fristMs }: Optionen): KundeLeser {
 
 function macheSchreiber(schreiben: Schreiben): {
   setTenantGeo: (tenantId: string, patch: Zeile) => Promise<Zeile>;
-  identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Identitaet | null>;
+  identitaetSetzenFallsLeer: (tenantId: string, identitaet: Zeile) => Promise<void>;
 } {
   function setTenantGeo(tenantId: string, patch: Zeile): Promise<Zeile> {
     const felder = Object.values(standortAus((feld) => feld)).filter((feld) => patch[feld] !== undefined);
@@ -218,14 +218,10 @@ function macheSchreiber(schreiben: Schreiben): {
     });
   }
 
-  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Identitaet | null> {
+  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile): Promise<void> {
     const neu = ownerIdentity(firstName, lastName);
-    if (neu.ownerName === null) return Promise.resolve(null);
     return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(NAME_SETZEN_SQL, [tenantId, neu.ownerName, neu.firstName]);
-      const zeile = alsZeile(rows[0]);
-      if (zeile === undefined) return null;
-      return { ownerName: text(zeile["owner_name"]), firstName: text(zeile["first_name"]) };
+      await client.query(NAME_SETZEN_SQL, [tenantId, neu.ownerName, neu.firstName]);
     });
   }
 
