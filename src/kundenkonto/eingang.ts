@@ -1,7 +1,7 @@
 export { makeMcpAuth, OAUTH_SCOPES, oauthBearerChallenge, registerWellKnown } from "./auth.js";
-export { makeWorkosManagement } from "./workos-management.js";
-export { reconcileOrphanAccounts } from "./orphan-account-reconcile.js";
-export { createPortalRunner } from "./portal-pool.js";
+export { makeWorkosManagement } from "./workos-management.ts";
+export { reconcileOrphanAccounts } from "./orphan-account-reconcile.ts";
+export { createPortalRunner } from "./portal-pool.ts";
 export {
   ANON_IDENTITY,
   internalIdentity,
@@ -37,8 +37,8 @@ export {
   bezahlseitenPfad,
   LEGACY_PORTAL_PATH,
   LOGIN_ALIAS_PATHS,
-} from "./portal-paths.js";
-export { mountCookieConsentLog } from "./cookie-consent-log.js";
+} from "./portal-paths.ts";
+export { mountCookieConsentLog } from "./cookie-consent-log.ts";
 export { scheduleSessionRetention } from "./session-aufbewahrung.ts";
 export { makePortalStore } from "./portal.ts";
 export { makeLoginBremse } from "./login-bremse.ts";
@@ -54,4 +54,4 @@ export {
   PUBLIC_ROUTES,
   ROUTE_CLASS,
   routeKey,
-} from "./route-policy.js";
+} from "./route-policy.ts";

@@ -19,7 +19,7 @@
   Env-Var setzen.
 - **Rolle pruefen (fail-closed).** Die App-Rolle hinter `DATABASE_URL` MUSS **non-superuser
   und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht. **Hermes startet dann trotzdem**, nur
-  Web-Login und Portal fallen weg (`[F5]` im Log, `src/kundenkonto/portal-pool.js`). Ein laufender
+  Web-Login und Portal fallen weg (`[F5]` im Log, `src/kundenkonto/portal-pool.ts`). Ein laufender
   Prozess beweist also keine sichere Rolle, das tut nur die SQL-Pruefung. Eine frisch
   wiederhergestellte Instanz kann eine andere Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
 

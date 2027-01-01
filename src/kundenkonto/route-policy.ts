@@ -1,4 +1,4 @@
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.ts";
 import {
   ELEVENLABS_INIT_PATH,
   ELEVENLABS_MELDUNGEN_PATH,
@@ -9,9 +9,15 @@ import {
   WIDERRUF_RUECKGAENGIG_PATH,
   WUNSCH_PATH,
 } from "../begriffe/eingang.ts";
-import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
+import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.ts";
 
-export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
+interface Ausnahme {
+  method: string;
+  path: string;
+  reason: string;
+}
+
+export const AUTH_MIDDLEWARE_NAMES: readonly string[] = Object.freeze([
   "webAuthGateMiddleware",
   "adminOnlyMiddleware",
   "mcpAuth",
@@ -35,7 +41,7 @@ const ALIAS_REASON =
   "keinen Zustand, reicht keinen Query weiter; das Ziel ist eine Konstante, nie eine " +
   "Eingabe. Die Sicherung liegt am ZIEL, nicht hier.";
 
-export const PUBLIC_ROUTES = Object.freeze([
+export const PUBLIC_ROUTES: readonly Ausnahme[] = Object.freeze([
   {
     method: "POST",
     path: WIDERRUF_PATH,
@@ -319,14 +325,14 @@ export const PUBLIC_ROUTES = Object.freeze([
   ...APP_ALIAS_PATHS.map((path) => ({ method: "GET", path, reason: ALIAS_REASON })),
 ]);
 
-export const GATE_ONLY_ROUTES = Object.freeze([]);
+export const GATE_ONLY_ROUTES: readonly Ausnahme[] = Object.freeze([]);
 
-export const routeKey = (method, path) => `${method.toUpperCase()} ${path}`;
+export const routeKey = (method: string, path: string): string => `${method.toUpperCase()} ${path}`;
 
 const PUBLIC_KEYS = new Set(PUBLIC_ROUTES.map((route) => routeKey(route.method, route.path)));
 const GATE_ONLY_KEYS = new Set(GATE_ONLY_ROUTES.map((route) => routeKey(route.method, route.path)));
 
-export function classifyRoute({ method, path, handlerNames = [] }) {
+export function classifyRoute({ method, path, handlerNames = [] }: { method: string; path: string; handlerNames?: string[] }): string {
   if (handlerNames.some((name) => AUTH_MIDDLEWARE_NAMES.includes(name))) return ROUTE_CLASS.AUTH;
   const key = routeKey(method, path);
   if (PUBLIC_KEYS.has(key)) return ROUTE_CLASS.PUBLIC;

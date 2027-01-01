@@ -15,7 +15,7 @@ import {
   jetztMs,
 } from "../../utils/eingang.ts";
 import { validIdentity } from "../../routes/_validation.ts";
-import { checkSubAlreadyMerged } from "../onboard-guard.js";
+import { checkSubAlreadyMerged } from "../onboard-guard.ts";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
 import {

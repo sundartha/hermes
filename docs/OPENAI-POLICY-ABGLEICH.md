@@ -654,8 +654,8 @@ Einwilligungsformel sind Sache des Rechtstextes.
   `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
   Werkzeugtext (check_inbox): "Re-read entries that were already marked as seen. Changes NO marker."
 - Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
-  Sprache und Stil des Assistenten (`src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
-  persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
+  Sprache und Stil des Assistenten (`src/kundenkonto/self-service.ts#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
+  persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.ts#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
   Nummer hat eigene Routen: Der Nutzer oeffnet ein Fenster zum Verbinden (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/connect")`), ruft Hermes an und
   bestaetigt die gesehene Nummer (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/confirm")`). Entfernen kann er sie jederzeit
   (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/remove")`).
@@ -664,7 +664,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
 
 - Zusammenfassungen abschalten: die Einstellung `allowSummaries` existiert (Default an,
   `src/db/migrate.js#defaultSettings.allowSummaries`), der Nutzer kann sie aber nicht setzen. Die Self-Service-Route
-  (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/kundenkonto/self-service.js#selfServicePatch`); die Route
+  (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/kundenkonto/self-service.ts#selfServicePatch`); die Route
   antwortet trotzdem mit den gespeicherten Einstellungen (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) und
   nennt die Ablehnung nur im Audit-Log (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
@@ -823,9 +823,9 @@ src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_line
 src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | .slice(-LAST_TRANSCRIPT_LINES)
 src/mcp/mcp-tools.js#callStatusResult | pickCallStatus(call_id, c, loc.mcp)
 src/mcp/mcp-tools.js#pickCallStatus | bewusst offener Befund
-src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
-src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
-src/kundenkonto/self-service.js#selfServicePatch | alles andere (allowSummaries
+src/kundenkonto/self-service.ts#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
+src/kundenkonto/self-service.ts#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
+src/kundenkonto/self-service.ts#selfServicePatch | alles andere (allowSummaries
 src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
 src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | res.json(settings);
 src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | rejected=

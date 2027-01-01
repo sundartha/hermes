@@ -1,5 +1,6 @@
-import express from "express";
+import express, { type Express, type Request, type Response, type Router } from "express";
 import { z } from "zod";
+import type { Laeufer } from "../kundendaten/eingang.ts";
 import { fehlerText, HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 
 export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
@@ -24,7 +25,23 @@ const CONSENT_SCHEMA = z.object({
   marketing: z.boolean(),
 });
 
-function bodyAsObject(body) {
+interface Zustimmung {
+  consentId: string;
+  version: number;
+  statistics: boolean;
+  marketing: boolean;
+}
+
+interface Eintrag extends Zustimmung {
+  site: string;
+}
+
+interface CookieConsentLog {
+  record: (eintrag: Eintrag) => Promise<unknown>;
+  pruneOlderThanDays: (days: number) => Promise<number>;
+}
+
+function bodyAsObject(body: unknown): unknown {
   const text = TEXT.safeParse(body);
   if (!text.success) return body;
   try {
@@ -34,14 +51,14 @@ function bodyAsObject(body) {
   }
 }
 
-export function parseConsentRecord(body) {
+export function parseConsentRecord(body: unknown): Zustimmung | null {
   const parsed = CONSENT_SCHEMA.safeParse(bodyAsObject(body));
   if (!parsed.success) return null;
   const { id, version, statistics, marketing } = parsed.data;
   return { consentId: id, version, statistics, marketing };
 }
 
-export function siteFromOrigin(origin) {
+export function siteFromOrigin(origin: unknown): string | null {
   const text = TEXT.min(1).safeParse(origin);
   if (!text.success) return null;
   try {
@@ -52,7 +69,7 @@ export function siteFromOrigin(origin) {
   }
 }
 
-export function makeCookieConsentLog(runner) {
+export function makeCookieConsentLog(runner: Laeufer): CookieConsentLog {
   return {
     record: ({ consentId, version, statistics, marketing, site }) =>
       runner.withClient((client) =>
@@ -74,18 +91,18 @@ export function makeCookieConsentLog(runner) {
   };
 }
 
-async function loescheAbgelaufene(consentLog) {
+async function loescheAbgelaufene(consentLog: CookieConsentLog): Promise<void> {
   const removed = await consentLog.pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS);
   if (removed > 0) console.log(`[cookie-consent] ${String(removed)} Protokollzeilen nach Fristablauf geloescht`);
 }
 
-export function makeCookieConsentRoutes({ consentLog }) {
+export function makeCookieConsentRoutes({ consentLog }: { consentLog: CookieConsentLog }): Router {
   const router = express.Router();
-  async function speichere(eintrag, res) {
+  async function speichere(eintrag: Eintrag, res: Response): Promise<void> {
     await consentLog.record(eintrag);
     res.status(HTTP_NO_CONTENT).end();
   }
-  function recordCookieConsent(req, res) {
+  function recordCookieConsent(req: Request, res: Response): void {
     res.set("Access-Control-Allow-Origin", "*");
     const site = siteFromOrigin(req.get("origin"));
     const record = parseConsentRecord(req.body);
@@ -93,7 +110,7 @@ export function makeCookieConsentRoutes({ consentLog }) {
       res.status(HTTP_BAD_REQUEST).json({ error: "invalid_consent_record" });
       return;
     }
-    speichere({ ...record, site }, res).catch((err) => {
+    speichere({ ...record, site }, res).catch((err: unknown) => {
       console.error("[cookie-consent] Protokoll-Schreibfehler:", fehlerText(err));
       res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     });
@@ -106,7 +123,7 @@ export function makeCookieConsentRoutes({ consentLog }) {
   return router;
 }
 
-export function mountCookieConsentLog({ app, runner }) {
+export function mountCookieConsentLog({ app, runner }: { app: Express; runner: Laeufer }): () => Promise<void> {
   const consentLog = makeCookieConsentLog(runner);
   app.use(makeCookieConsentRoutes({ consentLog }));
   return () => loescheAbgelaufene(consentLog);
