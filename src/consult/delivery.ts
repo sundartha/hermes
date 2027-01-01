@@ -1,20 +1,9 @@
 import { jetztMs, schlafe } from "../utils/eingang.ts";
-import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherteRueckfrage } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
 import type { AnrufAenderungen } from "./aenderungen.ts";
+import type { macheRueckfrageLesen } from "./rueckfrage-lesen.ts";
 
-type Rueckfrage = Pick<GespeicherteRueckfrage, "id" | "questions">;
-
-interface RueckfrageStand {
-  consult: Rueckfrage | null;
-  status: string | null;
-  auswertung?: string | null;
-}
-
-type RueckfrageLeser = (
-  callId: string,
-  tenantId: string,
-  afterEventId: string | null | undefined,
-) => Promise<RueckfrageStand>;
+type RueckfrageLeser = ReturnType<typeof macheRueckfrageLesen>;
 
 interface ZustellSpeicher {
   rueckfrageGelesen: RueckfrageLeser;

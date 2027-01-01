@@ -6,6 +6,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const pruefe = regelMeldungen("hermes-kontext/nur-in-der-transaktion");
 const DATEIEN = [
   "src/anrufdaten/rueckfrage.ts",
+  "src/consult/rueckfrage-lesen.ts",
   "src/anrufdaten/aktive-anrufe-sql.ts",
   "src/anrufdaten/anruf-export-sql.ts",
   "src/store/anrufe.js",
@@ -25,13 +26,13 @@ const FUER_DIE_TRANSAKTION = "export const K = `SELECT set_config('app.current_t
 
 const meldungen = async (datei, quelltext) => (await pruefe(datei, quelltext)).filter((meldung) => MELDUNG.test(meldung.message));
 
-test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist im ganzen Speicher, in den Kundendaten, in den Anrufdaten, bei den Nummern, in der Abrechnung und in der Migration rot", async () => {
+test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist im ganzen Speicher, in den Kundendaten, in den Anrufdaten, bei der Rückfrage, bei den Nummern, in der Abrechnung und in der Migration rot", async () => {
   for (const datei of DATEIEN) {
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG)).length, 1, `${datei}: Vorlage`);
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG_IN_ANFUEHRUNG)).length, 1, `${datei}: Zeichenkette`);
   }
 });
 
-test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt im Speicher, in den Kundendaten, in den Anrufdaten, bei den Nummern, in der Abrechnung und in der Migration erlaubt", async () => {
+test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt im Speicher, in den Kundendaten, in den Anrufdaten, bei der Rückfrage, bei den Nummern, in der Abrechnung und in der Migration erlaubt", async () => {
   for (const datei of DATEIEN) assert.deepEqual(await meldungen(datei, FUER_DIE_TRANSAKTION), [], datei);
 });

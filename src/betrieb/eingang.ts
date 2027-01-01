@@ -1,6 +1,5 @@
 import { config } from "../config.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { macheAnrufStaende } from "./anrufstaende.ts";
 import { macheKundenkennzahlen, type Kundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 
@@ -15,14 +14,12 @@ interface Speicherzugang {
 }
 
 interface Betriebsdaten extends Kundenkennzahlen {
-  anrufStaende: ReturnType<typeof macheAnrufStaende>;
   tagessummen: ReturnType<typeof macheTagessummen>;
 }
 
 export function macheBetriebsdaten({ lesend, eigeneKennung }: Speicherzugang): Betriebsdaten {
   const kennzahlen = macheKundenkennzahlen(lesend, { eigeneKennung, aufbewahrungTage: config.privacy.retentionDays });
   return {
-    anrufStaende: macheAnrufStaende(lesend),
     tagessummen: macheTagessummen(lesend),
     kundenkennzahlen: kennzahlen.kundenkennzahlen,
     kundenkennzahlenFesthalten: kennzahlen.kundenkennzahlenFesthalten,
