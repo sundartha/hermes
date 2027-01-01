@@ -71,9 +71,9 @@ const anker = (lang, index) => `${lang}-${index + 1}`;
                 <div class="rechtstext">
                   {legalTextBlocks(section.text).map((block) =>
                     block.type === "list" ? (
-                      <ul>{block.items.map((item) => <li><RechtstextZeile teile={item} /></li>)}</ul>
+                      <ul>{block.items.map((item) => <li><RechtstextZeile lang={doc.lang} teile={item} /></li>)}</ul>
                     ) : (
-                      <p><RechtstextZeile teile={block.parts} /></p>
+                      <p><RechtstextZeile lang={doc.lang} teile={block.parts} /></p>
                     ),
                   )}
                 </div>

@@ -158,7 +158,7 @@ async function namesStoredByVisit() {
 test("Die Datenschutzerklärung nennt jeden Eintrag, den die Website beim Umschalten der Sprache und bei der Cookie-Entscheidung im Browser ablegt", async () => {
   const names = await namesStoredByVisit();
   for (const { lang, file, quoted } of PRIVACY_POLICIES) {
-    const policy = readFileSync(join(distDir, file), "utf8");
+    const policy = readFileSync(join(distDir, file), "utf8").replaceAll("\u00AD", "");
     assert.deepEqual(names.filter((name) => !policy.includes(quoted(name))), [], `Diese Einträge fehlen in der Datenschutzerklärung (${lang})`);
   }
 });

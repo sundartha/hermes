@@ -13,7 +13,7 @@ const VERBOTENE_ZEILEN = [/[\r\n]/, /[^\s@]+@[^\s@]+\.[^\s@]+/, /:\/\//, /bearer
 const TELEFON = /\+\d{8}/;
 const FREMDE_ZEILE = /^[^\p{C}]{1,160}$/u;
 const LETZTE_ZEILEN = 20;
-const ABWEICHUNG = "Abweichung: ";
+export const ABWEICHUNG = "Abweichung: ";
 const ZEILE_LAENGE = 160;
 export const ZEITPUNKT = /^(?:unbekannt|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)$/;
 const ZEILENENDE = /\r?\n|\r/;
@@ -99,6 +99,7 @@ const EINSTELLUNGEN = new Set([
   "PRODUKTION_URL",
   "ABSICHTLICH_ROT",
   "LOESCHEN_BESTAETIGT",
+  "AUSROLLEN_STAND",
   "RENDER_API_KEY",
   "RENDER_API_URL",
   "RENDER_SERVICE_ID",
@@ -118,7 +119,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha> | ausrollen-melden | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -182,6 +183,7 @@ const KATALOG = new Map([
   ["staginglauf_angelegt", "Staging-Deploy-Issue #{nummer} angelegt"],
   ["slack_uebersprungen", "Slack: übersprungen (SLACK_ALERT_URL fehlt)"],
   ["slack_gesendet", "Slack: Vorfall gesendet"],
+  ["slack_ergebnis_gesendet", "Slack: Ergebnis gesendet"],
   ["slack_entprellt", "Slack: kein neuer Vorfall (letzte Meldung vor weniger als 60 Minuten)"],
   ["slack_nicht_zugestellt", "Slack: nicht zugestellt (HTTP {http})"],
   ["vorfall_uebersprungen", "Better Stack: übersprungen (BETTER_STACK_ALERT_URL fehlt)"],

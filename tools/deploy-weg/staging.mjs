@@ -3,7 +3,7 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
-import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
+import { ABWEICHUNG, Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
 import { jobGelaufen, STAGING_LAEUFE } from "./herkunft.mjs";
 import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
@@ -169,13 +169,16 @@ export function absichtlichRotMelden({ einstellungen, ausgabe }) {
   return true;
 }
 
-function pinBeobachter(ausgabe) {
+function probeBeobachter(ausgabe) {
   const beobachter = {
     verletzt: false,
+    abweichungen: [],
     ausgabe: Object.freeze({
       ...ausgabe,
       melde(schluessel, werte) {
-        if (schluessel === "probe_auth_zeile" && werte.zeile.includes(PIN_VERLETZT)) beobachter.verletzt = true;
+        const zeile = schluessel === "probe_auth_zeile" ? werte.zeile : "";
+        if (zeile.includes(PIN_VERLETZT)) beobachter.verletzt = true;
+        if (zeile.startsWith(ABWEICHUNG)) beobachter.abweichungen.push(zeile.slice(ABWEICHUNG.length));
         ausgabe.melde(schluessel, werte);
       },
     }),
@@ -191,10 +194,10 @@ function pinWartetMelden({ ausgabe, umgebung, commit, gemeldet, letzter }) {
 
 export function authProbieren({ probeAuth, umgebung, url, commit, ausgabe, uhr, pinTakte = PIN_TAKTE }) {
   return wiederholenBisFrist({ uhr, ...pinTakte }, async ({ letzter }) => {
-    const beobachter = pinBeobachter(ausgabe);
+    const beobachter = probeBeobachter(ausgabe);
     const exit = await probeAuth({ url, commit, ausgabe: beobachter.ausgabe });
     if (beobachter.verletzt) pinWartetMelden({ ausgabe, umgebung, commit, letzter });
-    return { fertig: !beobachter.verletzt, exit };
+    return { fertig: !beobachter.verletzt, exit, abweichungen: beobachter.abweichungen };
   });
 }
 
