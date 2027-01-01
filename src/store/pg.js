@@ -25,6 +25,7 @@ import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheSchreibreihe } from "./schreibreihe.ts";
 import { macheAnrufAnlegen } from "./anruf-anlegen.ts";
 import { macheAnrufFelder, zeileFehlt } from "./anruf-felder-schreiben.ts";
+import { macheRueckfragen } from "./anruf-rueckfragen.ts";
 import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilenZuAnrufen } from "./anruf-lesen.ts";
 import { anlegenAbwarten, lesefristMs, mitLeseFristWarten } from "./lesefrist.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
@@ -153,7 +154,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
 
-    ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
+    ...rueckfrageRechercheMethoden(macheRueckfragen(anrufZeileAendern)),
 
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,
@@ -260,6 +261,8 @@ function anrufStatusMethoden({ anlegen, wache, attachActiveCallRow, attachActive
     markBilled: (callId) => anrufe.markBilled(callId),
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(callId, qualifies),
+    noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
+    countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
 
     async takeInboxEntries(tenantId, options) {
       const aufgaben = await posteingang.aufgabenLesen(tenantId);
@@ -298,64 +301,18 @@ function anrufFelderMethoden(felder) {
   };
 }
 
-const JSON_SPALTE = (wert) => (wert ? JSON.stringify(wert) : null);
-const RUECKFRAGE_SPALTEN = Object.freeze({
-  rueckfragen: Object.freeze([["consults", "consults", JSON_SPALTE]]),
-  antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
-  suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
-});
-
-function rueckfrageAufZeile({ anrufZeileAendern }, spalten, op) {
-  return async (callId, ...werte) => {
-    let ergebnis = null;
-    await anrufZeileAendern({
-      callId,
-      spalten,
-      anwenden: (bestand, id) => {
-        ergebnis = op(bestand, id, ...werte);
-        return ergebnis.changed === false ? false : ergebnis;
-      },
-    });
-    return ergebnis ?? op({ calls: [] }, callId, ...werte);
-  };
-}
-
-function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
-  const aufZeile = (spalten, op) => rueckfrageAufZeile({ anrufZeileAendern }, spalten, op);
-  const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
-  const emit = aufZeile(rueckfragen, ops.emitConsult);
-  const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
-  const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
-  const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
-  const klingelAntwortOderWarten = aufZeile(rueckfragen, ops.takeOpeningAnswerOrWait);
-  const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
-  const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
-  const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
-  const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
+function rueckfrageRechercheMethoden(rueckfragen) {
   return {
-    async emitConsult(callId, questions) {
-      return (await emit(callId, questions)).call;
-    },
-    answerConsult: antwort,
-    markConsultAskDelivered: askGeliefert,
-    takeLateOpeningAnswer: klingelAntwort,
-    takeOpeningAnswerOrWait: klingelAntwortOderWarten,
-    ackConsult: bestaetigt,
-    timeOutStagedConsult: abgelaufen,
-    async expireOpenConsults(callId) {
-      return (await verfallen(callId)).call;
-    },
-    noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
-
-    async recordCallLookup(callId, query) {
-      return (await suche(callId, query)).seq;
-    },
-    async finishCallLookup(callId, seq, outcome) {
-      return (await sucheAbschliessen(callId, { seq, ...outcome })).changed;
-    },
-
-    countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
+    emitConsult: rueckfragen.emitConsult,
+    answerConsult: rueckfragen.answerConsult,
+    markConsultAskDelivered: rueckfragen.markConsultAskDelivered,
+    takeLateOpeningAnswer: rueckfragen.takeLateOpeningAnswer,
+    takeOpeningAnswerOrWait: rueckfragen.takeOpeningAnswerOrWait,
+    ackConsult: rueckfragen.ackConsult,
+    timeOutStagedConsult: rueckfragen.timeOutStagedConsult,
+    expireOpenConsults: rueckfragen.expireOpenConsults,
+    recordCallLookup: rueckfragen.recordCallLookup,
+    finishCallLookup: rueckfragen.finishCallLookup,
   };
 }
 

@@ -213,9 +213,6 @@
     "max-params": {
       "count": 2
     },
-    "no-param-reassign": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }
