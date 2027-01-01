@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe } from "node:test";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { inPage } from "./neuer-kundenbereich-blatt.js";
 import {
-  CONNECT_TITLE, CONNECT_TITLE_EN, NUMBER_SHOWN, SKIP, account, boxOf, isShown, oneLine, openWithNumber, startAccountSite, stopAccountSite, withTab,
+  CONNECT_TITLE, CONNECT_TITLE_EN, NUMBER_SHOWN, SKIP, account, boxOf, isShown, oneLine, openAccountTab, openWithNumber, startAccountSite, stopAccountSite,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const AIR_PX = 14;
@@ -87,12 +88,14 @@ function faultsInButton({ name, letters, logos, ...button }) {
   ].filter(Boolean);
 }
 
-async function onFirstScreen({ size, lang }, check) {
-  await withTab({ size, lang, reply: ({ language }) => account({ language, calls: [] }) }, async (tab) => {
-    await openWithNumber(tab);
-    check(await tab.evaluate(inPage(`(${measureFirstScreen})(${JSON.stringify(WORDS[lang])})`)));
-  });
-}
+const { onResized, describePages } = resizablePages(async ({ size, lang }) => {
+  const tab = await openAccountTab({ size, lang, reply: ({ language }) => account({ language, calls: [] }) });
+  await openWithNumber(tab);
+  return tab;
+});
+
+const onFirstScreen = (name, { size, lang }, check) =>
+  onResized(name, { size, lang }, async (tab) => check(await tab.evaluate(inPage(`(${measureFirstScreen})(${JSON.stringify(WORDS[lang])})`))));
 
 describe("Kundenbereich /app am Handy, noch ohne Anrufe: Der erste Bildschirm ist aufgeräumt", { skip: SKIP }, () => {
   before(startAccountSite);
@@ -102,35 +105,29 @@ describe("Kundenbereich /app am Handy, noch ohne Anrufe: Der erste Bildschirm is
     for (const lang of ["de", "en"]) {
       const where = `${size.width} × ${size.height} px (${lang})`;
 
-      test(`${where}: Unter „${WORDS[lang].buttons.join("“ und „")}“ sind bis zur Trennlinie mindestens ${AIR_PX} px frei`, async () => {
-        await onFirstScreen({ size, lang }, ({ choices, line }) => {
-          const tooClose = choices.filter(({ bottom }) => line - bottom < AIR_PX).map(({ name, bottom }) => `„${name}“: ${line - bottom} px`);
-          assert.deepEqual(tooClose, [], `Zu nah an der Trennlinie, erwartet sind mindestens ${AIR_PX} px`);
-        });
+      onFirstScreen(`${where}: Unter „${WORDS[lang].buttons.join("“ und „")}“ sind bis zur Trennlinie mindestens ${AIR_PX} px frei`, { size, lang }, ({ choices, line }) => {
+        const tooClose = choices.filter(({ bottom }) => line - bottom < AIR_PX).map(({ name, bottom }) => `„${name}“: ${line - bottom} px`);
+        assert.deepEqual(tooClose, [], `Zu nah an der Trennlinie, erwartet sind mindestens ${AIR_PX} px`);
       });
 
-      test(`${where}: Ohne Scrollen ist der Zettel mit der Nummer von Hermes ganz zu sehen`, async () => {
-        await onFirstScreen({ size, lang }, ({ card, screen, scrolled }) => {
-          assert.equal(scrolled, 0, "Die Seite ist schon gescrollt");
-          assert.ok(card.bottom <= screen, `Der Zettel endet bei ${card.bottom} px, der Bildschirm bei ${screen} px`);
-        });
+      onFirstScreen(`${where}: Ohne Scrollen ist der Zettel mit der Nummer von Hermes ganz zu sehen`, { size, lang }, ({ card, screen, scrolled }) => {
+        assert.equal(scrolled, 0, "Die Seite ist schon gescrollt");
+        assert.ok(card.bottom <= screen, `Der Zettel endet bei ${card.bottom} px, der Bildschirm bei ${screen} px`);
       });
 
-      test(`${where}: Beide Knöpfe sind mindestens ${FINGER_PX} px hoch`, async () => {
-        await onFirstScreen({ size, lang }, ({ choices }) => {
-          const tooSmall = choices.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
-          assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
-        });
+      onFirstScreen(`${where}: Beide Knöpfe sind mindestens ${FINGER_PX} px hoch`, { size, lang }, ({ choices }) => {
+        const tooSmall = choices.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
+        assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
       });
 
-      test(`${where}: Von der Überschrift bis zur Nummer überdeckt nichts etwas anderes`, async () => {
-        await onFirstScreen({ size, lang }, (seen) => {
-          const [claude, other] = seen.choices;
-          assert.deepEqual(overlapsDownThePage(seen), [], "Diese Teile überschneiden sich");
-          assert.equal(overlap(claude, other), false, "Die beiden Knöpfe überdecken einander");
-          assert.deepEqual(seen.choices.flatMap(faultsInButton), [], "Logo und Beschriftung müssen getrennt im Knopf stehen");
-        });
+      onFirstScreen(`${where}: Von der Überschrift bis zur Nummer überdeckt nichts etwas anderes`, { size, lang }, (seen) => {
+        const [claude, other] = seen.choices;
+        assert.deepEqual(overlapsDownThePage(seen), [], "Diese Teile überschneiden sich");
+        assert.equal(overlap(claude, other), false, "Die beiden Knöpfe überdecken einander");
+        assert.deepEqual(seen.choices.flatMap(faultsInButton), [], "Logo und Beschriftung müssen getrennt im Knopf stehen");
       });
     }
   }
+
+  describePages();
 });
