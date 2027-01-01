@@ -12,8 +12,7 @@ const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "route-auth-inventor
 
 const [
   { config },
-  { GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, classifyRoute, routeKey },
-  { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue },
+  { GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, SESSION_COOKIE_NAME, classifyRoute, makeAccounts, makeSessions, routeKey, signValue },
   { buildApp },
   { mitTexterzeugung },
   { mitAbrechnungsverfolgung },
@@ -26,7 +25,6 @@ const [
   },
   () => import("../../src/config.ts"),
   () => import("../../src/kundenkonto/eingang.ts"),
-  () => import("../../src/kundenkonto/web-auth.js"),
   () => import("../../src/app.js"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),

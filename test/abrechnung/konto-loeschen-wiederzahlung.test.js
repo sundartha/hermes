@@ -41,7 +41,7 @@ const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { mak
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../../src/app.js"),
-    () => import("../../src/kundenkonto/web-auth.js"),
+    () => import("../../src/kundenkonto/eingang.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/nummern/eingang.ts"),
     () => import("../../src/utils/zeitquelle.ts"),

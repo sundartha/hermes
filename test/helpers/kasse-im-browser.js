@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/eingang.ts";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { cookiesNach, KAUF_COOKIE, rueckkehrAufrufen } from "./rueckkehr-nach-kauf.js";
 

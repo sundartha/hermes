@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { postJson } from "../anrufe/routen-server.js";

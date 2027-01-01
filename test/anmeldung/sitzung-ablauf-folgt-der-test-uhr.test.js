@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/eingang.ts";
 import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

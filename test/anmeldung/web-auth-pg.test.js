@@ -5,7 +5,7 @@ import { gleichzeitigZugestellt } from "../anrufe/gleichzeitig-zugestellt.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { applySchema, backfillAccountEmailCase } from "../../src/db/migrate.js";
-import { makeAccounts, makeSessions, newestAccountIfUnanimousEmail } from "../../src/kundenkonto/web-auth.js";
+import { makeAccounts, makeSessions, newestAccountIfUnanimousEmail } from "../../src/kundenkonto/eingang.ts";
 
 async function setup() {
   const db = await neueTestdatenbank();

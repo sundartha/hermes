@@ -77,7 +77,7 @@ async function laden() {
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../../src/app.js"),
-    () => import("../../src/kundenkonto/web-auth.js"),
+    () => import("../../src/kundenkonto/eingang.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),
     () => import("../../src/nummern/eingang.ts"),

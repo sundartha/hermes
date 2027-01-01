@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { normCountry, resolveOnboardCountry, timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";

@@ -2,16 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import {
-  webAuth,
-  adminOnly,
-  makeAccounts,
-  makeSessions,
-  makeAdminRoutes,
-  signValue,
-  SESSION_COOKIE_NAME,
-} from "../../src/kundenkonto/web-auth.js";
-import { makeAuditStore } from "../../src/kundenkonto/eingang.ts";
+import { webAuth, adminOnly, makeAccounts, makeSessions, makeAdminRoutes, signValue, SESSION_COOKIE_NAME, makeAuditStore } from "../../src/kundenkonto/eingang.ts";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = "admin-test-secret-0123456789";

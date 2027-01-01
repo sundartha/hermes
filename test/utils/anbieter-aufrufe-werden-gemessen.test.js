@@ -40,7 +40,7 @@ const { withFetch } = await import("../helpers.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, messaging, numberProvisioning, preisliste } = await import("../../src/telephony/registry.ts");
 

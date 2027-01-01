@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/eingang.ts";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { fuehrtAuf, mitTarif, ZIEL } from "./rueckkehr-ziel.js";
 
