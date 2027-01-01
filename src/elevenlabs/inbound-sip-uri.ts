@@ -17,11 +17,11 @@ export function elSipZiel(did: string): string {
   return `sip:${did}@${EL_SIP_HOST}`;
 }
 
-export function elSipUri({ did, token }: { did: string; token: unknown }): string {
+export function elSipUri({ did, token }: { did: string | null; token: unknown }): string {
   if (!istE164(did)) throw new Error("elSipUri: DID ist keine E.164-Nummer");
   const bindung = pruefeToken(token);
   return (
-    `sip:${did}@${EL_SIP_HOST}:${EL_SIP_PORT};transport=${EL_SIP_TRANSPORT}` +
+    `sip:${String(did)}@${EL_SIP_HOST}:${EL_SIP_PORT};transport=${EL_SIP_TRANSPORT}` +
     `?${EL_CALL_BINDING_SIP_HEADER}=${encodeURIComponent(bindung)}`
   );
 }

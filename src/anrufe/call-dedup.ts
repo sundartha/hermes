@@ -2,7 +2,7 @@ export const DEDUP_WINDOW_MS = 180000;
 
 interface AktiverAnruf {
   direction: string;
-  to: string;
+  to: string | null;
   startedAt: string;
 }
 

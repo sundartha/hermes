@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../../begriffe/eingang.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -23,7 +23,6 @@ import {
   HTTP_SERVER_ERROR,
   antworteFehler,
   pruefeKoerper,
-  type TranscriptLine,
   jetztMs,
 } from "../../utils/eingang.ts";
 
@@ -73,17 +72,18 @@ type KonsultErgebnis =
   | { kind: string; facts: string[]; reason?: string | null; abortTrace?: null }
   | { kind: string; facts: string[]; reason: string; abortTrace: AbbruchSpur };
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  language: string;
-  direction: string;
-  status: string;
-  to?: unknown;
-  transcript?: TranscriptLine[] | null;
-  elevenlabsConversationId?: unknown;
-  elBoundAt?: unknown;
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "language"
+  | "direction"
+  | "status"
+  | "to"
+  | "from"
+  | "transcript"
+  | "elevenlabsConversationId"
+>;
 
 interface Speicher {
   aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: string): Promise<Anruf[]>;

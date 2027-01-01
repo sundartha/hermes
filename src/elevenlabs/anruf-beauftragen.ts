@@ -13,14 +13,14 @@ const AUSGANG_GRUND = Object.freeze({
 interface Anruf {
   id: string;
   tenantId: string;
-  from: string;
-  to: string;
+  from: string | null;
+  to: string | null;
 }
 
 interface Anrufauftrag {
   agent_id: string;
   agent_phone_number_id: string;
-  to_number: string;
+  to_number: string | null;
   async: true;
   telephony_call_config: { ringing_timeout_secs: number };
   conversation_initiation_client_data: unknown;
@@ -28,7 +28,7 @@ interface Anrufauftrag {
 
 interface Abhaengigkeiten<A extends Anruf> {
   store: {
-    numberRecordByE164: (e164: string, nurUnter: { mandant: string }) => Promise<{ providerAgentPhoneNumberId?: string | null } | null | undefined>;
+    numberRecordByE164: (e164: string | null, nurUnter: { mandant: string }) => Promise<{ providerAgentPhoneNumberId?: string | null } | null | undefined>;
   };
   konto: () => ConvaiKonto & { agentId: string };
   nurErfunden: () => boolean;

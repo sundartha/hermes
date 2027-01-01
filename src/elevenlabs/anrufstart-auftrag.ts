@@ -49,7 +49,7 @@ export type AnrufstartAusgang = (typeof ANRUFSTART_AUSGANG)[keyof typeof ANRUFST
 interface Anruf {
   id: string;
   tenantId: string;
-  to: string;
+  to: string | null;
   startedAt?: string;
   elevenlabsConversationId?: string | null;
   callControlId?: string | null;
