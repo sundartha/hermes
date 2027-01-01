@@ -27,3 +27,8 @@ test("readSignedCookie: korrekt signiert -> liefert den urspruenglichen Wert", (
   const req = fakeReqWithCookie("session", signValue("sess123", SECRET));
   assert.equal(readSignedCookie(req, "session", SECRET), "sess123");
 });
+
+test("Ein Cookie mit kaputter Prozentkodierung gilt als nicht vorhanden, statt die Anfrage scheitern zu lassen", () => {
+  const req = { headers: { cookie: "session=%E0%A4%A" } };
+  assert.equal(readSignedCookie(req, "session", SECRET), null);
+});

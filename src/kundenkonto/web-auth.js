@@ -3,15 +3,10 @@ import { Router } from "express";
 import { z } from "zod";
 import { TENANT_STATUS, isKnownPlanSlug } from "../begriffe/eingang.ts";
 import {
-  safeEqual,
   auditAuthFailed,
   AUTH_FAILED_GRUND,
   pruefeKoerper,
-  anfrage,
   jetztMs,
-  MS_PER_DAY,
-  MS_PER_SECOND,
-  fristSignal,
   createRateLimiter,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
@@ -24,11 +19,20 @@ import {
 } from "../utils/eingang.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";
-import { SESSION_AUFBEWAHRUNG_TAGE } from "./session-aufbewahrung.ts";
+import {
+  clearCookies,
+  KAUF_COOKIE,
+  readCookie,
+  readSignedCookie,
+  SESSION_COOKIE_NAME,
+  setCookies,
+  setzeSitzungsCookie,
+  signValue,
+  verifyValue,
+} from "./sitzungs-cookie.ts";
+import { makePkce } from "./workos-anmeldung.ts";
 
 const RANDOM_BYTES = 16;
-const PKCE_VERIFIER_BYTES = 32;
-const JWT_TEILE = 3;
 const DEFAULT_LOGIN_COOKIE_TTL_SECONDS = 1800;
 export const LOGIN_ROUTE = "/auth/login";
 const RETRY_PARAM = "retry";
@@ -74,78 +78,9 @@ const DEV_LOGIN_FELDER = {
 const DEV_LOGIN_SCHEMA = z.object(DEV_LOGIN_FELDER).catch(DEV_LOGIN_DEFAULTS);
 const ERROR_LOGIN_FAILED = "login_failed";
 
-const b64url = (buf) => buf.toString("base64url");
-
-export function signValue(value, secret) {
-  const sig = crypto.createHmac("sha256", secret).update(value).digest("base64url");
-  return `${value}.${sig}`;
-}
-export function verifyValue(signed, secret) {
-  const i = String(signed).lastIndexOf(".");
-  if (i < 1) return null;
-  const value = signed.slice(0, i),
-    sig = signed.slice(i + 1);
-  const expected = crypto.createHmac("sha256", secret).update(value).digest("base64url");
-  return safeEqual(sig, expected) ? value : null;
-}
-
-export function makePkce() {
-  const verifier = b64url(crypto.randomBytes(PKCE_VERIFIER_BYTES));
-  const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
-  return { verifier, challenge };
-}
-
-function readCookie(req, name) {
-  const header = req.headers.cookie || "";
-  for (const part of header.split("; ")) {
-    const i = part.indexOf("=");
-    if (i < 1) continue;
-    if (part.slice(0, i) === name) {
-      try {
-        return decodeURIComponent(part.slice(i + 1));
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
-}
-
-export function cookieAttrs(name, value, maxAge) {
-  const encoded = encodeURIComponent(value ?? "");
-  const age = value === null ? 0 : maxAge;
-  return `${name}=${encoded}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${age}`;
-}
-
-function setCookies(res, entries) {
-  for (const [name, value, maxAge] of entries) {
-    res.append("Set-Cookie", cookieAttrs(name, value, maxAge));
-  }
-}
-
-function clearCookies(res, names) {
-  for (const name of names) {
-    res.append("Set-Cookie", cookieAttrs(name, null, 0));
-  }
-}
-
-export const SESSION_COOKIE_NAME = "__Host-session";
-export const KAUF_COOKIE = "__Host-kauf";
 const AUSWAHL_COOKIE = "__Host-auswahl";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
-
-const SITZUNG_ABMELDBAR_SEKUNDEN = (SESSION_AUFBEWAHRUNG_TAGE * MS_PER_DAY) / MS_PER_SECOND;
-
-export function setzeSitzungsCookie(res, { id, secret, ttlSeconds }) {
-  const cookieSekunden = ttlSeconds + SITZUNG_ABMELDBAR_SEKUNDEN;
-  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), cookieSekunden));
-}
-
-export function readSignedCookie(req, name, secret) {
-  const raw = readCookie(req, name);
-  return raw ? verifyValue(raw, secret) : null;
-}
 
 function auswahlFuerAnmeldung(req, secret) {
   const ausDemLink = gepruefteAuswahl(req.query);
@@ -273,90 +208,6 @@ export function makeWebAuthRoutes(deps) {
   }
 
   return router;
-}
-
-export function claimsFromPayload(payload) {
-  const email = payload.email_verified === true ? (payload.email ?? null) : null;
-  const claims = { sub: payload.sub, email };
-  if (typeof payload.firstName === "string" && payload.firstName)
-    claims.firstName = payload.firstName;
-  if (typeof payload.lastName === "string" && payload.lastName) claims.lastName = payload.lastName;
-  if (payload.locale) claims.sprache = payload.locale;
-  return claims;
-}
-
-function sidFromAccessToken(accessToken) {
-  if (typeof accessToken !== "string" || !accessToken) return null;
-  const parts = accessToken.split(".");
-  if (parts.length !== JWT_TEILE) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    return typeof payload.sid === "string" && payload.sid ? payload.sid : null;
-  } catch {
-    return null;
-  }
-}
-
-const CODETAUSCH_FRIST_MS = 10_000;
-
-export function makeOidc(config, { _fetch = anfrage } = {}) {
-  const authorizeEndpoint = `${config.auth.workosApiBase}/user_management/authorize`;
-  const authenticateEndpoint = `${config.auth.workosApiBase}/user_management/authenticate`;
-
-  return {
-    async authorizeUrl({ challenge, state, redirectUri }) {
-      const params = new URLSearchParams({
-        response_type: "code",
-        client_id: config.auth.oidcClientId,
-        redirect_uri: redirectUri,
-        provider: "authkit",
-        code_challenge: challenge,
-        code_challenge_method: "S256",
-        state,
-      });
-      return `${authorizeEndpoint}?${params}`;
-    },
-
-    async exchange({ code, verifier }) {
-      const response = await _fetch(authenticateEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          grant_type: "authorization_code",
-          code,
-          code_verifier: verifier,
-          client_id: config.auth.oidcClientId,
-          client_secret: config.auth.oidcClientSecret,
-        }),
-        signal: fristSignal(CODETAUSCH_FRIST_MS),
-        fristMs: CODETAUSCH_FRIST_MS,
-      });
-      if (!response.ok) throw new Error(`authenticate HTTP ${response.status}`);
-      const data = await response.json();
-      const user = data && data.user;
-      if (!user || typeof user !== "object")
-        throw new Error("authenticate: user fehlt in der Antwort");
-      if (typeof user.id !== "string" || !user.id)
-        throw new Error("authenticate: user.id fehlt in der Antwort");
-      return {
-        claims: claimsFromPayload({
-          sub: user.id,
-          email: user.email,
-          email_verified: user.email_verified,
-          firstName: user.first_name,
-          lastName: user.last_name,
-          locale: user.locale,
-        }),
-        workosSessionId: sidFromAccessToken(data.access_token),
-      };
-    },
-
-    sessionLogoutUrl({ workosSessionId, returnTo }) {
-      const params = new URLSearchParams({ session_id: workosSessionId });
-      if (returnTo) params.set("return_to", returnTo);
-      return `${config.auth.workosApiBase}/user_management/sessions/logout?${params}`;
-    },
-  };
 }
 
 export async function resolveWebSession({ secret, sessions, accounts }, req) {

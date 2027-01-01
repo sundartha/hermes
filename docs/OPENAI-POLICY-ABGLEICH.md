@@ -209,7 +209,7 @@ nie gemessen.
   (`src/kundendaten/handy-verbinden.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
-  (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
+  (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
   (`src/kundenkonto/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
   (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
@@ -760,7 +760,7 @@ bestehende Durchsetzung.
    eine Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener
    Messung an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle.
 10. **Auftraggeber-Name nicht identitaetsgeprueft**: der Name im Offenlegungssatz stammt aus
-    dem Profil des Login-Anbieters (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
+    dem Profil des Login-Anbieters (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) bzw. aus Freitext im
     Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
     Anrufe ist die Karte (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`). Klauseln: "impersonation",
     "Identity theft, impersonation".
@@ -917,7 +917,7 @@ src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MA
 src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
-src/kundenkonto/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
+src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
