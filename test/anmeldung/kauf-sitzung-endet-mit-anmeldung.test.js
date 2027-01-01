@@ -137,6 +137,21 @@ for (const { wer, vorbereiten } of [
   });
 }
 
+test("Meldet sich ein Kunde ohne Kauf mit derselben E-Mail über einen neuen WorkOS-Nutzer an, bleibt er auf seinem anderen Gerät angemeldet", ZEITGRENZE, async () => {
+  const email = "neuer.nutzer@kunde.de";
+  const { nutzer } = await bestehendesKonto(hermes, { email });
+  const erstesGeraet = await hermes.anmelden(nutzer);
+  workos.vergessen(nutzer.id);
+
+  const zweitesGeraet = await hermes.anmelden(workos.anlegen({ email }));
+
+  const konten = (await hermes.bestand()).konten.filter((konto) => konto.email === email);
+  assert.equal(konten.length, 2, "Ausgangslage: Hermes kennt den alten und den neuen WorkOS-Nutzer");
+  assert.equal(konten[0].tenant_id, konten[1].tenant_id, "Ausgangslage: beide gehören zum selben Kunden");
+  assert.equal((await hermes.hole(ZAHLUNGSSTATUS, erstesGeraet)).status, HTTP_OK, "das erste Gerät bleibt angemeldet");
+  assert.equal((await hermes.hole(ZAHLUNGSSTATUS, zweitesGeraet)).status, HTTP_OK, "das zweite Gerät ist angemeldet");
+});
+
 const alsAdminEingetragen = async (name) => {
   const { affectedRows, rowCount = affectedRows } = await hermes.db.query("UPDATE account SET role = 'admin' WHERE sub = $1", [kaeufer(name).id]);
   assert.equal(rowCount, 1, "Ausgangslage: das Konto des Käufers trägt die Rolle admin");
