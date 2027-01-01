@@ -38,7 +38,7 @@ interface Abhaengigkeiten {
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => NeuerAnruf;
   schreibeAnrufZeile: (client: Verbindung, call: NeuerAnruf) => Promise<unknown>;
-  uebernehme: (call: NeuerAnruf) => { gezaehlt: Promise<void> };
+  uebernehme: (call: NeuerAnruf) => void;
   zuruecknehmen: (call: NeuerAnruf) => Promise<void>;
   schreibeJeAnruf: <T>(callId: string, arbeit: () => Promise<T>) => Promise<T>;
   meldeVerlust: (fehler: unknown) => void;
@@ -47,7 +47,6 @@ interface Abhaengigkeiten {
 interface Vorgang {
   call: NeuerAnruf;
   tenantId: string;
-  aufZaehlenWarten: boolean;
 }
 
 interface Schritt {
@@ -115,7 +114,7 @@ interface AnrufAnspruch {
 export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
   const { zeilenZuAnrufen, schreibeAnrufZeile } = abh;
 
-  async function inTransaktion<E>({ call, tenantId, aufZaehlenWarten }: Vorgang, arbeit: (schritt: Schritt) => Promise<E>): Promise<E> {
+  async function inTransaktion<E>({ call, tenantId }: Vorgang, arbeit: (schritt: Schritt) => Promise<E>): Promise<E> {
     const anspruch = { bestaetigt: false };
     const bestaetige = (): void => {
       pruefeZeitpunkt();
@@ -134,16 +133,13 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
       if (anspruch.bestaetigt) await ohneZeitpunkt(() => abh.zuruecknehmen(call));
       throw fehler;
     }
-    if (anspruch.bestaetigt) {
-      const { gezaehlt } = abh.uebernehme(call);
-      if (aufZaehlenWarten) await gezaehlt;
-    }
+    if (anspruch.bestaetigt) abh.uebernehme(call);
     return ergebnis;
   }
 
   async function beanspruecheAnruf({ felder, tenantId, platz, wartet, pruefe, messung }: AnspruchAnfrage): Promise<AnspruchErgebnis<NeuerAnruf>> {
     const call = abh.baueAnruf(felder);
-    return inTransaktion({ call, tenantId, aufZaehlenWarten: true }, async ({ client, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf>> => {
+    return inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf>> => {
       await client.query(SPERRE_SQL, [ANRUF_SPERRE_NAMENSRAUM, tenantId]);
       const vorab = await pruefe(macheLeser({ client, tenantId, zeilenZuAnrufen }));
       if (vorab) return { vorab };
@@ -167,7 +163,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
   async function beanspruecheEingehend({ felder, tenantId, weg }: EingehendAnfrage): Promise<NeuerAnruf | null> {
     const call = abh.baueAnruf(felder);
     return abh.schreibeJeAnruf(call.id, () =>
-      inTransaktion({ call, tenantId, aufZaehlenWarten: false }, async ({ client, bestaetige }): Promise<NeuerAnruf | null> => {
+      inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<NeuerAnruf | null> => {
         await schreibeAnrufZeile(client, call);
         const entscheidung = await versuchePlatz({
           client,
