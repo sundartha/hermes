@@ -10,7 +10,7 @@ const ERGEBNISSE = [ANGENOMMEN, LAUFEND, ...FAILURE_REASON_BASE_TOKENS, SONSTIGE
 interface Ausgang {
   abgehoben: boolean;
   beendet: boolean;
-  status: AnrufZustand;
+  status: string;
   grund: string | null;
 }
 
@@ -27,7 +27,7 @@ interface AbosJeTarif {
   anzahl: number;
 }
 
-export interface Tageszeile {
+interface Tageszeile {
   anrufe: AnrufeZeile[];
   anmeldungen: number;
   abos: AbosJeTarif[];
