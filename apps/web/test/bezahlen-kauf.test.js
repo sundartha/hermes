@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   BUY,
+  COMPLAINT,
   CONSENT,
   EMAIL,
   KASSE,
   NAME,
+  NO_COMPLAINT,
   OTHERS_GET_US_NUMBER,
   PHONE,
   PRO,
@@ -20,6 +22,8 @@ import {
   buy,
   buyButton,
   checkoutReady,
+  complaintAtField,
+  complaints,
   confirmedPurchases,
   field,
   fill,
@@ -353,6 +357,48 @@ describe("/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => {
 
       await buy(tab);
       assert.deepEqual(await confirmedPurchases(tab), [purchase({ total: changed.today.amount, serverUpdates: ["success", "success"] })]);
+    });
+  });
+});
+
+describe("/app/bezahlen: Eine Meldung verschwindet, sobald die Angabe stimmt", { skip: SKIP }, () => {
+  async function buyWithEmptyForm(tab) {
+    await shownOrder(tab);
+    await buy(tab);
+    assert.deepEqual(await complaints(tab), COMPLAINT, "Nach dem Kaufversuch mit leerem Formular fehlt eine Meldung");
+  }
+
+  for (const { what, given, left } of [
+    { what: "den Namen", given: { name: NAME }, left: { ...COMPLAINT, name: NO_COMPLAINT } },
+    { what: "die E-Mail", given: { email: EMAIL }, left: { ...COMPLAINT, email: NO_COMPLAINT } },
+    { what: "den Haken", given: { consent: true }, left: { ...COMPLAINT, consent: NO_COMPLAINT } },
+  ]) {
+    test(`Trägt der Kunde nach dem Kaufversuch ${what} nach, verschwindet ohne weiteren Klick nur die Meldung dazu`, async () => {
+      await visit(STARTER_SEARCH, async ({ tab }) => {
+        await buyWithEmptyForm(tab);
+        await fill(tab, given);
+        assert.deepEqual(await complaints(tab), left);
+      });
+    });
+  }
+
+  test("Ist die E-Mail nach dem Kaufversuch erst halb getippt, bleibt die Meldung stehen", async () => {
+    await visit(STARTER_SEARCH, async ({ tab }) => {
+      await buyWithEmptyForm(tab);
+      await fill(tab, { email: "max@" });
+      assert.deepEqual(await complaintAtField(tab, "email"), COMPLAINT.email);
+    });
+  });
+
+  test("Ohne Kaufversuch erscheint keine Meldung, auch wenn die E-Mail halb getippt, der Name wieder gelöscht und der Haken wieder herausgenommen ist", async () => {
+    await visit(STARTER_SEARCH, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, { name: NAME, email: "max@", consent: true });
+      await fill(tab, { name: "" });
+      await tab.evaluate(`${field("consent")}.click()`);
+      const entered = `({ name: ${field("name")}.value, email: ${field("email")}.value, consent: ${field("consent")}.checked })`;
+      assert.deepEqual(await tab.evaluate(entered), { name: "", email: "max@", consent: false }, "Das Formular ist nicht so ausgefüllt, wie der Test es braucht");
+      assert.deepEqual(await complaints(tab), { name: NO_COMPLAINT, email: NO_COMPLAINT, consent: NO_COMPLAINT });
     });
   });
 });
