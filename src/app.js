@@ -55,13 +55,13 @@ import {
   registerWellKnown,
   tenantOwnsCall,
 } from "./kundenkonto/eingang.ts";
-import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
+import { makeDeployInfoRoutes } from "./routes/api-deploy-info.ts";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
-import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
-import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
-import { makeInternStatusRoutes } from "./routes/intern-status.js";
+import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.ts";
+import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.ts";
+import { makeInternStatusRoutes } from "./routes/intern-status.ts";
 import { makeMcpRoutes } from "./mcp/routen/mcp.js";
-import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
+import { bearerAbgewiesen } from "./routes/bearer-schluessel.ts";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./config.ts";
