@@ -1,11 +1,9 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { z } from "zod";
 
-import { ohneZeitpunkt } from "../db/antwortfrist.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { mitZeitgrenze, ohneZeitpunkt } from "../store/eingang.js";
 import { MS_PER_SECOND, imHintergrund, istFristfehler, type Zeitplaner } from "../utils/eingang.ts";
-import type { macheLaufendeVerbindung } from "./verbindung.ts";
-import { mitZeitgrenze } from "./zeitgrenze.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
 const GUELTIGKEIT_S = 300;
@@ -30,7 +28,6 @@ const ZEILE = z.object({
 const ZEILEN = z.array(ZEILE);
 const ANNAHMEN = z.array(ZEILE.extend({ alter_ms: z.number() }));
 
-type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 type Zeile = z.infer<typeof ZEILE>;
 
 interface Schluessel {
@@ -96,7 +93,7 @@ interface Loeschtakt {
   zeitplan: Zeitplaner;
 }
 
-interface WebhookZustellung {
+export interface WebhookZustellung {
   freigeben: (kennung: string, bindung: Bindung) => Promise<unknown>;
   lies: (kennung: string, bindung: Bindung) => Promise<Gelesen>;
   annehmen: (bindung: Bindung, rueckrufe?: Rueckrufe) => Promise<Annahme>;

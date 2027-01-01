@@ -31,7 +31,7 @@ export function rohwerteStore(
   databaseUrl: string;
   poolerUrl: string;
   queueBackend: string;
-  webhookZustellungLoeschtaktMs: number | undefined;
+  webhookZustellungLoeschtaktMs: number;
   webhookZustellungZugriffFristMs: number;
   elevenLabsPlaetze: number;
   elevenLabsPlaetzeReserve: number;

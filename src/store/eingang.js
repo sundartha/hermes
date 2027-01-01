@@ -53,7 +53,6 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const { makePgStore } = await import("./pg.js");
-  const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.ts");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
@@ -61,17 +60,6 @@ async function createPgBackend() {
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);
   const store = await oeffnePgSpeicher(makePgStore, { runner, direkt });
-  const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
-  const webhookZustellung = zustellungsSchluessel
-    ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
-    : null;
-  const starteZustellungsLoeschtakt = (zeitplan) =>
-    planeLoeschtakt({
-      zeitplan,
-      runner,
-      taktMs: config.store.webhookZustellungLoeschtaktMs,
-      mitAblage: Boolean(webhookZustellung),
-    });
   const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
@@ -105,9 +93,6 @@ async function createPgBackend() {
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-
-    webhookZustellung,
-    starteZustellungsLoeschtakt,
   };
 }
 
@@ -120,8 +105,6 @@ function setzeBackend(neu) {
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
-
-  webhookZustellung = neu.webhookZustellung;
 }
 
 async function pgOeffnen() {
@@ -247,8 +230,6 @@ export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzL
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
-export let webhookZustellung = null;
-
 export const {
   poolZustand,
   pruefeVerbindung,
@@ -299,18 +280,11 @@ export const {
   toggleActionItem,
   addNotification,
 
-  starteZustellungsLoeschtakt,
-  anrufpauseGelesen,
-  anrufpauseSetzen,
   ausfallSql,
 } = backend;
 
 export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
-}
-
-export function setzeAnrufpause(an) {
-  return anrufpauseSetzen(an);
 }
 
 export {
