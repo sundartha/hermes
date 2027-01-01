@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as ops from "../../src/store/state-ops.js";
+import { actionItemKey } from "../../src/posteingang/eingang.ts";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
@@ -54,5 +54,5 @@ test("GQ-P4/B1 Grenzfaelle: null, undefined und '' haben denselben Schluessel", 
     ["  Rueckruf   bei Herrn Meier.  ", "rueckruf bei herrn meier"],
     ["Rueckruf bei Herrn Meier?!", "rueckruf bei herrn meier"],
   ];
-  for (const [eingabe, schluessel] of faelle) assert.equal(ops.actionItemKey(eingabe), schluessel, String(eingabe));
+  for (const [eingabe, schluessel] of faelle) assert.equal(actionItemKey(eingabe), schluessel, String(eingabe));
 });

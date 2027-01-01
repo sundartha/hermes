@@ -15,6 +15,8 @@ for (const [fall, quelltext] of [
   ["das Lesen der Rückfrage am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
   ["das Lesen der Anrufstände, auf die Rückfragen warten, am übergebenen store", 'export const lies = (store) => store.anrufStaende(["call_1"]);\n'],
   ["das Lesen des Anrufs am übergebenen store", 'export const lies = (store) => store.leseCall("call_1");\n'],
+  ["das Anlegen einer Aufgabe am übergebenen store", 'export const lege = (store) => store.addActionItem("call_1", "Rückruf");\n'],
+  ["das Anlegen einer Meldung am übergebenen store", 'export const melde = (store) => store.addNotification("Anruf beendet", "Text", "call_1");\n'],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
@@ -61,6 +63,21 @@ for (const [fall, name, quelltext] of [
     "das Abschließen der Zusammenfassung am selbst importierten Speicher",
     "zusammenfassungAbschliessen",
     `${SPEICHER_SELBST_IMPORTIERT}export const schliesse = (ergebnis) => store.zusammenfassungAbschliessen("call_1", ergebnis);\n`,
+  ],
+  [
+    "das Anlegen einer Aufgabe am selbst importierten Speicher",
+    "addActionItem",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lege = () => store.addActionItem("call_1", "Rückruf");\n`,
+  ],
+  [
+    "das Abhaken einer Aufgabe am selbst importierten Speicher",
+    "toggleActionItem",
+    `${SPEICHER_SELBST_IMPORTIERT}export const hake = () => store.toggleActionItem("kunde_1", "ai_1");\n`,
+  ],
+  [
+    "das Anlegen einer Meldung am selbst importierten Speicher",
+    "addNotification",
+    `${SPEICHER_SELBST_IMPORTIERT}export const melde = () => store.addNotification("Anruf beendet", "Text", "call_1");\n`,
   ],
   [
     "eine Funktion der Nummern am selbst importierten Speicher",
