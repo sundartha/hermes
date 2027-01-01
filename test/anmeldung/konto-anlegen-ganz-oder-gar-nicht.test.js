@@ -25,3 +25,17 @@ test("gehoert das Konto eines Kaeufers schon zu einem anderen Kunden, wird der K
     { sub: "kaeufer", tenant_id: "t_bestand", email: "alt@kunde.example" },
   ]);
 });
+
+test("ist das Konto des Kaeufers geschlossen, wird der Kauf abgelehnt, und das geschlossene Konto bekommt keine Stripe-Kundennummer", async () => {
+  const db = await leereDatenbank();
+  await db.query("INSERT INTO tenant (id, status) VALUES ('t_kaeufer', 'closed')");
+  await db.query("INSERT INTO account (sub, tenant_id, email, role) VALUES ('kaeufer', 't_kaeufer', 'kaeufer@kunde.example', 'member')");
+  const konten = makeAccounts({ withClient: (arbeit) => arbeit(db) });
+
+  const konto = await konten.kontoAusKauf({ sub: "kaeufer", email: "kaeufer@kunde.example", stripeKunde: "cus_kaeufer", sprache: "de" });
+
+  assert.equal(konto, null);
+  assert.deepEqual((await db.query("SELECT id, status, stripe_customer_id FROM tenant")).rows, [
+    { id: "t_kaeufer", status: "closed", stripe_customer_id: null },
+  ]);
+});

@@ -120,7 +120,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/store/pg.js",
       "src/store/state-ops.js",
       "src/kundendaten/stammdaten.ts",
-      "src/kundenkonto/web-auth.js",
     ],
     meldung:
       "Zeitzonen und Zeitzonen-Quellen gehören nicht in diese Datei (LAW-07: kein Anrufzeit-Gate). Wer eine Zeitzone braucht, braucht einen Eintrag in der nurIn-Liste dieser Regel in eslint.config.js mit Freigabe der Owner; Gate-Kette, Anrufabschluss und Dauerbegrenzung nie.",
