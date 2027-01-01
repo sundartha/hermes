@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/eingang.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 

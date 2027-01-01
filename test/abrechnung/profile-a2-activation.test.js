@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/eingang.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { makePgTestStore } from "../pg-helpers.js";

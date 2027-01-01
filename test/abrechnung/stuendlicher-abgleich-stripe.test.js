@@ -15,7 +15,7 @@ const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestSto
   {},
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.js"),
-  () => import("../../src/kundenkonto/web-auth.js"),
+  () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),
   () => import("../../src/nummern/eingang.ts"),

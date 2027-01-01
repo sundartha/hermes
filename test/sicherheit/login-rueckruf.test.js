@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import express from "express";
 
-import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeOidc, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
+import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeOidc, makeWebAuthRoutes } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OIDC_KAUF_ECHT_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";

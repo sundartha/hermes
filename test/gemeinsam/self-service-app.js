@@ -1,12 +1,4 @@
-import {
-  SESSION_COOKIE_NAME,
-  webAuth,
-  webAuthAllowPending,
-  makeAccounts,
-  makeSessions,
-  signValue,
-} from "../../src/kundenkonto/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { startRouterApp } from "../operator-route-app.js";
 
 const SESSION_TTL_S = 3600;

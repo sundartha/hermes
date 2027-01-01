@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gemeinsamerStart } from "../gemeinsam/gemeinsamer-start.js";
