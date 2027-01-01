@@ -7,6 +7,7 @@ export const GRENZE = { timeout: 240_000 };
 export const TAKT_MS = 250;
 export const FRAGEN = ["Passt Donnerstag um zehn?"];
 const RUHIGE_RUNDEN = 5;
+const FAKTEN_AUS_DEM_AUFTRAG = ["Stammkunde seit 2020"];
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
@@ -95,7 +96,14 @@ async function neuerKunde() {
 
 export async function laufenderAnruf(kunde) {
   const tenantId = kunde ?? (await neuerKunde());
-  const { id: callId } = speicher.createCall({ direction: "outbound", from: "+4930555000700", to: "+4915112340000", goal: "Termin", tenantId });
+  const { id: callId } = speicher.createCall({
+    direction: "outbound",
+    from: "+4930555000700",
+    to: "+4915112340000",
+    goal: "Termin",
+    context: { key_facts: [...FAKTEN_AUS_DEM_AUFTRAG] },
+    tenantId,
+  });
   await speicher.persistCall(callId);
   return { callId, tenantId };
 }

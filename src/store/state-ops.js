@@ -416,6 +416,7 @@ export function emitConsult(state, callId, questions) {
     askedAt: jetztDatum().toISOString(),
     answeredAt: null,
     answeredFacts: 0,
+    answeredFactsFrom: 0,
   };
   chain.push(consult);
   return { call, changed: true, consult };
