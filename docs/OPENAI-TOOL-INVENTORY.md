@@ -296,8 +296,8 @@ card round-trip there would let the call time out.
 ### Input fields of place_call
 
 The input schema is `src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits per field are enforced server-side
-(`src/routes/_validation.ts#TEXT_LIMITS`); everything else in this section is an instruction to the
-model in the field description, not a server-side check.
+(`src/routes/_validation.ts#TEXT_LIMITS`); everything else in this section is the expected
+content as the field description states it, not a server-side check.
 
 - `to` - the number to dial; checked by the outbound gates before dialling.
 - `objective` - one first-person sentence, the goal the agent works towards; it is not spoken as the greeting.
@@ -305,16 +305,16 @@ model in the field description, not a server-side check.
 - `briefing` - only the context this call needs, summarised, no secrets or payment data,
   sensitive details only as needed. It reaches the voice agent
   (`src/elevenlabs/outbound.js#backgroundText`).
-- `context` - optional structured background, only for what the briefing lacks; a subfield is
-  to be filled only when the call needs it. It remains a second optional field next to
+- `context` - optional structured background, only for what the briefing lacks; every
+  subfield is optional. It remains a second optional field next to
   `briefing`; the schema does not force the limit. Why the field exists next to `briefing`:
   it is rendered as a separate, labelled background block (`src/elevenlabs/outbound.js#backgroundText`), so facts
   the agent must state correctly (`key_facts`) stay apart from free text, and `open_questions`
   is the only way to put a question to the principal while the phone is ringing
   (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`). Where it overlaps: `summary`, `recipient_relationship`
-  and `desired_outcome` cover content the `briefing` description also asks for (what the call
-  is about, tone, desired outcome); the descriptions tell the model to put such content in
-  context only when the briefing lacks it, nothing in the schema enforces that. The server accepts it only while the
+  and `desired_outcome` cover content the `briefing` description also names (what the call
+  is about, tone, desired outcome); the description says that context is
+  only for what the briefing lacks, nothing in the schema enforces that. The server accepts it only while the
   assistant-context switch is on: otherwise the outbound gate sets it to null before the call
   is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes to the voice agent together with the
   briefing (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
