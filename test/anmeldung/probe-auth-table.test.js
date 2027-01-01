@@ -91,14 +91,14 @@ test("Probe-Tabelle: jede Zeile ist wohlgeformt und kommt genau einmal vor", () 
   );
 });
 
-test("Probe-Tabelle: jede Route aus src/kundenkonto/route-policy.js wird auch live geprueft", () => {
+test("Probe-Tabelle: jede Route aus src/kundenkonto/route-policy.ts wird auch live geprueft", () => {
   const fehlend = [...PUBLIC_KEYS, ...GATE_ONLY_KEYS].filter(
     (schluessel) => !TABELLEN_SCHLUESSEL.has(schluessel),
   );
   assert.deepEqual(
     fehlend,
     [],
-    "Diese Routen stehen in src/kundenkonto/route-policy.js, aber nicht in der Erwartungstabelle von " +
+    "Diese Routen stehen in src/kundenkonto/route-policy.ts, aber nicht in der Erwartungstabelle von " +
       "scripts/probe-auth.sh. Die Probe deckt die VOLLSTAENDIGE Routenliste ab " +
       "(Owner-Entscheidung 2026-08-02) - eine ungeprueft gebliebene Route ist genau die, " +
       "bei der niemand merkt, dass sie offen steht.",
@@ -118,7 +118,7 @@ for (const { regel, verstoesst } of [
   { regel: "Eine Route, die es nicht geben darf, antwortet 404 ohne Sicherung", verstoesst: (zeile) => zeile.art === ART.FEHLT && (zeile.antwortet !== ANTWORTET.KEINE || zeile.status !== "404") },
 ]) {
   test(`Probe-Tabelle: ${regel}`, () => {
-    assert.deepEqual(TABELLE.filter(verstoesst), [], "Diese Zeilen in scripts/probe-auth.sh widersprechen src/kundenkonto/route-policy.js oder sich selbst");
+    assert.deepEqual(TABELLE.filter(verstoesst), [], "Diese Zeilen in scripts/probe-auth.sh widersprechen src/kundenkonto/route-policy.ts oder sich selbst");
   });
 }
 

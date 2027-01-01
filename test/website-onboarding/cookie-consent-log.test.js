@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseConsentRecord, siteFromOrigin } from "../../src/kundenkonto/cookie-consent-log.js";
+import { parseConsentRecord, siteFromOrigin } from "../../src/kundenkonto/cookie-consent-log.ts";
 import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";

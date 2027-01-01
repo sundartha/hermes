@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { einstellungenPatch } from "../../src/kundendaten/einstellungen.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
+import { selfServicePatch } from "../../src/kundenkonto/self-service.ts";
 
 test("AL-P10-14 Der Betreiber kann die Recherche mit true einschalten, ein Text wie „ja“ ändert nichts", () => {
   const eingeschaltet = einstellungenPatch({ allowResearch: false }, { allowResearch: true });
