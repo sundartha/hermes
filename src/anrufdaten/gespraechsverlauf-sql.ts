@@ -9,11 +9,11 @@ const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id 
 const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_only, $3::boolean),
   transcript_closed_at = COALESCE(transcript_closed_at, $4) WHERE tenant_id = $1 AND id = $2`;
 
-const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed FROM call WHERE tenant_id = $1 AND id = $2`;
+const TRANSKRIPT_IST_GESCHLOSSEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NOT NULL`;
 
 const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, result = $4::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $5),
   auswertung = CASE WHEN auswertung = '${AUSWERTUNG.OFFEN}' THEN '${AUSWERTUNG.FERTIG}' ELSE auswertung END
-  WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING auswertung`;
+  WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING id`;
 const beanspruchenSql = (frei: string): string => `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = $3::timestamptz, versuche = 0 FROM call c
   WHERE c.tenant_id = $1 AND c.id = $2 AND c.auswertung = '${AUSWERTUNG.OFFEN}'
     AND f.call_id = c.id AND f.art = 'abfrage' AND ${frei}
@@ -40,7 +40,7 @@ const VERSUCH_BELEGEN_SQL = `WITH belegt AS (UPDATE call SET summary_attempt_at 
 naechster AS (UPDATE anruf_frist f SET faellig_um = $3::timestamptz + ${VERSUCH_ABSTAND}, lease_bis = NULL
   FROM belegt WHERE f.call_id = belegt.id AND f.art = 'abfrage' AND belegt.auswertung = '${AUSWERTUNG.OFFEN}')
 SELECT id FROM belegt`;
-const VERSUCH_VERBRAUCHT_SQL = `SELECT summary_attempts >= ${String(VERSUCHE_JE_ANRUF)} AS verbraucht FROM call WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL`;
+const VERSUCH_VERBRAUCHT_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts >= ${String(VERSUCHE_JE_ANRUF)}`;
 
 const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 const TRANSKRIPT_WARTE_MELDUNG_S = 5;
@@ -48,10 +48,8 @@ const TRANSKRIPT_WARTE_MELDUNG_MS = TRANSKRIPT_WARTE_MELDUNG_S * MS_PER_SECOND;
 const SCHON_ABGESCHLOSSEN = new Error("Transkript schon geschlossen");
 
 const GESPRAECHSZEILEN = z.array(z.object({ role: z.string(), text: z.string() }));
-const STAND = z.array(z.object({ closed: z.boolean() }));
-const VERSUCHE = z.array(z.object({ verbraucht: z.boolean() }));
 const BEANSPRUCHT = z.array(z.object({ geschlossen: z.boolean(), summary_attempts: z.coerce.number() }));
-const AUSGEWERTET = z.array(z.object({ auswertung: z.string().nullable() }));
+const AUSGEWERTET = z.array(z.object({ auswertung: z.string() }));
 
 type Anrufkennung = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
@@ -172,7 +170,16 @@ type AmGelesenenAnruf = ReturnType<typeof macheAmGelesenenAnruf>;
 const abfragen = async (client: Verbindung, tenantId: string, [sql, werte]: [sql: string, werte: unknown[]]): Promise<unknown[]> =>
   (await imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte))).rows;
 
-function macheTranskript({ runner, schreibeJeAnruf, lese }: Abhaengigkeiten, amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverlauf, "transkriptAnhaengen" | "transkriptSchliessen" | "transkriptGeschlossen"> {
+const macheFindetZeile =
+  (amGelesenenAnruf: AmGelesenenAnruf) =>
+  async (callId: string, sql: string, werteBeimAbfragen: () => unknown[] = () => []): Promise<boolean> => {
+    const zeilen = await amGelesenenAnruf(callId, (client, { id, tenantId }) => abfragen(client, tenantId, [sql, [tenantId, id, ...werteBeimAbfragen()]]));
+    return zeilen !== null && zeilen.length > 0;
+  };
+
+type FindetZeile = ReturnType<typeof macheFindetZeile>;
+
+function macheTranskript({ runner, schreibeJeAnruf, lese }: Abhaengigkeiten, amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverlauf, "transkriptAnhaengen" | "transkriptSchliessen"> {
   return {
     transkriptAnhaengen: (callId, { role, text }) => {
       const zeile = anrufFelder.neueTranskriptzeile({ role, text, at: jetztDatum().toISOString() });
@@ -190,27 +197,14 @@ function macheTranskript({ runner, schreibeJeAnruf, lese }: Abhaengigkeiten, amG
         imMandantenArbeit(client, { tenantId: call.tenantId }, () => transkriptSchliessenIn(client, call)),
       );
     },
-    async transkriptGeschlossen(callId) {
-      const zeilen = await amGelesenenAnruf(callId, (client, { id, tenantId }) => abfragen(client, tenantId, [TRANSKRIPT_STAND_SQL, [tenantId, id]]));
-      return STAND.parse(zeilen ?? [])[0]?.closed ?? false;
-    },
   };
 }
 
-function macheVersuche(amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverlauf, "zusammenfassungBelegen" | "zusammenfassungVerbraucht"> {
-  return {
-    async zusammenfassungBelegen(callId) {
-      const belegt = await amGelesenenAnruf(callId, (client, { tenantId }) =>
-        abfragen(client, tenantId, [VERSUCH_BELEGEN_SQL, [tenantId, callId, jetztIso()]]),
-      );
-      return belegt !== null && belegt.length > 0;
-    },
-    async zusammenfassungVerbraucht(callId) {
-      const zeilen = await amGelesenenAnruf(callId, (client, { tenantId }) => abfragen(client, tenantId, [VERSUCH_VERBRAUCHT_SQL, [tenantId, callId]]));
-      return VERSUCHE.parse(zeilen ?? [])[0]?.verbraucht ?? false;
-    },
-  };
-}
+const macheFragen = (findetZeile: FindetZeile): Pick<Gespraechsverlauf, "transkriptGeschlossen" | "zusammenfassungBelegen" | "zusammenfassungVerbraucht"> => ({
+  transkriptGeschlossen: (callId) => findetZeile(callId, TRANSKRIPT_IST_GESCHLOSSEN_SQL),
+  zusammenfassungBelegen: (callId) => findetZeile(callId, VERSUCH_BELEGEN_SQL, () => [jetztIso()]),
+  zusammenfassungVerbraucht: (callId) => findetZeile(callId, VERSUCH_VERBRAUCHT_SQL),
+});
 
 async function zusammenfassungSpeichern(
   client: Verbindung,
@@ -219,9 +213,9 @@ async function zusammenfassungSpeichern(
 ): Promise<void> {
   const { tenantId } = call;
   const werte = [tenantId, callId, summary ?? null, result ? JSON.stringify(result) : null, imPosteingang ? jetztDatum().toISOString() : null];
-  const [gespeichert] = AUSGEWERTET.parse((await client.query(ZUSAMMENFASSUNG_SQL, werte)).rows);
-  if (!gespeichert) throw SCHON_ABGESCHLOSSEN;
-  if (gespeichert.auswertung) await client.query(ERGEBNIS_FRIST_LOESCHEN_SQL, [tenantId, callId]);
+  const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, werte);
+  if (rows.length === 0) throw SCHON_ABGESCHLOSSEN;
+  await client.query(ERGEBNIS_FRIST_LOESCHEN_SQL, [tenantId, callId]);
   await transkriptSchliessenIn(client, call);
 }
 
@@ -275,7 +269,7 @@ export function macheGespraechsverlauf(abhaengigkeiten: Abhaengigkeiten): Gespra
   const amGelesenenAnruf = macheAmGelesenenAnruf(abhaengigkeiten);
   return {
     ...macheTranskript(abhaengigkeiten, amGelesenenAnruf),
-    ...macheVersuche(amGelesenenAnruf),
+    ...macheFragen(macheFindetZeile(amGelesenenAnruf)),
     ...macheErgebnisschritte(abhaengigkeiten),
     zusammenfassungSchreiben: async (callId, zusammenfassung, vorher) =>
       (await amGelesenenAnruf(callId, (client, call) => zusammenfassungEinmal(client, call, { ...zusammenfassung, callId, vorher }))) ?? false,
