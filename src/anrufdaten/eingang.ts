@@ -3,6 +3,8 @@ import { type Abhaengigkeiten, type Anrufwege, type Ende, type Endeoptionen, typ
 import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";
 
+export { zeilenZuAnrufen } from "./anruf-lesen.ts";
+
 interface Anrufzugriffe {
   uebernimmAnruf: Anrufwege["uebernehmen"];
   anrufHierBewacht: WacheRegister["hat"];
@@ -33,7 +35,6 @@ interface Anrufzugriffe {
   transkripteAufraeumen: Anrufwege["verwaltung"]["transkripteAufraeumen"];
   pruneOldData: Anrufwege["verwaltung"]["aufbewahren"];
   anrufeDesKundenLoeschen: Anrufwege["verwaltung"]["kundenLoeschen"];
-  offeneSprachminuten: Anrufwege["verwaltung"]["offeneSprachminuten"];
 }
 
 type Anrufdaten = RueckfrageAblage &
@@ -131,7 +132,6 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     takeInboxEntries: ansichten.posteingangAbrufen,
     pruneOldData: verwaltung.aufbewahren,
     anrufeDesKundenLoeschen: verwaltung.kundenLoeschen,
-    offeneSprachminuten: verwaltung.offeneSprachminuten,
   };
 }
 

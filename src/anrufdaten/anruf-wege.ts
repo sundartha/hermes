@@ -5,7 +5,6 @@ import {
   macheAktionspunkteSql,
   macheAnrufFinden,
   macheAnrufendeSql,
-  macheOffeneSprachminutenSql,
   wirfGesammelt,
 } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
@@ -159,7 +158,6 @@ function macheVerwaltung(abhaengigkeiten: Abhaengigkeiten) {
     aufbewahren: macheAufbewahrung(abhaengigkeiten),
     transkripteAufraeumen: () => faelligeTranskripteLoeschen({ runner: lesend, schreiber: schreibend }),
     kundenLoeschen: (tenantId: string) => nachLaufendenSchreibern(tenantId, () => anrufeDesKundenLoeschen(lesend, tenantId)),
-    offeneSprachminuten: macheOffeneSprachminutenSql({ runner: lesend, zeileZuAnruf: (zeile) => zeilenZuAnrufen([zeile], [], [])[0] }),
   };
 }
 
