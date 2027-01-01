@@ -14,7 +14,6 @@ import {
   BOOTSTRAP_TENANT_ID,
   KYC_LEVEL,
   TENANT_STATUS,
-  resolveProfileFrom,
 
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
@@ -24,8 +23,8 @@ import {
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { ABO_SPALTEN, aboLesungAus, macheMandantSql } from "./mandant-sql.js";
-import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
+import { macheMandantSql } from "./mandant-sql.ts";
+import { macheKundeSql } from "./kunde-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
@@ -103,13 +102,7 @@ const TRUNK_BELEG_SQL = {
   RETURNING *`,
 };
 
-const STAMMDATEN_SPALTEN = Object.freeze({
-  ownerName: "owner_name",
-  firstName: "first_name",
-  country: "country",
-  timezone: "timezone",
-  privateNumber: "private_number",
-});
+const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister(), schreibvorgaenge = macheSchreibvorgaenge(), schreibreihe = macheSchreibreihe(schreibvorgaenge) } = {}) {
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -121,9 +114,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
-  const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, aboSpalten: ABO_SPALTEN, aboLesungAus, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, standortSpalten: STANDORT_SPALTEN, kennung });
   const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
   const { schreibeJeAnruf } = schreibreihe;
   const schreibeMitVerbindung = (callId, arbeit) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
@@ -142,7 +134,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, schreibreihe });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, schreibreihe, wache, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), nutzungsereignisse, ...suche, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: schreibreihe.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, schreibreihe }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql });
 
   return {
@@ -150,8 +142,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
-    ...mandantEinstellungenMethoden(kontext),
+    ...kundeMethoden(optionen),
     ...mandantMethoden({ runner, schreiber }),
+    ...meldungStartnummerMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
 
     newId: ops.newId,
@@ -226,15 +219,6 @@ async function loesen(wache, callId, schreiben) {
   wache.beenden(callId);
   if (abgehoben && ergebnis && typeof ergebnis === "object" && !ergebnis.answeredAt) ergebnis.answeredAt = abgehoben;
   return ergebnis;
-}
-
-async function kundeVorhanden(runner, tenantId) {
-  try {
-    return await runner.withClient(async (client) => (await client.query(`SELECT 1 FROM tenant WHERE id = $1`, [tenantId])).rows.length > 0);
-  } catch (err) {
-    console.error("[pg] ensureTenant fehlgeschlagen:", err.message);
-    return false;
-  }
 }
 
 function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
@@ -461,17 +445,12 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   };
 }
 
-function aktionKalenderMethoden({ posteingang, kalender, kunde }) {
+function aktionKalenderMethoden({ posteingang, kalender }) {
   return {
     addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
 
     getCalendar: (tenantId) => kalender.liste(tenantId),
-
-    tenantContext: async (tenantId) => {
-      const gelesen = await kunde.lesenOderRueckfall(tenantId);
-      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null, profile: gelesen.profile };
-    },
   };
 }
 
@@ -510,6 +489,24 @@ function minutenpaketMethoden({ runner, schreiber }) {
     minutenpaketStornieren: pakete.minutenpaketStornieren,
     zusatzminuten: pakete.zusatzminuten,
     paketrestMitnehmen: pakete.paketrestMitnehmen,
+  };
+}
+
+function kundeMethoden(optionen) {
+  const kunde = macheKundeSql(optionen);
+  return {
+    kunde: kunde.kunde,
+    kundeMitAbo: kunde.kundeMitAbo,
+    kundeOderRueckfall: kunde.kundeOderRueckfall,
+    tenantContext: kunde.tenantContext,
+    tenantPrivateNumber: kunde.tenantPrivateNumber,
+    resolveProfile: kunde.resolveProfile,
+    ensureTenant: kunde.ensureTenant,
+    setTenantGeo: kunde.setTenantGeo,
+    identitaetSetzenFallsLeer: kunde.identitaetSetzenFallsLeer,
+    updateSettings: kunde.updateSettings,
+    setProfile: kunde.setProfile,
+    deleteProfile: kunde.deleteProfile,
   };
 }
 
@@ -556,20 +553,9 @@ function startnummerEintragen({ nummernSql }, { e164, tenantId, provider, mandan
   return nummernSql.startnummerAnlegen({ tenantId, number, mandant });
 }
 
-function mandantEinstellungenMethoden(kontext) {
-  const { posteingang, kunde } = kontext;
+function meldungStartnummerMethoden(kontext) {
+  const { posteingang } = kontext;
   return {
-    identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
-
-    kunde: (tenantId) => kunde.lesen(tenantId),
-    kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
-    kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
-
-    tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
-
-    setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
-    tenantTimezone: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).timezone ?? null,
-
     addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
       if (!callId) return Promise.reject(new Error("Meldung braucht eine Anrufkennung"));
@@ -587,7 +573,7 @@ function mandantEinstellungenMethoden(kontext) {
   };
 }
 
-function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang, kunde }) {
+function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => zeilenZuAnrufen([zeile], [], [])[0] }),
 
@@ -628,14 +614,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };
     },
-
-    updateSettings: (tenantId, patch) => kunde.einstellungenAendern(tenantId, patch),
-
-    resolveProfile: async (tenantId) => resolveProfileFrom(tenantId, (await kunde.lesenOderRueckfall(tenantId)).profile),
-
-    ensureTenant: (tenantId) => kundeVorhanden(runner, tenantId),
-    setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
-    deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
   };
 }
 

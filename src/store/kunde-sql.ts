@@ -2,19 +2,20 @@ import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   ownerIdentity,
+  resolveProfileFrom,
   sanitizeProfile,
   type AboLesung,
   type GespeicherterKunde,
   type Kundeneinstellungen,
   type Kundenkontext,
-  type resolveProfileFrom,
   type Standort,
 } from "../begriffe/eingang.ts";
 import { innerhalbFrist } from "../utils/eingang.ts";
 import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { defaultSettings } from "./leerzustaende.js";
-import { standortAus } from "./zustand/mandant.ts";
+import { ABO_SPALTEN, aboLesungAus } from "./mandant-sql.ts";
+import { STAMMDATEN_SPALTEN, standortAus, zeitzoneAus } from "./zustand/mandant.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
@@ -25,6 +26,7 @@ const HANDY_FENSTER_SPALTEN = ["handy_fenster_bis", "handy_anrufer"].map(
 );
 const KONTEN_SPALTE = `(SELECT COALESCE(json_agg(json_build_object('sub', a.sub, 'email', a.email) ORDER BY a.created_at DESC, a.sub ASC), '[]')
     FROM account a WHERE a.tenant_id = i.id) AS konten`;
+const VORHANDEN_SQL = "SELECT 1 FROM tenant WHERE id = $1";
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
 
@@ -33,14 +35,8 @@ const PROFIL_AENDERN_SQL = `INSERT INTO profile (tenant_id, data) VALUES ($1, $2
   ON CONFLICT (tenant_id) DO UPDATE SET data = profile.data || EXCLUDED.data RETURNING data`;
 const PROFIL_LOESCHEN_SQL = "DELETE FROM profile WHERE tenant_id = $1 RETURNING tenant_id";
 
-const ONBOARDING_SQL = `UPDATE tenant SET
-  owner_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $2 ELSE owner_name END,
-  first_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $3 ELSE first_name END`;
-const ONBOARDING_ERSTER_STANDORT = 4;
-
 type Zeile = Record<string, unknown>;
 type Stammdaten = Pick<GespeicherterKunde, "ownerName" | "firstName" | "privateNumber" | keyof Standort>;
-type SpalteJeStammdatum = Record<keyof Stammdaten, string>;
 type Identitaet = Pick<GespeicherterKunde, "ownerName" | "firstName">;
 
 interface GelesenerKunde extends Stammdaten {
@@ -84,8 +80,8 @@ function handyFensterAus(zeile: Zeile | undefined): HandyFenster | null {
   return { bis, stand: "gesehen", nummer: anrufer };
 }
 
-function kundeAusZeile(spalteJeFeld: SpalteJeStammdatum, zeile: Zeile | undefined): GelesenerKunde {
-  const lies = (feld: keyof Stammdaten): string | null => text(zeile?.[spalteJeFeld[feld]]);
+function kundeAusZeile(zeile: Zeile | undefined): GelesenerKunde {
+  const lies = (feld: keyof Stammdaten): string | null => text(zeile?.[STAMMDATEN_SPALTEN[feld]]);
   const hatEinstellungen = zeile?.["tenant_id"] != null;
   return {
     ownerName: lies("ownerName"),
@@ -97,8 +93,8 @@ function kundeAusZeile(spalteJeFeld: SpalteJeStammdatum, zeile: Zeile | undefine
   };
 }
 
-export function rueckfallVon(spalteJeFeld: SpalteJeStammdatum): GelesenerKunde {
-  const kunde = kundeAusZeile(spalteJeFeld, undefined);
+function rueckfall(): GelesenerKunde {
+  const kunde = kundeAusZeile(undefined);
   const settings = {
     ...defaultSettings(),
     allowCalendar: false,
@@ -114,7 +110,7 @@ export function rueckfallVon(spalteJeFeld: SpalteJeStammdatum): GelesenerKunde {
 
 const ersterVorname = (name: string): string => name.trim().split(/\s+/)[0] ?? "";
 
-export function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<GelesenerKunde, "settings">): Kundenkontext {
+function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<GelesenerKunde, "settings">): Kundenkontext {
   const ownerName = kunde.ownerName ?? "";
   const firstName = kunde.firstName ?? "";
   return {
@@ -128,94 +124,98 @@ export function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<Geles
 const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
-type AboLesungAus = (zeile: Zeile | undefined) => AboLesung;
-
 interface Optionen {
   runner: Runner;
-  spalteJeFeld: SpalteJeStammdatum;
-  aboSpalten: readonly string[];
-  aboLesungAus: AboLesungAus;
   fristMs: number;
-  protokoll: Pick<Console, "error">;
+}
+
+interface KundeLeser {
+  kunde: (tenantId: string) => Promise<GelesenerKunde>;
+  kundeMitAbo: (tenantId: string) => Promise<KundeMitAbo>;
+  kundeOderRueckfall: (tenantId: string) => Promise<GelesenerKunde>;
+  tenantContext: (tenantId: string) => Promise<Kundenkontext & Pick<GelesenerKunde, "profile">>;
+  tenantPrivateNumber: (tenantId: string) => Promise<string | null>;
+  resolveProfile: (tenantId: string) => Promise<ReturnType<typeof resolveProfileFrom>>;
+  ensureTenant: (tenantId: string) => Promise<boolean>;
 }
 
 type Schreiben = <T>(tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
 
-function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }: Optionen): {
-  lesen: (tenantId: string) => Promise<GelesenerKunde>;
-  lesenMitAbo: (tenantId: string) => Promise<KundeMitAbo>;
-  lesenOderRueckfall: (tenantId: string) => Promise<GelesenerKunde>;
-} {
-  const tenantSpalten = (spalten: readonly string[]): string[] => spalten.map((spalte) => `t.${spalte}`);
-  const stammdatenSpalten = tenantSpalten(Object.values(spalteJeFeld));
-  const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
+const tenantSpalten = (spalten: readonly string[]): string[] => spalten.map((spalte) => `t.${spalte}`);
+const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
     FROM tenant t
     RIGHT JOIN (SELECT $1::text AS id) i ON t.id = i.id
     LEFT JOIN settings s ON s.tenant_id = i.id
     LEFT JOIN profile p ON p.tenant_id = i.id`;
-  const ohneAboSql = kundeSql(stammdatenSpalten);
-  const mitAboSql = kundeSql([...stammdatenSpalten, ...tenantSpalten(aboSpalten), ...HANDY_FENSTER_SPALTEN, KONTEN_SPALTE]);
+const LESEN_SQL = kundeSql(tenantSpalten(Object.values(STAMMDATEN_SPALTEN)));
+const MIT_ABO_LESEN_SQL = kundeSql([
+  ...tenantSpalten([...Object.values(STAMMDATEN_SPALTEN), ...ABO_SPALTEN]),
+  ...HANDY_FENSTER_SPALTEN,
+  KONTEN_SPALTE,
+]);
 
+function macheLeser({ runner, fristMs }: Optionen): KundeLeser {
   async function zeileLesen(tenantId: string, sql: string): Promise<Zeile | undefined> {
     const gelesen = runner.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => (await client.query(sql, [tenantId])).rows[0]),
     );
     const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
-      protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
+      console.error(LESEFEHLER, FRIST_ABGELAUFEN);
     });
     if (zeile === false) throw Object.assign(new Error(FRIST_ABGELAUFEN), { frist: true });
     return alsZeile(zeile);
   }
 
-  async function lesen(tenantId: string): Promise<GelesenerKunde> {
-    return kundeAusZeile(spalteJeFeld, await zeileLesen(tenantId, ohneAboSql));
-  }
+  const kunde = async (tenantId: string): Promise<GelesenerKunde> => kundeAusZeile(await zeileLesen(tenantId, LESEN_SQL));
 
-  async function lesenMitAbo(tenantId: string): Promise<KundeMitAbo> {
-    const zeile = await zeileLesen(tenantId, mitAboSql);
+  async function kundeMitAbo(tenantId: string): Promise<KundeMitAbo> {
+    const zeile = await zeileLesen(tenantId, MIT_ABO_LESEN_SQL);
     return {
-      ...kundeAusZeile(spalteJeFeld, zeile),
+      ...kundeAusZeile(zeile),
       aboLesung: aboLesungAus(zeile),
       handyFenster: handyFensterAus(zeile),
       konten: zeile?.["konten"],
     };
   }
 
-  async function lesenOderRueckfall(tenantId: string): Promise<GelesenerKunde> {
+  async function kundeOderRueckfall(tenantId: string): Promise<GelesenerKunde> {
     try {
-      return await lesen(tenantId);
+      return await kunde(tenantId);
     } catch (err) {
-      protokoll.error(LESEFEHLER, fehlertext(err));
-      return rueckfallVon(spalteJeFeld);
+      console.error(LESEFEHLER, fehlertext(err));
+      return rueckfall();
     }
   }
 
-  return { lesen, lesenMitAbo, lesenOderRueckfall };
+  return {
+    kunde,
+    kundeMitAbo,
+    kundeOderRueckfall,
+    async tenantContext(tenantId) {
+      const gelesen = await kundeOderRueckfall(tenantId);
+      return { ...kontextAusKunde(tenantId, gelesen), ...zeitzoneAus(gelesen), profile: gelesen.profile };
+    },
+    tenantPrivateNumber: async (tenantId) => (await kundeOderRueckfall(tenantId)).privateNumber,
+    resolveProfile: async (tenantId) => resolveProfileFrom(tenantId, (await kundeOderRueckfall(tenantId)).profile),
+    async ensureTenant(tenantId) {
+      try {
+        return (await runner.withClient((client) => client.query(VORHANDEN_SQL, [tenantId]))).rows.length > 0;
+      } catch (err) {
+        console.error("[pg] ensureTenant fehlgeschlagen:", fehlertext(err));
+        return false;
+      }
+    },
+  };
 }
 
-export async function onboardingSchreiben(
-  client: Client,
-  { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
-): Promise<void> {
-  const { firstName, lastName, ...standort } = werte;
-  const neu = ownerIdentity(firstName, lastName);
-  const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
-  const setzen = felder.map(
-    (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
-  );
-  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
-  const parameter = [tenantId, neu.ownerName, neu.firstName, ...felder.map((feld) => standort[feld])];
-  await client.query(sql, parameter);
-}
-
-function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, string>): {
-  stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
+function macheSchreiber(schreiben: Schreiben): {
+  setTenantGeo: (tenantId: string, patch: Zeile) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Identitaet | null>;
 } {
-  function stammdatenSetzen(tenantId: string, patch: Zeile): Promise<Zeile> {
-    const felder = Object.keys(patch).filter((feld) => spalteJeFeld[feld] !== undefined && patch[feld] !== undefined);
+  function setTenantGeo(tenantId: string, patch: Zeile): Promise<Zeile> {
+    const felder = Object.values(standortAus((feld) => feld)).filter((feld) => patch[feld] !== undefined);
     if (felder.length === 0) return Promise.resolve({});
-    const setzen = felder.map((feld, index) => `${spalteJeFeld[feld] ?? ""} = $${String(index + ERSTER_WERT_PLATZHALTER)}`);
+    const setzen = felder.map((feld, index) => `${STAMMDATEN_SPALTEN[feld]} = $${String(index + ERSTER_WERT_PLATZHALTER)}`);
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(`UPDATE tenant SET ${setzen.join(", ")} WHERE id = $1 RETURNING id`, [
         tenantId,
@@ -238,17 +238,17 @@ function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, strin
   }
 
   return {
-    stammdatenSetzen,
+    setTenantGeo,
     identitaetSetzenFallsLeer,
   };
 }
 
 function macheEinstellungsSchreiber(schreiben: Schreiben): {
-  einstellungenAendern: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Kundeneinstellungen; changed: string[] }>;
-  profilAendern: (tenantId: string, patch: Zeile) => Promise<{ profile: Zeile; changed: string[] }>;
-  profilLoeschen: (tenantId: string) => Promise<boolean>;
+  updateSettings: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Kundeneinstellungen; changed: string[] }>;
+  setProfile: (tenantId: string, patch: Zeile) => Promise<{ profile: Zeile; changed: string[] }>;
+  deleteProfile: (tenantId: string) => Promise<boolean>;
 } {
-  function einstellungenAendern(tenantId: string, patch: Zeile | null | undefined) {
+  function updateSettings(tenantId: string, patch: Zeile | null | undefined) {
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(EINSTELLUNGEN_SPERREN_SQL, [tenantId]);
       const zeile = rows[0];
@@ -256,11 +256,11 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
       const { settings, changed } = einstellungenPatch(aktuell, patch);
       if (changed.length === 0) return { settings: aktuell, changed };
       const gespeichert: unknown = await einstellungenUpsert(client, tenantId, { settings, schluessel: changed });
-      return { settings: rowToSettings(alsZeile(gespeichert)), changed };
+      return { settings: rowToSettings(gespeichert), changed };
     });
   }
 
-  function profilAendern(tenantId: string, patch: Zeile) {
+  function setProfile(tenantId: string, patch: Zeile) {
     const sauber = alsZeile(sanitizeProfile(patch)) ?? {};
     return schreiben(tenantId, async (client) => {
       const { rows } = await client.query(PROFIL_AENDERN_SQL, [tenantId, JSON.stringify(sauber)]);
@@ -268,38 +268,24 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
     });
   }
 
-  async function profilLoeschen(tenantId: string): Promise<boolean> {
+  async function deleteProfile(tenantId: string): Promise<boolean> {
     const { rows } = await schreiben(tenantId, (client) => client.query(PROFIL_LOESCHEN_SQL, [tenantId]));
     return rows.length > 0;
   }
 
-  return { einstellungenAendern, profilAendern, profilLoeschen };
+  return { updateSettings, setProfile, deleteProfile };
 }
 
 export function macheKundeSql({
   runner,
   schreiber = runner,
-  spalteJeFeld,
-  aboSpalten,
-  aboLesungAus,
   fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
-  protokoll = console,
 }: {
   runner: Runner;
   schreiber?: Runner;
-  spalteJeFeld: SpalteJeStammdatum;
-  aboSpalten: readonly string[];
-  aboLesungAus: AboLesungAus;
-  fristMs?: number;
-  protokoll?: Pick<Console, "error">;
-}): ReturnType<typeof macheLeser> &
-  ReturnType<typeof macheSchreiber> &
-  ReturnType<typeof macheEinstellungsSchreiber> {
+  fristMs?: number | undefined;
+}): KundeLeser & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
-  return {
-    ...macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }),
-    ...macheEinstellungsSchreiber(schreiben),
-    ...macheSchreiber(schreiben, spalteJeFeld),
-  };
+  return { ...macheLeser({ runner, fristMs }), ...macheEinstellungsSchreiber(schreiben), ...macheSchreiber(schreiben) };
 }
