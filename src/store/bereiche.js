@@ -302,12 +302,11 @@ export function speicherBereiche(speicher) {
         speicher.markConsultAskDelivered(callId, eventId),
       takeLateOpeningAnswer: async (callId) => speicher.takeLateOpeningAnswer(callId),
       takeOpeningAnswerOrWait: async (callId) => speicher.takeOpeningAnswerOrWait(callId),
-      pendingConsult: async (callId, nachEventId) => speicher.pendingConsult(callId, nachEventId),
       timeOutStagedConsult: async (callId, eingabe) =>
         speicher.timeOutStagedConsult(callId, eingabe),
     },
     rueckfrageAbschluss: {
-      zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
+      zustellungSchreiben: async (...args) => speicher.zustellungSchreiben(...args),
       verwaisteSchliessen: async (callId) => speicher.expireOpenConsults(callId),
     },
 

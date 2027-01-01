@@ -44,3 +44,27 @@ export const CONSULT_ANSWER_MODE = Object.freeze({ WORKING: "working", FINAL: "f
 export function istKlingelRueckfrage(consult: { askedAt: string }, grenzeMs: number): boolean {
   return Date.parse(consult.askedAt) < grenzeMs;
 }
+
+const KENNUNG_ANFANG = "c";
+const KENNUNG_MUSTER = /^c\d+$/;
+
+export const rueckfrageKennung = (seq: number): string => `${KENNUNG_ANFANG}${String(seq)}`;
+
+export function isConsultEventId(eventId: unknown): boolean {
+  return typeof eventId === "string" && KENNUNG_MUSTER.test(eventId);
+}
+
+function folgeNummer(kennung: string | null | undefined): number | null {
+  return typeof kennung === "string" && isConsultEventId(kennung) ? Number(kennung.slice(KENNUNG_ANFANG.length)) : null;
+}
+
+export function offeneRueckfrage(
+  rueckfragen: GespeicherteRueckfrage[] | null,
+  nachKennung: string | null | undefined,
+): GespeicherteRueckfrage | null {
+  if (!Array.isArray(rueckfragen)) return null;
+  const nachSeq = folgeNummer(nachKennung);
+  return (
+    rueckfragen.find(({ status, seq }) => status === CONSULT_STATUS.OPEN && (nachSeq === null || seq > nachSeq)) ?? null
+  );
+}

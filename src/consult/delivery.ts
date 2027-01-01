@@ -1,15 +1,13 @@
 import { jetztMs, schlafe } from "../utils/eingang.ts";
-import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherterAnruf, type GespeicherteRueckfrage } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherteRueckfrage } from "../begriffe/eingang.ts";
 import type { AnrufAenderungen } from "./aenderungen.ts";
 
 type Rueckfrage = Pick<GespeicherteRueckfrage, "id" | "questions">;
 
-type AnrufSicht = Pick<GespeicherterAnruf, "status" | "auswertung">;
-
 interface RueckfrageStand {
-  consult: Rueckfrage | null | undefined;
-  status: AnrufSicht["status"] | null;
-  auswertung: AnrufSicht["auswertung"] | undefined;
+  consult: Rueckfrage | null;
+  status: string | null;
+  auswertung?: string | null;
 }
 
 type RueckfrageLeser = (
@@ -19,12 +17,7 @@ type RueckfrageLeser = (
 ) => Promise<RueckfrageStand>;
 
 interface ZustellSpeicher {
-  pendingConsult(
-    callId: string,
-    afterEventId: string | null | undefined,
-  ): Rueckfrage | null | undefined | Promise<Rueckfrage | null | undefined>;
-  leseCallUngebunden(callId: string): Promise<AnrufSicht | null | undefined>;
-  rueckfrageGelesen?: RueckfrageLeser;
+  rueckfrageGelesen: RueckfrageLeser;
 }
 
 interface ZustellOptionen {
@@ -70,20 +63,12 @@ export const NO_EVENT = Object.freeze({ event: CONSULT_EVENT.NONE, eventId: null
 const EVALUATING_EVENT = Object.freeze({ event: CONSULT_EVENT.EVALUATING, eventId: null, questions: [] });
 const DONE_EVENT = Object.freeze({ event: CONSULT_EVENT.DONE, eventId: null, questions: [] });
 
-const rueckfrageAusSpeicher =
-  (store: ZustellSpeicher): RueckfrageLeser =>
-  async (callId, _tenantId, afterEventId) => {
-    const consult = await store.pendingConsult(callId, afterEventId);
-    const call = await store.leseCallUngebunden(callId);
-    return { consult, status: call?.status ?? null, auswertung: call?.auswertung };
-  };
-
 export function makeConsultDelivery({
   store,
   aenderungen,
   holdMs = CONSULT_POLL_HOLD_MS,
   tickMs = CONSULT_POLL_TICK_MS,
-  rueckfrageGelesen = store.rueckfrageGelesen ?? rueckfrageAusSpeicher(store),
+  rueckfrageGelesen = store.rueckfrageGelesen,
 }: ZustellOptionen): KonsultZustellung {
   let draining = false;
 

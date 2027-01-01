@@ -48,6 +48,7 @@ import {
   type AnspruchErgebnis,
   type Leser,
   mapStatus,
+  isConsultEventId,
 } from "../../begriffe/eingang.ts";
 import {
   eingabefehlerKoerper,
@@ -59,7 +60,7 @@ import {
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
 import { CONSULT_EVENT, NO_EVENT } from "../../consult/delivery.ts";
-import { isConsultEventId, newIdImZustand as newId } from "../../store/eingang.js";
+import { newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,

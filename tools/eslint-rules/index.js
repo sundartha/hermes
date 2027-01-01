@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
-import * as espree from "espree";
+import { join, posix } from "node:path";
+import tseslint from "typescript-eslint";
 
 import { pfadInDerWurzel } from "./bestand.js";
 import { festerText, knotenUnter, schluesselName, zugriffsName } from "./knoten.js";
@@ -391,9 +391,10 @@ const configPfade = {
 
 const SPEICHER = "store";
 const KONFIG_NAMEN = new Set(["config", "cfg"]);
-const EINSTELLUNGEN = { ecmaVersion: "latest", sourceType: "module" };
+const EINSTELLUNGEN = { ecmaVersion: "latest", sourceType: "module", range: true };
+const BAUM_SCHLUESSEL = tseslint.parser.parseForESLint("", EINSTELLUNGEN).visitorKeys;
 const FEHLT =
-  "{{name}} ist kein Export von {{fassade}}. Im Betrieb ist der Speicher der Namensraum dieser Fassade; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} in die Exportliste von {{fassade}} ein oder ruf einen vorhandenen Export auf.";
+  "{{name}} gibt es an diesem Speicher nicht, erlaubt sind die Namen aus {{quellen}}. Im Betrieb ist der hineingereichte Speicher der Namensraum von {{fassade}} samt den Datenbausteinen, der selbst importierte nur der Namensraum; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} dort ein oder ruf einen vorhandenen Namen auf.";
 const FEHLT_IN_FASSADE =
   "{{name}} aus {{datei}} fehlt in der Exportliste von {{fassade}}. Im Betrieb ist der Speicher der Namensraum dieser Fassade; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} in die Exportliste von {{fassade}} ein.";
 const UNBENANNT =
@@ -409,7 +410,7 @@ function geleseneDatei(wurzel, datei) {
   const pfad = join(wurzel, datei);
   if (!existsSync(pfad)) nichtAuswertbar("Datei fehlt");
   try {
-    return espree.parse(readFileSync(pfad, "utf8"), EINSTELLUNGEN);
+    return tseslint.parser.parseForESLint(readFileSync(pfad, "utf8"), EINSTELLUNGEN).ast;
   } catch {
     return nichtAuswertbar("Syntaxfehler");
   }
@@ -433,7 +434,7 @@ function exportierteNamen(deklaration) {
 
 function namenDerAussage(aussage) {
   if (aussage.type === "ExportAllDeclaration") nichtAuswertbar("export *");
-  if (aussage.type !== "ExportNamedDeclaration") return [];
+  if (aussage.type !== "ExportNamedDeclaration" || aussage.exportKind === "type") return [];
   if (aussage.declaration) return exportierteNamen(aussage.declaration);
   return aussage.specifiers.map(({ exported }) => exported.name);
 }
@@ -454,7 +455,7 @@ function funktionenDerDatei(baum) {
 const FUNKTIONS_KNOTEN = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
 function rueckgabenIn(rumpf) {
-  return knotenUnter(rumpf, espree.VisitorKeys, (knoten) => !FUNKTIONS_KNOTEN.has(knoten.type)).filter(
+  return knotenUnter(rumpf, BAUM_SCHLUESSEL, (knoten) => !FUNKTIONS_KNOTEN.has(knoten.type)).filter(
     (knoten) => knoten.type === "ReturnStatement",
   );
 }
@@ -504,6 +505,20 @@ function istSpeicher(knoten) {
   return zugriffsName(knoten) === SPEICHER && !KONFIG_NAMEN.has(knoten.object.name);
 }
 
+function istSelbstImportiert(context, { speicher, fassade }) {
+  if (speicher.type !== "Identifier") return false;
+  const eigenerPfad = pfadInDerWurzel(context.cwd, context.filename);
+  for (let bereich = context.sourceCode.getScope(speicher); bereich; bereich = bereich.upper) {
+    const variable = bereich.set.get(speicher.name);
+    if (variable)
+      return variable.defs.some(
+        ({ node, parent }) =>
+          node.type === "ImportNamespaceSpecifier" && posix.join(posix.dirname(eigenerPfad), parent.source.value) === fassade,
+      );
+  }
+  return false;
+}
+
 function istAufbauAufruf(zugriff) {
   return zugriff.parent.type === "CallExpression" && zugriff.parent.callee === zugriff;
 }
@@ -532,22 +547,41 @@ const speicherFassade = {
     schema: [
       {
         type: "object",
-        properties: { fassade: { type: "string" }, speicher: { type: "array", items: SPEICHER_QUELLE } },
-        required: ["fassade", "speicher"],
+        properties: {
+          fassade: { type: "string" },
+          speicher: { type: "array", items: SPEICHER_QUELLE },
+          dazu: { type: "array", items: SPEICHER_QUELLE },
+        },
+        required: ["fassade", "speicher", "dazu"],
         additionalProperties: false,
       },
     ],
     messages: { fehlt: FEHLT, unbenannt: UNBENANNT, fehltInFassade: FEHLT_IN_FASSADE, unlesbar: UNLESBAR },
   },
   create(context) {
-    const [{ fassade, speicher }] = context.options;
-    const { wert: exporte, unlesbar } = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
-    if (unlesbar) return { Program: (node) => context.report({ node, messageId: "unlesbar", data: unlesbar }) };
+    const [{ fassade, speicher, dazu }] = context.options;
+    const eingang = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
+    const ergaenzt = dazu.map((quelle) => ausgewertet(quelle.datei, () => speicherNamen(context.cwd, quelle)));
+    const unlesbar = [eingang, ...ergaenzt].map((ergebnis) => ergebnis.unlesbar).filter(Boolean);
+    if (unlesbar.length > 0)
+      return {
+        Program: (node) => {
+          for (const data of unlesbar) context.report({ node, messageId: "unlesbar", data });
+        },
+      };
+    const exporte = eingang.wert;
+    const zusammengesetzt = new Set([...exporte, ...ergaenzt.flatMap(({ wert }) => wert)]);
     const inDerFassade = pfadInDerWurzel(context.cwd, context.filename) === fassade;
     const aufbau = new Set();
-    const pruefen = (node, name) => {
-      if (name === undefined) context.report({ node, messageId: "unbenannt", data: { fassade } });
-      else if (!exporte.has(name)) context.report({ node, messageId: "fehlt", data: { name, fassade } });
+    const pruefen = (node, { name, speicher: zugriffAuf }) => {
+      if (name === undefined) {
+        context.report({ node, messageId: "unbenannt", data: { fassade } });
+        return;
+      }
+      const nurFassade = inDerFassade || istSelbstImportiert(context, { speicher: zugriffAuf, fassade });
+      const quellen = [fassade, ...(nurFassade ? [] : dazu.map(({ datei }) => datei))].join(", ");
+      if (!(nurFassade ? exporte : zusammengesetzt).has(name))
+        context.report({ node, messageId: "fehlt", data: { name, fassade, quellen } });
     };
     return {
       MemberExpression(node) {
@@ -557,11 +591,11 @@ const speicherFassade = {
           aufbau.add(name);
           return;
         }
-        pruefen(node, name);
+        pruefen(node, { name, speicher: node.object });
       },
       VariableDeclarator(node) {
         if (node.id.type !== "ObjectPattern" || !istSpeicher(node.init)) return;
-        for (const eigenschaft of node.id.properties) pruefen(eigenschaft, schluesselName(eigenschaft));
+        for (const eigenschaft of node.id.properties) pruefen(eigenschaft, { name: schluesselName(eigenschaft), speicher: node.init });
       },
       "Program:exit": inDerFassade ? speicherAbgleich(context, { fassade, speicher, exporte, aufbau }) : () => {},
     };
