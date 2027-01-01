@@ -10,6 +10,7 @@ import * as speicher from "../../src/store/eingang.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makeLeitungsplaetze } from "../gemeinsam/leitungsplaetze-im-speicher.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -229,7 +230,7 @@ test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher un
   const anfrage = (callId) => ({ callId, tenantId: MANDANT, weg: "elevenlabs", hoechstzahlKunde: 2 });
   const sql = (text, werte) => db.query(text, werte);
   for (const callId of ["c_mit_platz", "c_frei_gegeben"]) await legeLaufendenAnrufAn(sql, { callId, tenantId: MANDANT });
-  const imSpeicher = speicher.makeLeitungsplaetze();
+  const imSpeicher = makeLeitungsplaetze();
   const faelle = [
     { plaetze: imSpeicher, gibFrei: (callId) => imSpeicher.freigeben(callId) },
     { plaetze: speicher.makePostgresLeitungsplaetze(runner), gibFrei: (callId) => beendeAnrufOhneLeitung(sql, callId) },

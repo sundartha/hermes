@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import express from "express";
-import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { legeMandantAn } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makeLeitungsplaetze } from "../gemeinsam/leitungsplaetze-im-speicher.js";
 import { anrufeSql, mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";

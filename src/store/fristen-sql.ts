@@ -1,10 +1,59 @@
 import { z } from "zod";
 
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import type { Leser } from "../db/ueber-alle-kunden.ts";
 import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 import { imMandanten } from "./im-mandanten.ts";
 import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
+
+export interface Laeufer {
+  withClient: <T>(arbeit: (client: Leser<{ tenant_id: string }>) => Promise<T>) => Promise<T>;
+}
+
+interface Abfrage {
+  versatzMs?: number;
+  ohneArt?: string;
+  reihenfolge?: string;
+}
+
+interface Abholung {
+  arten: readonly string[];
+  limitJeMandant: number;
+  leaseMs: number;
+  jetzt: string | null;
+  fremde?: string[] | undefined;
+  abfrage?: Abfrage | undefined;
+}
+
+export interface FaelligeFrist {
+  callId: string;
+  tenantId: string;
+  faelligAt: string;
+  versuche: number;
+}
+
+export interface Fristanfrage {
+  art: string;
+  limitJeMandant: number;
+  leaseMs: number;
+}
+
+interface Frist<Zeitpunkt = string> {
+  callId: string;
+  tenantId: string;
+  faelligAt: Zeitpunkt;
+}
+
+type BesitzLage = () => Promise<{ eigene: string; lebende: string[] | null }>;
+
+export interface FristenSpeicher {
+  setzeHoechstdauer: (frist: Frist & { maxDurationS?: number | null | undefined }) => Promise<void>;
+  setzeGeld: (frist: Frist) => Promise<unknown>;
+  setzeAbfrage: (frist: Frist) => Promise<unknown>;
+  setzeUebergabe: (frist: Frist<string | null | undefined>) => Promise<unknown>;
+  faellige: (anfrage: Fristanfrage) => Promise<FaelligeFrist[]>;
+}
 
 const ANRUFZEILEN = z.array(z.object({ id: z.string(), tenant_id: z.string(), instanz: z.string().nullable() }));
 const GEFUNDENE = z.array(z.object({ call_id: z.string(), art: z.string() }));
@@ -13,9 +62,9 @@ const BEANSPRUCHTE = z.array(
 );
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
-const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
-const FOLGT_DER_ANWENDUNGSUHR = Object.freeze(new Set(["abfrage", "beginn"]));
-const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe", "beginn"]);
+const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set<string>(["abfrage", "uebergabe"]));
+const FOLGT_DER_ANWENDUNGSUHR = Object.freeze(new Set<string>(["abfrage", "beginn"]));
+const ARTEN: readonly string[] = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe", "beginn"]);
 const BEGINN_REIHENFOLGE = "versuche, faellig_um, call_id";
 const ANRUF_SPERREN_SQL = `WITH anruf AS (
   SELECT id, tenant_id, instanz FROM call WHERE tenant_id = $1 AND id = $2 AND status = 'active' FOR UPDATE)`;
@@ -24,7 +73,7 @@ const SETZEN_HOECHSTDAUER_SQL =
 const EINTRAGEN_HOECHSTDAUER_SQL = `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
   VALUES ($1, 'hoechstdauer', $2, $3::timestamptz, $4)
   ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
-const setzenSql = (art, bei) => `${ANRUF_SPERREN_SQL}
+const setzenSql = (art: string, bei: string) => `${ANRUF_SPERREN_SQL}
 INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
 SELECT id, '${art}', tenant_id, $3::timestamptz, instanz FROM anruf
 ON CONFLICT (call_id, art) DO UPDATE SET ${bei}, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
@@ -35,17 +84,17 @@ const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
 DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
 
 const GRUND = "Beansprucht faellige Fristen mehrerer Kunden in einem Zug";
-const ohneArtSql = (art) =>
+const ohneArtSql = (art: string) =>
   ` AND NOT EXISTS (SELECT 1 FROM anruf_frist o WHERE o.call_id = anruf_frist.call_id AND o.art = '${art}')`;
-const faelligSql = ({ jetzt, fremde }, { versatzMs = 0, ohneArt }) =>
+const faelligSql = ({ jetzt, fremde }: { jetzt: string; fremde: string }, { versatzMs = 0, ohneArt }: Abfrage) =>
   `faellig_um <= ${jetzt} - ${String(versatzMs)} * interval '1 millisecond' AND (lease_bis IS NULL OR lease_bis <= ${jetzt})
     AND NOT COALESCE(instanz = ANY(${fremde}::text[]), false)${ohneArt ? ohneArtSql(ohneArt) : ""}`;
-const jetztSql = (parameter) => `COALESCE(${parameter}::timestamptz, now())`;
-const suchenSql = (abfrage) => `SELECT call_id, art, tenant_id FROM (
+const jetztSql = (parameter: string) => `COALESCE(${parameter}::timestamptz, now())`;
+const suchenSql = (abfrage: Abfrage) => `SELECT call_id, art, tenant_id FROM (
   SELECT call_id, art, tenant_id, row_number() OVER (PARTITION BY tenant_id, art ORDER BY ${abfrage.reihenfolge ?? "faellig_um, call_id"}) AS platz
   FROM anruf_frist WHERE art = ANY($1::text[]) AND ${faelligSql({ jetzt: jetztSql("$3"), fremde: "$4" }, abfrage)}) kandidaten
 WHERE platz <= $2`;
-const beanspruchenSql = (abfrage) => `WITH gesperrt AS (
+const beanspruchenSql = (abfrage: Abfrage) => `WITH gesperrt AS (
   SELECT call_id, art FROM anruf_frist
   WHERE tenant_id = $1 AND (call_id, art) IN (SELECT * FROM unnest($2::text[], $3::text[])) AND ${faelligSql({ jetzt: jetztSql("$5"), fremde: "$6" }, abfrage)}
   FOR UPDATE SKIP LOCKED)
@@ -53,7 +102,10 @@ UPDATE anruf_frist f SET lease_bis = ${jetztSql("$5")} + $4::double precision * 
 FROM gesperrt g WHERE f.call_id = g.call_id AND f.art = g.art
 RETURNING f.call_id, f.art, f.tenant_id, f.faellig_um, f.versuche::int AS versuche`;
 
-export async function holeFaellige(runner, { arten, limitJeMandant, leaseMs, jetzt, fremde = [], abfrage = {} }) {
+export async function holeFaellige(
+  runner: Laeufer,
+  { arten, limitJeMandant, leaseMs, jetzt, fremde = [], abfrage = {} }: Abholung,
+): Promise<(FaelligeFrist & { art: string })[]> {
   const zeilen = await beanspruecheJeKunde({ runner, schreiber: runner }, {
     grund: GRUND,
     suche: suchenSql(abfrage),
@@ -72,16 +124,16 @@ export async function holeFaellige(runner, { arten, limitJeMandant, leaseMs, jet
   }));
 }
 
-async function fremdeLebende(besitzLage) {
+async function fremdeLebende(besitzLage: BesitzLage): Promise<string[]> {
   const { eigene, lebende } = await besitzLage();
   return (lebende ?? []).filter((kennung) => kennung !== eigene);
 }
 
-function pruefeArt(art) {
+function pruefeArt(art: string): void {
   if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
-export function macheFristenSql({ runner, besitzLage }) {
+export function macheFristenSql({ runner, besitzLage }: { runner: Laeufer; besitzLage: BesitzLage }): FristenSpeicher {
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
       runner.withClient((client) =>

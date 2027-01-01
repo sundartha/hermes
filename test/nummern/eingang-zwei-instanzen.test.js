@@ -5,7 +5,6 @@ import express from "express";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -326,7 +325,7 @@ test("Startet ein Kunde einen Anruf, waehlt Hermes von seiner eigenen Nummer auc
   const store = await instanz(db);
   const route = await starteAnrufRoute({
     makeCallRoutes,
-    speicher: { ...store, makeLeitungsplaetze },
+    speicher: store,
     jetztMs: () => 0,
     numberRecordByE164: store.numberRecordByE164,
   });

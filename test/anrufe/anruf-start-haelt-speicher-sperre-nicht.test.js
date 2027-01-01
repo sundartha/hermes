@@ -26,6 +26,7 @@ Object.assign(process.env, {
 const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
+const { makeLeitungsplaetze } = await import("../gemeinsam/leitungsplaetze-im-speicher.js");
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 const config = ({ tenant, maxCallsPerHour }) =>
@@ -85,7 +86,7 @@ async function mitRoute({ tenant, maxCallsPerHour = GRENZE_HOCH }, lauf) {
     makeCallRoutes({
       ...vorspannDiAttrappe(),
       store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_sperre" }) },
-      leitungsplaetze: speicher.makeLeitungsplaetze(),
+      leitungsplaetze: makeLeitungsplaetze(),
       config: einstellungen,
       audit: () => {},
       outboundGates: freieGates(tenant),

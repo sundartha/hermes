@@ -1,8 +1,45 @@
 import { z } from "zod";
 
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
+import type { Anweisung } from "./im-mandanten.ts";
 import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+
+interface Laeufer {
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+}
+
+interface Ref {
+  tenantId: string;
+  callId: string;
+}
+
+interface Vorspannzeile {
+  calleeId: string | null;
+  token: string;
+  text: string;
+  stand: Record<string, number>;
+  aufgelegt: string[];
+  abgehoben: boolean;
+  elBeinId: string | null | undefined;
+}
+
+type NeueZeile = Ref & Pick<Vorspannzeile, "token" | "text"> & Partial<Pick<Vorspannzeile, "calleeId" | "stand" | "aufgelegt" | "abgehoben">> & { ttlMs: number };
+
+export interface VorspannZustandAblage {
+  anlegen: (zeile: NeueZeile) => Promise<void>;
+  raeumeAbgelaufene: () => Promise<void>;
+  leseText: (ref: Ref) => Promise<string | undefined>;
+  loesche: (ref: Ref) => Promise<void>;
+  lade: (ref: Ref) => Promise<Vorspannzeile | undefined>;
+  setzeCallee: (ref: Ref & { calleeId: string | undefined }) => Promise<string | null | undefined>;
+  beanspruecheAbgehoben: (ref: Ref) => Promise<boolean>;
+  beanspruecheMarke: (ref: Ref & { marke: string | undefined; ms: number }) => Promise<Record<string, number> | undefined>;
+  entnimm: (ref: Ref) => Promise<Vorspannzeile | undefined>;
+  speichere: (ref: Ref & { stand: Record<string, number>; aufgelegt?: string[] | undefined }) => Promise<void>;
+  legeAufgelegtAn: (ref: Ref & { bein: string | null | undefined }) => Promise<boolean>;
+}
 
 const STAND = z.record(z.string(), z.number());
 const TEXTE = z.array(z.object({ text: z.string() }));
@@ -43,16 +80,16 @@ const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon
   neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
   SELECT NOT COALESCE((SELECT schon FROM alt), false) AS beansprucht`;
 
-const ersteZeile = (zeilen) => {
+const ersteZeile = (zeilen: unknown[]): Vorspannzeile | undefined => {
   const [zeile] = ZEILEN.parse(zeilen);
   return zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
 };
 
-export function makePostgresVorspannZustand({ runner, schreiber }) {
-  const imMandanten = (tenantId, anweisungen) =>
+export function makePostgresVorspannZustand({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannZustandAblage {
+  const imMandanten = (tenantId: string, anweisungen: Anweisung[]) =>
     schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {
-        let rows = [];
+        let rows: unknown[] = [];
         for (const anweisung of anweisungen) ({ rows } = await client.query(...anweisung));
         return rows;
       }),
