@@ -56,9 +56,7 @@ import {
   RUECKFALL_SPRACHE,
   sprachangabeOf,
 } from "../../i18n/eingang.ts";
-import { consultAllowedFor } from "../../consult/gate.ts";
-import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
-import { CONSULT_EVENT, NO_EVENT } from "../../consult/delivery.ts";
+import { CONSULT_EVENT, CONSULT_OPEN_MS, consultAllowedFor, NO_EVENT } from "../../consult/eingang.ts";
 import { newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,

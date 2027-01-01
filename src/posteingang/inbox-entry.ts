@@ -1,5 +1,5 @@
 import type { GespeicherterAnruf, Kundeneinstellungen } from "../begriffe/eingang.ts";
-import { isSubstantialCallerText } from "../anrufe/eingang.ts";
+import { config } from "../config.ts";
 
 type Zeile = GespeicherterAnruf["transcript"][number];
 
@@ -9,6 +9,10 @@ type Einstellungen = Pick<Kundeneinstellungen, "allowSummaries">;
 
 const INBOX_MIN_CALLER_TURNS = 2;
 const INBOX_MIN_CALLER_CHARS = 12;
+
+function isSubstantialCallerText(text: unknown): boolean {
+  return typeof text === "string" && text.trim().length >= config.voice.callerSubstanceMinLen;
+}
 
 function substantialCallerLines(call: Anruf | null | undefined): Zeile[] {
   const transcript = Array.isArray(call?.transcript) ? call.transcript : [];

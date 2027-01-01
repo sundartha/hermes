@@ -1,4 +1,4 @@
-import { CONSULT_EVENT, NO_EVENT } from "../consult/delivery.ts";
+import { CONSULT_EVENT, NO_EVENT } from "../consult/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS, RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
 import { HTTP_SERVICE_UNAVAILABLE } from "../utils/eingang.ts";
