@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { ratenFuerPrompt, type ModellPreis } from "../begriffe/eingang.ts";
-import { anrufkosten } from "../store/eingang.js";
 import {
   KOSTEN_QUELLE,
   zaehleKostenFehlend,
@@ -10,10 +9,8 @@ import {
   MS_PER_MINUTE,
   zeitplanImProzess,
 } from "../utils/eingang.ts";
-
-type KiAntwort = Parameters<typeof anrufkosten.kiAntwortAblegen>[0];
-type KiGrund = Parameters<typeof anrufkosten.kiAntwortVormerken>[1];
-type KiZweck = KiAntwort["zweck"];
+import { abrechnungsdaten } from "./abrechnungsdaten.ts";
+import type { KiAntwort, KiGrund, KiZweck } from "./ueber-alle-kunden.ts";
 
 const NACHHOL_TAKT_MS = MS_PER_MINUTE;
 const FREMDSCHLUESSEL_FEHLER = "23503";
@@ -95,7 +92,7 @@ async function ablegenOderVormerken(antwort: KiAntwort, geschaetzt: boolean): Pr
   const kosten = kiKostenMikroUsd(antwort);
   if (kosten === null) return vormerken(antwort, GRUND.PREIS);
   try {
-    await anrufkosten.kiAntwortAblegen(antwort, kosten);
+    await abrechnungsdaten.anrufkosten.kiAntwortAblegen(antwort, kosten);
     return "abgelegt";
   } catch (err) {
     meldeFehlschlag(GRUND.SPEICHER, antwort);
@@ -108,7 +105,7 @@ async function ablegenOderVormerken(antwort: KiAntwort, geschaetzt: boolean): Pr
 async function vormerken(antwort: KiAntwort, grund: KiGrund, schonGemeldet = false): Promise<"vermerkt" | "offen" | "verworfen"> {
   if (!schonGemeldet) meldeFehlschlag(grund, antwort);
   try {
-    await anrufkosten.kiAntwortVormerken(antwort, grund);
+    await abrechnungsdaten.anrufkosten.kiAntwortVormerken(antwort, grund);
     return "vermerkt";
   } catch (err) {
     if (fehlercode(err) === FREMDSCHLUESSEL_FEHLER) return "verworfen";

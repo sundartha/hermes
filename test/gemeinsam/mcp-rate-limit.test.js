@@ -4,7 +4,7 @@ import { startIdp, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TENANT_REJECT } from "../../src/kundenkonto/eingang.ts";
-import { ablehnungsSchluessel, mandantSchluessel } from "../../src/mcp/mcp-rate-limit.js";
+import { ablehnungsSchluessel, mandantSchluessel } from "../../src/mcp/mcp-rate-limit.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const GRENZE_JE_MINUTE = 3;

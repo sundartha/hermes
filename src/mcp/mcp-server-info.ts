@@ -35,7 +35,7 @@ export const CALL_PURPOSE_EXCLUSIONS = Object.freeze([
 const LIST_SEPARATOR = ", ";
 const LAST_OR_FULL = ", or ";
 const LAST_OR_SHORT = " or ";
-export function listWithOr(items, lastSeparator) {
+export function listWithOr(items: readonly string[], lastSeparator: string): string {
   if (items.length <= 1) return items.join("");
   return items.slice(0, -1).join(LIST_SEPARATOR) + lastSeparator + items.slice(-1).join("");
 }
@@ -66,7 +66,7 @@ const CORE_PURPOSE = `Only place calls the user asks for, never ${listWithOr(
 )}.`;
 const CORE_MONEY = `Never retry a "${NOT_PLACED}" call.`;
 
-function instructionsCore(consultLoop) {
+function instructionsCore(consultLoop: boolean): string {
   const sentences = consultLoop
     ? [CORE_SEQUENCE, CORE_CONSULT_LOOP, CORE_PURPOSE, CORE_MONEY]
     : [CORE_SEQUENCE, CORE_PURPOSE, CORE_MONEY];
@@ -129,7 +129,12 @@ const CONSULT_BLOCK =
 export const MCP_BASE_INSTRUCTIONS = `${instructionsCore(false)} ${BASE_DETAILS} ${WORKING_RULES} ${FOLLOW_BY_STATUS}`;
 export const MCP_CONSULT_INSTRUCTIONS = `${instructionsCore(true)} ${BASE_DETAILS} ${WORKING_RULES} ${CONSULT_BLOCK}`;
 
-export function mcpServerOptions({ uiEnabled, consultLoop }) {
+interface Serveroptionen {
+  capabilities?: { extensions: ReturnType<typeof uiServerExtension> };
+  instructions: string;
+}
+
+export function mcpServerOptions({ uiEnabled, consultLoop }: { uiEnabled: boolean; consultLoop: boolean }): Serveroptionen {
   return {
     ...(uiEnabled ? { capabilities: { extensions: uiServerExtension() } } : {}),
     instructions: consultLoop ? MCP_CONSULT_INSTRUCTIONS : MCP_BASE_INSTRUCTIONS,

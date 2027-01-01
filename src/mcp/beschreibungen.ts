@@ -1,4 +1,4 @@
-import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.js";
+import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.ts";
 
 const PLACE_CALL_DESCRIPTION =
   "Starts a real phone call by the AI agent to a phone number, pursuing the given objective. Meant for a call the user has asked for. " +

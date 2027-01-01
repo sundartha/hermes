@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.js";
-import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
+import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.ts";
+import { mcpServerOptions } from "../../src/mcp/mcp-server-info.ts";
 import { failureReasonBase } from "../../src/begriffe/failure-reason.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 

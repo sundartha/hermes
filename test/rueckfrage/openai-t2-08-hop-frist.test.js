@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import http from "node:http";
-import { MCP_HOP_TIMEOUT_MS } from "../../src/mcp/mcp-tools.js";
+import { MCP_HOP_TIMEOUT_MS } from "../../src/mcp/mcp-tools.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { CONSULT_EVENT } from "../../src/consult/eingang.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";

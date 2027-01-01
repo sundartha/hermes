@@ -1,7 +1,7 @@
 import { KEY_FACTS_LIMITS, CONSULT_ANSWER_MODE } from "../begriffe/eingang.ts";
 import { toolErrorText } from "./fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./gateway.ts";
-import { createToolContext } from "./kontext.ts";
+import { createToolContext, type WerkzeugServer, type Werkzeugoptionen } from "./kontext.ts";
 import { registerPlaceCall, registerCancelCall } from "./anruf-starten.ts";
 import { registerGetAgentNumber, registerGetAgentStatus } from "./status.ts";
 import {
@@ -16,7 +16,7 @@ import { registerCheckInbox, registerListActionItems } from "./posteingang.ts";
 export { toolErrorText, PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS };
 export { pickTranscript } from "./anruf-ergebnis.ts";
 
-export function registerTools(server, optionen = {}) {
+export function registerTools(server: WerkzeugServer, optionen: Werkzeugoptionen = {}): void {
   const begriffe = {
     KEY_FACTS_LIMITS,
     CONSULT_ANSWER_MODE,

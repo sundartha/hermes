@@ -1,4 +1,5 @@
-import { registerTools } from "./mcp-tools.js";
+import type { WerkzeugServer, Werkzeugoptionen } from "./kontext.ts";
+import { registerTools } from "./mcp-tools.ts";
 import { oauthBearerChallenge, TENANT_REJECT } from "../kundenkonto/eingang.ts";
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/eingang.ts";
 
@@ -18,14 +19,14 @@ function buildNoTenantResult() {
   });
 }
 
-function noTenantFacade(server, stubHandler) {
+function noTenantFacade(server: WerkzeugServer, stubHandler: () => Promise<unknown>): WerkzeugServer {
   return {
     registerTool: (name, config) => server.registerTool(name, config, stubHandler),
     registerResource: (...args) => server.registerResource(...args),
   };
 }
 
-export function registerNoTenantStubs(server, toolContext) {
+export function registerNoTenantStubs(server: WerkzeugServer, toolContext: Werkzeugoptionen): void {
   const result = buildNoTenantResult();
   const stubHandler = () => Promise.resolve(result);
   registerTools(noTenantFacade(server, stubHandler), { ...toolContext, scopedTenant: TENANT_REJECT });

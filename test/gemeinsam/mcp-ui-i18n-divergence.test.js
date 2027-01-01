@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { uebersetzungLaden, woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";

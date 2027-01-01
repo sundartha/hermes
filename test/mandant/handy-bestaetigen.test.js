@@ -116,6 +116,7 @@ test("Nach einem Anruf mit unterdrückter Nummer überschreibt kein OK die gespe
   istAbgelehnt(await kunde.bestaetigt({}), "ohne Feld");
   istAbgelehnt(await kunde.bestaetigt({ privateNumber: null }), "null");
   istAbgelehnt(await kunde.bestaetigt({ privateNumber: 4915112345678 }), "Zahl");
+  istAbgelehnt(await kunde.bestaetigt([]), "Liste statt Objekt");
 
   assert.equal(await kunde.eigeneNummer(), ALTE_NUMMER_MASKIERT);
   assert.deepEqual(await kunde.gemerkt(), { stand: "unterdrueckt", nummer: null });

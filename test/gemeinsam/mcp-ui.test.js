@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { uiRendererFor } from "../../src/ui/registry.ts";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";

@@ -42,7 +42,7 @@ Adressen von Besuchern stehen bewusst nicht in den Messwerten.
 
 ## Beheben
 
-- Zu enge Grenze: die zuständige Grenze im Code suchen. Die allgemeine Grenze je Adresse steht in `src/app.js` (`RATE_LIMIT_PER_MIN`), die der Anmeldung in `src/wiring/web-login.js` (`LOGIN_RATE_LIMIT_PER_MIN`), die von `POST /mcp` in `src/mcp/mcp-rate-limit.js`. Ob ein Grenzwert steigt, entscheidet ein Mensch.
+- Zu enge Grenze: die zuständige Grenze im Code suchen. Die allgemeine Grenze je Adresse steht in `src/app.js` (`RATE_LIMIT_PER_MIN`), die der Anmeldung in `src/wiring/web-login.js` (`LOGIN_RATE_LIMIT_PER_MIN`), die von `POST /mcp` in `src/mcp/mcp-rate-limit.ts`. Ob ein Grenzwert steigt, entscheidet ein Mensch.
 - Angriff: Die Grenze tut, was sie soll. Keine Grenze lockern oder abschalten. Leiden auch echte Besucher, eskalieren.
 - Falscher Schlüssel: `ELEVENLABS_INIT_WEBHOOK_TOKEN` bei Hermes und ElevenLabs vergleichen.
 - Schutzgrenze für Anrufe: nichts lockern.
