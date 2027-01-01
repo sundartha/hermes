@@ -252,16 +252,6 @@ const GEHEIMNIS_SKRIPT_WORT_NUR_IN = [
     meldung: "Die Geheimnis-Skripte laden den Speicher nie (IEL-B10-14 und -15).",
   },
 ];
-const STEUERUNG_AUSNAHMEN = [
-  {
-    datei: "src/elevenlabs/outbound.js",
-    grund: "zeile.message ist eine Transkriptzeile, kein Fehlerobjekt (reportAudioTags meldet nur).",
-  },
-  {
-    datei: "src/elevenlabs/outbound.ts",
-    grund: "zeile.message ist eine Transkriptzeile, kein Fehlerobjekt (reportAudioTags meldet nur).",
-  },
-].map((ausnahme) => ({ ...ausnahme, datei: vorhandenerPfad(ausnahme.datei) }));
 const PROZESS_WAECHTER = "./process-guards.js";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
 const KONFIG_SKRIPTE_MIT_BLATT = [
@@ -359,7 +349,7 @@ const hermesBloecke = [
   {
     name: "hermes-steuerung-ueber-meldung",
     files: [QUELL_DATEIEN],
-    rules: { "hermes/keine-steuerung-ueber-meldung": ["error", ...STEUERUNG_AUSNAHMEN] },
+    rules: { "hermes/keine-steuerung-ueber-meldung": "error" },
   },
   {
     name: "hermes-erster-import",
