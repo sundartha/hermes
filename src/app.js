@@ -19,7 +19,6 @@ import {
   HTTP_SERVER_ERROR,
   jetztMs,
 } from "./utils/eingang.ts";
-import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
 import { ELEVENLABS_MELDUNGEN_PATH, OEFFENTLICHER_TARIFKATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
 import {
@@ -43,8 +42,19 @@ import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
-import { makeFeedbackRoutes } from "./kundenkonto/eingang.ts";
-import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
+import {
+  APP_ALIAS_PATHS,
+  APP_PATH,
+  internalIdentity,
+  isTrustedLocalCaller,
+  LEGACY_PORTAL_PATH,
+  LOGIN_ALIAS_PATHS,
+  makeFeedbackRoutes,
+  makeOnboardRoutes,
+  OWNER_ID,
+  registerWellKnown,
+  tenantOwnsCall,
+} from "./kundenkonto/eingang.ts";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
@@ -55,15 +65,8 @@ import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./config.ts";
-import {
-  isTrustedLocalCaller,
-  internalIdentity,
-  OWNER_ID,
-  tenantOwnsCall,
-} from "./kundenkonto/request-tenant.js";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
