@@ -23,7 +23,17 @@ import {
   HTTP_UNAUTHORIZED,
   normalizeEmail,
 } from "../utils/eingang.ts";
-import { kaufBestaetigen } from "../kundendaten/eingang.ts";
+import {
+  anmeldungHinterlegen,
+  kaufBestaetigen,
+  kontoAnlegen,
+  kontoEmailSetzen,
+  kontoEntfernen,
+  kontoRolleSetzen,
+  kundenstatusSetzen,
+  kundeZurAnmeldungAnlegen,
+  stripeKundeEintragen,
+} from "../kundendaten/eingang.ts";
 import { inEigenerTransaktion } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
@@ -381,32 +391,8 @@ async function resolveOrCreateTenant(client, { sub, email, geo }) {
   const vorhanden = await offenerMandantZurEmail(client, email);
   if (vorhanden) return { tenantId: vorhanden, neu: false };
   const tenantId = tenantIdForSubject(sub);
-  const { rows } = await client.query(
-    `INSERT INTO tenant (id, status, idp_subject, country, timezone)
-     VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)
-     ON CONFLICT (id) DO UPDATE SET idp_subject = EXCLUDED.idp_subject
-     RETURNING (xmax = 0) AS neu`,
-    [tenantId, sub, geo.country, geo.timezone],
-  );
-  return { tenantId, neu: rows[0].neu };
-}
-
-async function kontoSchreiben(client, { sub, tenantId, email, kaufUnbestaetigt = false }) {
-  await client.query(
-    `INSERT INTO account (sub, tenant_id, email, role, kauf_unbestaetigt)
-     VALUES ($1, $2, $3, 'member', $4)
-     ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email`,
-    [sub, tenantId, email, kaufUnbestaetigt],
-  );
-}
-
-async function stripeKundeEintragen(client, { tenantId, stripeKunde }) {
-  const { rows } = await client.query(
-    `UPDATE tenant SET stripe_customer_id = $2
-     WHERE id = $1 AND status <> $3 AND (stripe_customer_id IS NULL OR stripe_customer_id = $2) RETURNING id`,
-    [tenantId, stripeKunde, TENANT_STATUS.CLOSED],
-  );
-  return rows.length > 0;
+  const { neu } = await kundeZurAnmeldungAnlegen(client, { tenantId, sub, standort: geo });
+  return { tenantId, neu };
 }
 
 async function selectAccountAuth(client, sub, { sperren = false } = {}) {
@@ -427,7 +413,7 @@ function inTransaktion(runner, arbeit) {
 
 async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache }, { geo, willkommenVormerken }) {
   const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email, geo });
-  if (neu) await kontoSchreiben(client, { sub, tenantId, email, kaufUnbestaetigt: true });
+  if (neu) await kontoAnlegen(client, { sub, tenantId, email, kaufUnbestaetigt: true });
   const konto = await selectAccountAuth(client, sub);
   if (konto?.tenantId !== tenantId) return null;
   if (!(await stripeKundeEintragen(client, { tenantId, stripeKunde }))) return null;
@@ -449,7 +435,7 @@ async function emailBerichtigenSchreiben(client, { sub, email }, beimAnbieter) {
   if (!konto?.kaufUnbestaetigt) return { hindernis: EMAIL_HINDERNIS.BESTAETIGT };
   const mandantZurEmail = (gesucht) => offenerMandantZurEmail(client, gesucht);
   const hindernis = await beimAnbieter({ tenantId: konto.tenantId, mandantZurEmail });
-  if (!hindernis) await client.query("UPDATE account SET email = $2 WHERE sub = $1", [sub, email]);
+  if (!hindernis) await kontoEmailSetzen(client, { sub, email });
   return { hindernis };
 }
 
@@ -481,7 +467,7 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
       }
       return transaktion(async (client) => {
         const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
-        await kontoSchreiben(client, { sub, tenantId, email: normalizedEmail });
+        await kontoAnlegen(client, { sub, tenantId, email: normalizedEmail });
         const row = await selectAccountAuth(client, sub);
         await kaufBestaetigen(client, row.tenantId);
         if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
@@ -533,30 +519,15 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
     },
 
     async dropAccount(sub) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(`DELETE FROM account WHERE sub = $1 RETURNING sub`, [sub]);
-        return rows.length > 0;
-      });
+      return runner.withClient((client) => kontoEntfernen(client, sub));
     },
 
     async setIdpSubject(tenantId, sub) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `UPDATE tenant SET idp_subject = $1 WHERE id = $2 RETURNING id`,
-          [sub, tenantId],
-        );
-        return rows.length > 0;
-      });
+      return runner.withClient((client) => anmeldungHinterlegen(client, { tenantId, sub }));
     },
 
     async setStatus(tenantId, status) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(`UPDATE tenant SET status = $1 WHERE id = $2 RETURNING id`, [
-          status,
-          tenantId,
-        ]);
-        return rows.length > 0;
-      });
+      return runner.withClient((client) => kundenstatusSetzen(client, { tenantId, status }));
     },
 
     async listTenants() {
@@ -569,13 +540,7 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
     },
 
     async setRole(email, role) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `UPDATE account SET role = $1 WHERE email = $2 RETURNING sub`,
-          [role, email],
-        );
-        return rows.length > 0;
-      });
+      return runner.withClient((client) => kontoRolleSetzen(client, { email, role }));
     },
   };
 }
