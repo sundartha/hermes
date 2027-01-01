@@ -16,4 +16,4 @@ export const SATZ_DAVOR = Object.freeze({
   en: "You may use the model withdrawal form below for this purpose, but it is not mandatory.",
 });
 
-export const ohneUmbruch = (text) => text.replace(/\s+/g, " ").trim();
+export const ohneUmbruch = (text) => text.replaceAll("\u00AD", "").replace(/\s+/g, " ").trim();
