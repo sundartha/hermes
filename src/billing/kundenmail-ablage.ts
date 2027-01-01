@@ -1,10 +1,9 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
-import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { imMandantenArbeit, jeKundeMitFaelligem, kundeFestlegen, wirfGesammelt } from "../store/eingang.js";
+import type { Anhang } from "./kundenmail-gestaltung.ts";
+import { KUNDENMAIL_OFFEN, naechsteKundenmail } from "./ueber-alle-kunden.ts";
 
 const KLEINSTER_ABSTAND = "5 minutes";
 const GROESSTER_ABSTAND = "1 hour";
@@ -40,8 +39,6 @@ export interface KundenmailVerwurf {
   jetzt: Date;
 }
 
-type Anhang = z.infer<typeof ANHANG>;
-
 export interface OffeneKundenmail {
   id: string;
   anlass: string;
@@ -76,7 +73,6 @@ const OFFENE = z.array(
     anhang: ANHANG.nullable(),
   }),
 );
-const GEFUNDENE = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
 const ABGELEGTE = z.array(z.object({ zu_alarmieren: z.boolean() }));
 const ALARMIERTE = z.array(z.object({ id: z.string(), tenant_id: z.string(), anlass: z.string() }));
 
@@ -111,21 +107,18 @@ const ABLEGEN_SQL = `UPDATE kundenmail
   ) vorher
   WHERE kundenmail.id = vorher.id RETURNING vorher.zu_alarmieren`;
 const ENTFALLEN_SQL = "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND id = $2 AND entfallen_at IS NOT NULL";
-const IST_OFFEN = "versendet_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL";
-const NAECHSTE_SUCHEN_SQL = `SELECT id::text, tenant_id FROM kundenmail
-  WHERE ${IST_OFFEN} AND zustellung_ab <= $1 ORDER BY zustellung_ab, kundenmail.id LIMIT 1`;
 const RESERVIEREN_SQL = `UPDATE kundenmail
   SET zustellung_ab = $3::timestamptz + LEAST(
     GREATEST($3::timestamptz - freigegeben_at, interval '${KLEINSTER_ABSTAND}'),
     interval '${GROESSTER_ABSTAND}'
   )
-  WHERE tenant_id = $1 AND id = $2 AND ${IST_OFFEN} AND zustellung_ab <= $3
+  WHERE tenant_id = $1 AND id = $2 AND ${KUNDENMAIL_OFFEN} AND zustellung_ab <= $3
   RETURNING id::text, anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, daten, empfaenger, betreff, text, html, anhang`;
 const FESTSCHREIBEN_SQL = `UPDATE kundenmail SET empfaenger = $3, betreff = $4, text = $5, html = $6, anhang = $7
   WHERE tenant_id = $1 AND id = $2 AND text IS NULL`;
 const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $3, anbieter_kennung = $4 WHERE tenant_id = $1 AND id = $2";
 
-const IST_UEBERFAELLIG = `${IST_OFFEN} AND alarmiert_at IS NULL AND freigegeben_at <= $3::timestamptz - interval '${ALARM_NACH}'`;
+const IST_UEBERFAELLIG = `${KUNDENMAIL_OFFEN} AND alarmiert_at IS NULL AND freigegeben_at <= $3::timestamptz - interval '${ALARM_NACH}'`;
 const UEBERFAELLIGE = {
   name: "kundenmail überfällig",
   suche: `SELECT id::text, tenant_id FROM kundenmail WHERE ${IST_UEBERFAELLIG}`,
@@ -140,7 +133,7 @@ const ABGELAUFENE = {
 };
 
 type Mail = Pick<OffeneKundenmail, "id" | "tenantId">;
-type Ueberfaellig = Pick<OffeneKundenmail, "id" | "tenantId" | "anlass">;
+export type Ueberfaellig = Pick<OffeneKundenmail, "id" | "tenantId" | "anlass">;
 
 export interface Festgeschrieben {
   empfaenger: string;
@@ -204,7 +197,7 @@ export async function kundenmailEintragen(client: Verbindung, auftrag: Kundenmai
   ]);
 }
 
-export function makeKundenmailAblage(runner: Runner<[client: Verbindung]>): KundenmailAblage {
+export function makeKundenmailAblage(runner: Laeufer): KundenmailAblage {
   const laeufer = { runner, schreiber: runner };
   const beimKunden = (tenantId: string, sql: string, werte: unknown[]) =>
     runner.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => (await client.query(sql, [tenantId, ...werte])).rows));
@@ -222,9 +215,8 @@ export function makeKundenmailAblage(runner: Runner<[client: Verbindung]>): Kund
       return (await beimKunden(tenantId, ENTFALLEN_SQL, [id])).length > 0;
     },
     async naechsteOffene(jetzt) {
-      const suchen = async () => GEFUNDENE.parse(await liesUeberAlleKunden(runner, NAECHSTE_SUCHEN_SQL, { werte: [jetzt] }))[0];
-      for (let gefunden = await suchen(); gefunden; gefunden = await suchen()) {
-        const [reserviert] = OFFENE.parse(await beimKunden(gefunden.tenant_id, RESERVIEREN_SQL, [gefunden.id, jetzt]));
+      for (let gefunden = await naechsteKundenmail(runner, jetzt); gefunden; gefunden = await naechsteKundenmail(runner, jetzt)) {
+        const [reserviert] = OFFENE.parse(await beimKunden(gefunden.tenantId, RESERVIEREN_SQL, [gefunden.id, jetzt]));
         if (reserviert) return alsOffene(reserviert);
       }
       return null;
