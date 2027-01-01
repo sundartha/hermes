@@ -54,7 +54,7 @@ type Warner = Pick<Console, "warn">;
 interface Abgleich {
   accounts: Konten;
   workos: Nutzerverwaltung;
-  apply?: boolean;
+  apply: boolean;
   logger?: Warner;
 }
 
@@ -129,7 +129,7 @@ async function reconcileTenant({ tenant, accounts, workos, apply, logger, report
   if (apply) await accounts.setIdpSubject(tenant.tenantId, anchor.sub);
 }
 
-export async function reconcileOrphanAccounts({ accounts, workos, apply = false, logger = console }: Abgleich): Promise<Bericht> {
+export async function reconcileOrphanAccounts({ accounts, workos, apply, logger = console }: Abgleich): Promise<Bericht> {
   const tenants = groupByTenant(await accounts.accountsForOrphanReconcile());
   const report: Bericht = { apply, scanned: tenants.length, dropped: [], alive: [], keptLast: [], anchors: [], errors: [] };
   const gemessenesWorkos = umhuelleAnbieter("workos", workos);
