@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const pruefe = regelMeldungen("hermes-speicher/ohne-kopie");
-const SPEICHER = ["src/store/pg.js", "src/store/zustand/mandant.ts", "src/anrufdaten/rueckfrage.ts"];
+const SPEICHER = ["src/store/pg.js", "src/store/zustand/mandant.ts", "src/kundendaten/handy-verbinden.ts", "src/anrufdaten/rueckfrage.ts"];
 const AUSSERHALB = ["src/boot.js", "test/helpers/inbound-router-harness.js"];
 const MELDUNG = /Datenbank ist der einzige Ort für Kundendaten/;
 const VERBOTEN = [
@@ -36,8 +36,7 @@ const QUELLTEXT = FAELLE.map(({ name, form }, zeile) => `${FORMEN[form](name, ze
 const VERBOTENE_FAELLE = VERBOTEN.flatMap((name) => Object.keys(FORMEN).map((form) => `${name} als ${form}`));
 
 async function gemeldeteFaelle(datei) {
-  const gefunden = await pruefe(datei, QUELLTEXT);
-  const zeilen = gefunden.filter((meldung) => MELDUNG.test(meldung.message)).map((meldung) => meldung.line);
+  const zeilen = (await pruefe(datei, QUELLTEXT)).filter((meldung) => MELDUNG.test(meldung.message)).map((meldung) => meldung.line);
   return [...new Set(zeilen)].sort((links, rechts) => links - rechts).map((zeile) => FAELLE[zeile - 1]).map(({ name, form }) => `${name} als ${form}`);
 }
 

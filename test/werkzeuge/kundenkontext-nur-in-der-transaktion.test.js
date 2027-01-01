@@ -15,24 +15,22 @@ const DATEIEN = [
   "src/store/nutzung-pg.js",
   "src/store/zustand/mandant.ts",
   "src/db/migrate.js",
+  "src/kundendaten/handy-verbinden.ts",
 ];
 const MELDUNG = /Kundenkontext.*nur innerhalb der Transaktion/;
 const FUER_DIE_SITZUNG = "export const K = `SELECT set_config('app.current_tenant', $1, false)`;\n";
 const FUER_DIE_SITZUNG_IN_ANFUEHRUNG = "export const K = \"SELECT set_config('app.current_tenant', $1, false)\";\n";
 const FUER_DIE_TRANSAKTION = "export const K = `SELECT set_config('app.current_tenant', $1, true)`;\n";
 
-async function meldungen(datei, quelltext) {
-  const gefunden = await pruefe(datei, quelltext);
-  return gefunden.filter((meldung) => MELDUNG.test(meldung.message));
-}
+const meldungen = async (datei, quelltext) => (await pruefe(datei, quelltext)).filter((meldung) => MELDUNG.test(meldung.message));
 
-test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist im ganzen Speicher, in den Anrufdaten und in der Migration rot", async () => {
+test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist im ganzen Speicher, in den Kundendaten, in den Anrufdaten und in der Migration rot", async () => {
   for (const datei of DATEIEN) {
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG)).length, 1, `${datei}: Vorlage`);
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG_IN_ANFUEHRUNG)).length, 1, `${datei}: Zeichenkette`);
   }
 });
 
-test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt im Speicher, in den Anrufdaten und in der Migration erlaubt", async () => {
+test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt im Speicher, in den Kundendaten, in den Anrufdaten und in der Migration erlaubt", async () => {
   for (const datei of DATEIEN) assert.deepEqual(await meldungen(datei, FUER_DIE_TRANSAKTION), [], datei);
 });

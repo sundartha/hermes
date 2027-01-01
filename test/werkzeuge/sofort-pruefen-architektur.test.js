@@ -81,7 +81,11 @@ const KARTE_KLEIN = {
   altlast: [],
 };
 const KARTE_BESTAND = { ...KARTE_KLEIN, javascriptBestand: ["src/anrufe/a.js", "src/i18n/index.js", "src/i18n/intern.js", "src/store/eingang.js", "src/store/intern.js"] };
-const STORE = { "src/store/eingang.js": "export const STORE = 1;\n", "src/store/intern.js": "export const INTERN = 1;\n" };
+const STORE = {
+  "src/store/eingang.js": "export const STORE = 1;\n",
+  "src/store/intern.js": "export const INTERN = 1;\n",
+  "src/kundendaten/eingang.ts": "export function macheKundendaten() {\n  return {};\n}\n",
+};
 const AM_EINGANG_VORBEI = 'import { INTERN } from "../store/intern.js";\n\nexport const WERT = INTERN;\n';
 const SAUBER = 'import { STORE } from "../store/eingang.js";\n\nexport const WERT = STORE;\n';
 const KARTE_SPEICHER = {

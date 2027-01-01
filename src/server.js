@@ -2,6 +2,7 @@ import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as speicher from "./store/eingang.js";
+import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten } from "./anrufdaten/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
@@ -64,8 +65,7 @@ import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
-
-const store = { ...speicher, ...anrufdaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

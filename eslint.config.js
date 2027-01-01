@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const SPEICHER_ORDNER = ["store", "anrufdaten"];
+const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten"];
 const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "billing", "queue", "worker", "nummern", "consult", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
@@ -53,7 +53,7 @@ const quellDateienIn = (ordner) =>
     .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
     .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
 const I18N_DATEIEN = quellDateienIn("src/i18n/");
-const SPEICHER_DATEIEN = SPEICHER_ORDNER.flatMap((ordner) => quellDateienIn(`src/${ordner}/`));
+const SPEICHER_DATEIEN = ["src/store/", "src/anrufdaten/"].flatMap(quellDateienIn);
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
 const WORT_NUR_IN_EINTRAEGE = [
   {
@@ -282,7 +282,10 @@ const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
   speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
-  dazu: [{ datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" }],
+  dazu: [
+    { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
+    { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
+  ],
 };
 const ABLEHNUNGS_TABELLE = {
   datei: "src/i18n/mcp-denial-texts.ts",
