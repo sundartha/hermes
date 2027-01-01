@@ -68,8 +68,7 @@ interface Speicher {
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
-  getCall?: (callId: string) => Anruf | null | undefined;
-  leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
+  leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
 }
 
 interface Konfiguration extends AlarmConfig {
@@ -161,10 +160,6 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   const detail = capacityDetail(call.failureReason);
   if (detail) metrics.logCallCapacity({ detail });
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
-}
-
-async function leseAnruf(store: Speicher, callId: string): Promise<Anruf | null | undefined> {
-  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
 }
 
 async function versucheErschoepft(store: Speicher, callId: string): Promise<boolean> {
@@ -259,7 +254,7 @@ function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: 
   }
 
   return async function ergebnisErstellen(callId: string, { auswertbar }: { auswertbar: boolean }): Promise<void> {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCallUngebunden(callId);
     if (!call) return;
     const kunde = await store.tenantContext(call.tenantId);
     const imPosteingang = qualifiesAsInboxEntry(call, kunde.settings);

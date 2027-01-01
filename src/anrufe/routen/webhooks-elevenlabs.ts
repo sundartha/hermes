@@ -87,9 +87,7 @@ type Anruf = Pick<
 
 interface Speicher {
   aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: string): Promise<Anruf[]>;
-  getCall(callId: string): Anruf | null | undefined;
-  leseCall?(callId: string): Promise<Anruf | null | undefined>;
-  attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
+  leseCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
 }
@@ -250,15 +248,9 @@ async function klingelWegBedient(
   return true;
 }
 
-async function leseOderAnhaengen(
-  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
-  callId: string,
-): Promise<Anruf | null | undefined> {
-  if (store.leseCall) {
-    const gelesen = await store.leseCall(callId);
-    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
-  }
-  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+async function leseAktiven(store: Pick<Speicher, "leseCall">, callId: string): Promise<Anruf | null> {
+  const gelesen = await store.leseCall(callId);
+  return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
 }
 
 async function boundCallFor({
@@ -281,7 +273,7 @@ async function boundCallFor({
     urteil === TENANT_TOKEN_VERDICT.PASSEND ||
     (urteil === TENANT_TOKEN_VERDICT.FEHLT && config.voice.elevenLabsTenantTokenRequired !== true);
   if (!zugelassen) return { call: null, logGrund: `mandant_${urteil}`, callId: call.id };
-  const angehaengt = await leseOderAnhaengen(store, call.id);
+  const angehaengt = await leseAktiven(store, call.id);
   if (!angehaengt) return { call: null, logGrund: "kein_laufender_anruf", callId: call.id };
   return { call: angehaengt, logGrund: null, callId: call.id };
 }

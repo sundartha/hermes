@@ -23,7 +23,6 @@ interface Speicher {
   kundeMitAbo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "ownerName"> & { settings: unknown; aboLesung: Pick<AboLesung, "abo" | "felder"> }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
-  getCall: (id: string | undefined) => unknown;
   anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<GespeicherterAnruf | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }

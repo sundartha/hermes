@@ -279,7 +279,7 @@ export function speicherBereiche(speicher) {
       numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
     },
     gespraech: {
-      getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
+      getCall: async (callId) => speicher.leseCall(callId),
     },
     recherche: {
       finishCallLookup: async (callId, laufnummer, eingabe) =>

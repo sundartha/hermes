@@ -43,20 +43,15 @@ interface VorspannAbhaengigkeiten {
   bei: (treffer: Treffer) => Promise<unknown>;
 }
 
-function leseAnruf(store: FristenLaufAbhaengigkeiten["store"], callId: string) {
-  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
-}
-
 async function nochBewacht(store: FristenLaufAbhaengigkeiten["store"], callId: string): Promise<boolean> {
-  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await leseAnruf(store, callId))?.status === ANRUF_AKTIV;
+  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await store.leseCallUngebunden(callId))?.status === ANRUF_AKTIV;
 }
 
 interface FristenLaufAbhaengigkeiten {
   store: {
     faelligeFristen: (anfrage: { art: string; limitJeMandant: number; leaseMs: number }) => Promise<Treffer[]>;
-    getCall?: (callId: string) => Anruf | null | undefined;
     anrufHierBewacht?: (callId: string) => boolean;
-    leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
+    leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
     setzeUebergabeFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
@@ -164,7 +159,7 @@ export function makeFristenLauf({
   }
 
   const nichtAbgehobenAusgehend = async ({ callId }: Treffer): Promise<boolean> => {
-    const call = await leseAnruf(store, callId);
+    const call = await store.leseCallUngebunden(callId);
     return call?.direction === "outbound" && !call.answeredAt;
   };
 

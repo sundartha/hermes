@@ -179,8 +179,6 @@ export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBacken
 
 export const withStoreLock = macheSpeicherSperre();
 
-export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
-
 const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
 
 export const stripeAbgleich = {
