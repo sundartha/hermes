@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf, NUTZUNG_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import type { Laeufer, Verbindung } from "./typen.ts";
@@ -8,6 +8,8 @@ import type { Laeufer, Verbindung } from "./typen.ts";
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
 const PUNKTE_SQL = `SELECT * FROM action_item WHERE tenant_id = $1 ORDER BY seq DESC`;
+const MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", reason, at FROM notification
+  WHERE tenant_id = $1 ORDER BY seq DESC`;
 const ansichtFelder = (spalten: readonly string[]): string => `SELECT ${spalten.map((spalte) => `c.${spalte}`).join(", ")},
   CASE WHEN c.status = '${ANRUF_AKTIV}' THEN (SELECT json_agg(json_build_object(
       'call_id', s.call_id, 'role', s.role, 'text', s.text, 'at', s.at) ORDER BY s.id)
@@ -37,10 +39,14 @@ const ANSICHTEN = z.array(
     meldungen: z.array(ZEILE_MIT_FOLGE).nullish(),
   }),
 );
+const MELDUNGEN = z.array(
+  z.object({ id: z.string(), title: z.unknown(), body: z.unknown(), callId: z.unknown(), reason: z.unknown(), at: z.unknown() }),
+);
 const ANZAHL = z.tuple([z.object({ anzahl: z.number() })]);
 
 type Zeile = z.infer<typeof ZEILE>;
 type ZeileMitFolge = z.infer<typeof ZEILE_MIT_FOLGE>;
+type Meldung = z.infer<typeof MELDUNGEN>[number];
 type Ansicht = z.infer<typeof ANSICHTEN>[number];
 
 type ZeilenZuAnrufen = (anrufe: unknown[], segmente: unknown[], punkte: unknown[]) => GespeicherterAnruf[];
@@ -65,21 +71,13 @@ interface AnrufeMitAufgaben {
   actionItems: Aufgabe[];
 }
 
-interface Meldung {
-  id: string;
-  title: unknown;
-  body: unknown;
-  callId: unknown;
-  reason: unknown;
-  at: unknown;
-}
-
 interface AnrufeFuerAnsicht extends AnrufeMitAufgaben {
   notifications: Meldung[];
 }
 
 interface AnrufExport {
   lies: (tenantId: string) => Promise<AnrufeMitAufgaben>;
+  meldungen: (tenantId: string) => Promise<Meldung[]>;
   zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
   fuerAnsicht: (tenantId: string, optionen?: { hoechstens?: number }) => Promise<AnrufeFuerAnsicht>;
   einzelnFuerAnsicht: (tenantId: string, kennung: string) => Promise<GespeicherterAnruf | null>;
@@ -119,6 +117,10 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten }: Ab
         const punkte = ZEILEN.parse((await client.query(PUNKTE_SQL, [tenantId])).rows);
         return mitAufgaben(anrufe, segmente, punkte);
       }),
+    meldungen: (tenantId: string) =>
+      runner.withClient((client) =>
+        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => MELDUNGEN.parse((await client.query(MELDUNGEN_SQL, [tenantId])).rows)),
+      ),
     zaehleSeit: (tenantId: string, seitIso: string) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);

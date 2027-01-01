@@ -1,6 +1,7 @@
 import { macheAnrufAnlegen, macheAnrufdaten } from "../../src/anrufdaten/eingang.ts";
 import { macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
+import { machePosteingangsdaten } from "../../src/posteingang/eingang.ts";
 import { macheSchreibstand, makePgStore } from "../../src/store/pg.js";
 import { anrufZaehlen } from "../../src/store/eingang.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -86,11 +87,13 @@ export async function openPgStoreWithoutMigration(runner, expected) {
   await store.init();
   const { nachLaufendenSchreibern } = store;
   const verbindungen = { lesend: runner, schreibend: schreibstand.schreibvorgaenge.laeufer(runner), nachLaufendenSchreibern };
+  const anrufdaten = macheAnrufdaten({ ...verbindungen, ...schreibstand });
   return {
     ...store,
     ...macheKundendaten(verbindungen),
-    ...macheAnrufdaten({ ...verbindungen, ...schreibstand }),
+    ...anrufdaten,
     ...macheAnrufAnlegen({ runner, schreiber: verbindungen.schreibend, ...schreibstand, anrufZaehlen }),
+    ...machePosteingangsdaten({ ...verbindungen, ...anrufdaten }),
     ...macheAbrechnungsdaten({ runner }),
   };
 }

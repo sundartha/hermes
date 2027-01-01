@@ -212,7 +212,7 @@
     },
     {
       "baustein": "posteingang",
-      "zweck": "Posteingang und Zusammenfassungen nach dem Anruf. Den Abruf liest `src/posteingang/abruf-sql.ts`; die Gesehen-Marke am Anruf schreibt `src/anrufdaten`. `machePosteingangsdaten` in `src/posteingang/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/posteingang/eingang.ts`.",
+      "zweck": "Posteingang und Zusammenfassungen nach dem Anruf. Den Abruf liest `src/posteingang/abruf-sql.ts`; Aufgaben und Meldungen (Tabellen `action_item` und `notification`) schreibt `src/posteingang/aufgaben-sql.ts`. Gesehen-Marke und Zusammenfassung am Anruf schreibt `src/anrufdaten`, dort liegen auch Aufbewahrung, Kundenlöschung und Export. `machePosteingangsdaten` in `src/posteingang/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/posteingang/eingang.ts`.",
       "quellen": [
         "src/posteingang/",
         "src/routes/api-inbox.ts"
@@ -328,7 +328,7 @@
           "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         }
       ],
-      "nutzt": ["abrechnung"],
+      "nutzt": ["abrechnung", "posteingang"],
       "fachlogik": [
         "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraech-auswerten|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",

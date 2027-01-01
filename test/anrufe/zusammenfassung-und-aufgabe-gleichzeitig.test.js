@@ -121,3 +121,39 @@ test(
     }
   },
 );
+
+test(
+  "Schließen zwei Server dieselbe Zusammenfassung gleichzeitig ab, gilt die erste, und der zweite erhält false und hinterlässt keine Aufgabe",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
+    const db = await echteDatenbankMitRolle(t);
+    const sperren = await sperrAenderungen(t, db.adresse);
+    const pool = new pg.Pool({ connectionString: db.adresse });
+    pool.on("error", () => {});
+    const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+    await verwaltung.connect();
+    const sql = (text, werte) => verwaltung.query(text, werte);
+    const abschliessen = (server, callId, { summary, aufgabe }) =>
+      verfolge(server.zusammenfassungAbschliessen(callId, { summary, result: null, actionItems: [aufgabe], imPosteingang: false }));
+    try {
+      const serverA = await oeffneSpeicher(pool);
+      await seedeMandant(sql, MANDANT);
+      const serverB = await oeffneSpeicher(pool);
+      const callId = await beendeterAnruf(serverA);
+
+      await sql(AUFGABEN_SPERRE_DES_ANRUFS_SQL, [callId]);
+      const erste = abschliessen(serverA, callId, { summary: ZUSAMMENFASSUNG, aufgabe: AUFGABE_ZUSAMMENFASSUNG });
+      await warteBis(t, { quellen: [sperren, erste.ereignisse] }, async () => erste.fertig || (await wartendeAufSperre(sql)) === 1);
+      const zweite = abschliessen(serverB, callId, { summary: "Zweite Bewertung.", aufgabe: "Aufgabe der zweiten Bewertung" });
+      await warteBis(t, { quellen: [sperren, zweite.ereignisse] }, async () => zweite.fertig || (await wartendeAufSperre(sql)) === 2);
+      await sql(AUFGABEN_FREIGABE_SQL, [callId]);
+
+      assert.deepEqual(await Promise.all([erste.ergebnis, zweite.ergebnis]), [{ wert: true }, { wert: false }]);
+      assert.deepEqual((await sql(STAND_SQL, [callId])).rows[0], { summary: ZUSAMMENFASSUNG, zeilen: 0, aufgaben: [AUFGABE_ZUSAMMENFASSUNG] });
+    } finally {
+      await verwaltung.end();
+      await pool.end();
+    }
+  },
+);

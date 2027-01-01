@@ -250,7 +250,11 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
   const anrufdaten = macheAnrufdaten({ ...verbindungen, ...schreibstand, nachLaufendenSchreibern });
   const anrufAnlegen = macheAnrufAnlegen({ runner: leseVerbindung, schreiber: schreibVerbindung, ...schreibstand, anrufZaehlen });
   const rueckfragedaten = macheRueckfragedaten({ lesend: leseVerbindung });
-  const posteingangsdaten = machePosteingangsdaten({ ...verbindungen, posteingangGesehen: anrufdaten.posteingangGesehen });
+  const posteingangsdaten = machePosteingangsdaten({
+    ...verbindungen,
+    posteingangGesehen: anrufdaten.posteingangGesehen,
+    zusammenfassungSchreiben: anrufdaten.zusammenfassungSchreiben,
+  });
   const kennungLesen = kennung === undefined ? eigeneKennung : async () => kennung;
   const nummerndaten = macheNummerndaten({
     ...speicher,
