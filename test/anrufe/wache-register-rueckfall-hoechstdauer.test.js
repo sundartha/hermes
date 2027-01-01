@@ -413,12 +413,12 @@ test("Wache-Register (9): beendet diese Instanz einen Anruf über endCallRecord,
   assert.equal((await zeile(db, mitEnde.id)).status, "completed");
 });
 
-test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt dessen eigener Anruf das Register; ein Anruf eines anderen Mandanten bleibt bewacht und gebunden", async () => {
+test("Wache-Register (10): werden die Anrufe eines Mandanten gelöscht, verlässt dessen eigener Anruf das Register; ein Anruf eines anderen Mandanten bleibt bewacht und gebunden", async () => {
   const geloescht = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ZWEITER_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
   await store.persistCall(geloescht.id);
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(geloescht.id), true);
-  await kundendaten.eraseTenantData(ZWEITER_MANDANT);
+  await store.anrufeDesKundenLoeschen(ZWEITER_MANDANT);
   assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
   assert.equal(bewachteKennungen().includes(geloescht.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");

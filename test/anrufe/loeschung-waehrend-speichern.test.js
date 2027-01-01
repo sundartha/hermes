@@ -117,7 +117,7 @@ async function loescheWaehrendDesSchreibens(t, { schreiber, loescher, callId, sq
   await sql(VOR_DEM_SCHREIBEN_SQL);
   const schreiben = verfolge(trageBetragNach(schreiber, callId, "49.90"));
   await haeltAn(t, { sql, sperren });
-  const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
+  const loeschung = verfolge(loescher.anrufeDesKundenLoeschen(MANDANT.id));
   await fertigOderBlockiert(t, { sql, sperren }, loeschung);
   await gibFrei();
   const entfernt = await loeschung.ergebnis;
@@ -158,7 +158,7 @@ test(
   async (t) => {
     await mitBeendetemAnruf(t, async ({ schreiber, loescher, callId, sql, sperren, gibFrei }) => {
       await sql(NACH_DEM_LOESCHEN_SQL);
-      const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
+      const loeschung = verfolge(loescher.anrufeDesKundenLoeschen(MANDANT.id));
       await haeltAn(t, { sql, sperren });
       const schreiblauf = verfolge(trageBetragNach(schreiber, callId, "49.90"));
       await fertigOderBlockiert(t, { sql, sperren }, schreiblauf);

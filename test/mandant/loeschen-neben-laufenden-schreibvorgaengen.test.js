@@ -91,7 +91,7 @@ const IM_POSTEINGANG = [
 ];
 
 const LOESCHWEGE = [
-  { name: "seiner Daten", loesche: ({ store }, tenantId) => store.eraseTenantData(tenantId) },
+  { name: "seiner Daten", loesche: ({ store }, tenantId) => store.anrufeDesKundenLoeschen(tenantId) },
   { name: "seines Kontos", loesche: ({ store }, tenantId) => store.kontoLoeschen(tenantId, GESPERRT_SEIT) },
 ];
 
@@ -139,13 +139,13 @@ test("Löschen eines Kunden neben laufenden Schreibvorgängen", ZEITGRENZE, asyn
   const loeschende = await andereInstanz(lage);
   const sperren = await sperrAenderungen(t, lage.db.adresse);
 
-  await t.test("Speichert ein Kunde gerade seine private Nummer, während er seine Daten löschen lässt, ist die Nummer danach gelöscht", FALL_GRENZE, async (unterfall) => {
+  await t.test("Speichert ein Kunde gerade seine private Nummer, während sie auf einer anderen Instanz gelöscht wird, ist die Nummer danach gelöscht", FALL_GRENZE, async (unterfall) => {
     const tenantId = await neuerKunde(lage);
     await anruferImFenster(lage.store, tenantId, "+4915112349999");
     const halt = halteAn(/^COMMIT$/);
     const speichern = lage.store.handyBestaetigen(tenantId, "+4915112349999");
     await bisAngehalten(halt, speichern);
-    const geloescht = loeschende.store.eraseTenantData(tenantId);
+    const geloescht = loeschende.store.privateNummerLoeschen(tenantId);
     try {
       await fertigOderAnSperre(unterfall, sperren, geloescht);
     } finally {

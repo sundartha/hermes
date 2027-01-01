@@ -36,7 +36,7 @@ test("Mandant loeschen: Anrufe nur einer anderen Instanz verschwinden aus der Da
   await anrufEinfuegen(db, { tenantId: BOOTSTRAP_TENANT_ID, id: "call_andere_instanz", texte: ["eins", "zwei", "drei"] });
   await anrufEinfuegen(db, { tenantId: OTHER, id: "call_fremd", texte: ["bleibt"] });
 
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  const removed = await store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
 
   assert.equal(removed.calls, 2);
   assert.equal(removed.transcriptSegments, 4);
@@ -56,7 +56,7 @@ test("Mandant loeschen: verweigert die Datenbank das Loeschen, meldet Hermes den
   await anrufEinfuegen(db, { tenantId: BOOTSTRAP_TENANT_ID, id: "call_bleibt", texte: ["eins", "zwei"] });
   await loeschenVerbieten(db);
 
-  await assert.rejects(() => store.eraseTenantData(BOOTSTRAP_TENANT_ID), /verboten/);
+  await assert.rejects(() => store.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID), /verboten/);
 
   assert.equal(await anzahl(db, "call", BOOTSTRAP_TENANT_ID), 1);
   assert.equal(await anzahl(db, "transcript_segment", BOOTSTRAP_TENANT_ID), 2);

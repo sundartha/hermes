@@ -156,7 +156,7 @@ test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt", async (
 test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere Instanz kennt", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Nummer +4915112345678 anrufen", "todo");
-  const removed = await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  const removed = await b.anrufeDesKundenLoeschen(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 1);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });

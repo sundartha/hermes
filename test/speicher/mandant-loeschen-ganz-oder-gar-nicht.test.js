@@ -72,11 +72,11 @@ async function verbieten(db, tabelle) {
 const erlauben = (db, tabelle) => db.exec(`DROP TRIGGER ${tabelle}_gesperrt ON ${tabelle};`);
 
 for (const tabelle of ["notification", "action_item"]) {
-  test(`scheitert das Loeschen von ${tabelle}, lehnt eraseTenantData ab und Anruf, beide Transkriptzeilen, Aktionspunkt und Benachrichtigung des Mandanten bleiben`, async () => {
+  test(`scheitert das Loeschen von ${tabelle}, lehnt anrufeDesKundenLoeschen ab und Anruf, beide Transkriptzeilen, Aktionspunkt und Benachrichtigung des Mandanten bleiben`, async () => {
     const { db, store } = await vorbereiten();
     await verbieten(db, tabelle);
 
-    await assert.rejects(store.eraseTenantData(KUNDE), /verboten/, `scheitert ${tabelle}, muss eraseTenantData mit dem Fehler ablehnen`);
+    await assert.rejects(store.anrufeDesKundenLoeschen(KUNDE), /verboten/, `scheitert ${tabelle}, muss anrufeDesKundenLoeschen mit dem Fehler ablehnen`);
 
     assert.deepEqual(
       await bestand(db, KUNDE),
@@ -89,11 +89,11 @@ for (const tabelle of ["notification", "action_item"]) {
   test(`nach gescheitertem Loeschen von ${tabelle} und behobener Ursache loescht ein zweiter Lauf alles und meldet calls=1 und transcriptSegments=2`, async () => {
     const { db, store } = await vorbereiten();
     await verbieten(db, tabelle);
-    await assert.rejects(store.eraseTenantData(KUNDE), /verboten/);
+    await assert.rejects(store.anrufeDesKundenLoeschen(KUNDE), /verboten/);
     await erlauben(db, tabelle);
     await kontext(db, BOOTSTRAP_TENANT_ID);
 
-    const removed = await store.eraseTenantData(KUNDE);
+    const removed = await store.anrufeDesKundenLoeschen(KUNDE);
 
     assert.equal(removed.calls, 1, "der zweite Lauf muss den noch vorhandenen Anruf zaehlen, nicht 0");
     assert.equal(removed.transcriptSegments, 2, "der zweite Lauf muss die noch vorhandenen Transkriptzeilen zaehlen, nicht 0");
@@ -105,7 +105,7 @@ for (const tabelle of ["notification", "action_item"]) {
 test("im Erfolgsfall unter einer Rolle ohne RLS-Umgehung und fremdem Kontext ist der Mandant ganz weg, der andere unveraendert, die Zaehlung stimmt", async () => {
   const { db, store } = await vorbereiten();
 
-  const removed = await store.eraseTenantData(KUNDE);
+  const removed = await store.anrufeDesKundenLoeschen(KUNDE);
 
   assert.equal(removed.calls, 1);
   assert.equal(removed.transcriptSegments, 2);
@@ -128,7 +128,7 @@ const runnerMitAbrissBeimZuruecknehmen = (db, verworfen) => mitSchritten({
     ),
 });
 
-test("scheitert nach gescheitertem Loeschen auch das Zuruecknehmen, wird die Verbindung verworfen und eraseTenantData lehnt mit dem urspruenglichen Fehler ab", async () => {
+test("scheitert nach gescheitertem Loeschen auch das Zuruecknehmen, wird die Verbindung verworfen und anrufeDesKundenLoeschen lehnt mit dem urspruenglichen Fehler ab", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const verworfen = [];
   const store = makePgStore(runnerMitAbrissBeimZuruecknehmen(db, verworfen));
@@ -137,7 +137,7 @@ test("scheitert nach gescheitertem Loeschen auch das Zuruecknehmen, wird die Ver
   await kontext(db, BOOTSTRAP_TENANT_ID);
   await verbieten(db, "notification");
 
-  await assert.rejects(store.eraseTenantData(KUNDE), /verboten/);
+  await assert.rejects(store.anrufeDesKundenLoeschen(KUNDE), /verboten/);
 
   assert.equal(verworfen.length, 1, "scheitert das Zuruecknehmen, muss die Verbindung verworfen werden, statt mit offener Transaktion in den Pool zu gehen");
   assert.match(verworfen[0].message, /abgerissen/);

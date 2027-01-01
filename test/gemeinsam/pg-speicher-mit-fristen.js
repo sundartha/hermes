@@ -9,7 +9,6 @@ export async function pgSpeicherMitAbfrageFristen() {
       await store.schreibvorgaengeAbwarten();
       return fristen.setzeAbfrage(anfrage);
     },
-    fortschreibeFehlerserie: (anfrage) => fristen.fortschreibeFehlerserie(anfrage),
   });
   return store;
 }
