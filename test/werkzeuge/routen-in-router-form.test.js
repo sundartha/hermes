@@ -8,6 +8,7 @@ const meldungen = regelMeldungen("no-restricted-syntax");
 for (const datei of [
   "src/anrufe/routen/api-read.ts",
   "src/betrieb/routen/intern-status.ts",
+  "src/billing/routen/api-billing.ts",
   "src/kundenkonto/routen/api-onboard.ts",
   "src/mcp/routen/mcp.ts",
   "src/posteingang/routen/api-inbox.ts",

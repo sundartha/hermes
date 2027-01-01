@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { makeStripeWebhookRoute } from "../../src/billing/routen/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kundenzustandAus } from "../../src/billing/kundenzustand.ts";
