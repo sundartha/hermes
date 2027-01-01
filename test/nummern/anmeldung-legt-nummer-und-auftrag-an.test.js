@@ -162,11 +162,14 @@ const ZEITZONE_USA = `UPDATE tenant SET timezone = 'America/New_York' WHERE id =
 const nummerDesKunden = (umgebung) =>
   umgebung.anlegen({ numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "active", e164: E164 }] });
 const mandantIst = (status) => (umgebung) => umgebung.ausfuehren(`UPDATE tenant SET status = '${status}' WHERE id = '${MANDANT}'`);
+const zahlenderKunde = (gesperrtSeit) => (umgebung) =>
+  umgebung.ausfuehren(`UPDATE tenant SET status = 'suspended', abo_zustand = 'aktiv', suspended_at = ${gesperrtSeit} WHERE id = '${MANDANT}'`);
 
 const ABLEHNUNGEN = [
   ["der Kunde schon seine Nummer hat", nummerDesKunden, { status: 409, error: "tenant_cap" }],
   ["der Kunde gesperrt ist", mandantIst("suspended"), { status: 403, error: "tenant_inactive" }],
   ["der Kunde geschlossen ist", mandantIst("closed"), { status: 403, error: "tenant_inactive" }],
+  ["der Betreiber den zahlenden Kunden gesperrt hat", zahlenderKunde("'2026-12-01T08:00:00.000Z'"), { status: 403, error: "tenant_inactive" }],
 ];
 
 for (const [grund, vorbereiten, abgelehnt] of ABLEHNUNGEN) {
@@ -183,6 +186,18 @@ for (const [grund, vorbereiten, abgelehnt] of ABLEHNUNGEN) {
     assert.deepEqual(await umgebung.lesen(KUNDENDATEN), [KUNDE_IN_DEN_USA]);
   });
 }
+
+test("Hat der Kunde bezahlt, ist aber noch nicht freigeschaltet, gelingt seine Anmeldung, und er bekommt genau eine Nummer", async (t) => {
+  const umgebung = await aufbau(t);
+  await zahlenderKunde("NULL")(umgebung);
+  const a = await umgebung.server();
+
+  const angemeldet = await a.anmelden();
+  await a.abarbeiten();
+
+  assert.equal(angemeldet.status, 200, JSON.stringify(angemeldet));
+  await eineGekaufteNummer(umgebung, angemeldet);
+});
 
 test("Lassen sich die Kundendaten bei der Anmeldung nicht schreiben, bleibt keine Nummer zurueck, und die naechste Anmeldung schreibt sie und kauft genau eine", async (t) => {
   const umgebung = await aufbau(t);
