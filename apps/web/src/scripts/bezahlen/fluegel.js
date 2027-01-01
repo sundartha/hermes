@@ -1,12 +1,11 @@
 import { folgeBenutzung } from "./benutzung.js";
 
 const ZIELE = "#kauf :is(input, button, .knopf, #zahlungsfeld)";
-const RECHTS_IST_PLATZ = "#email, #zahlungsfeld, #gutscheinEinloesen, #gutscheinEntfernen";
+const RECHTS_IST_PLATZ = "#anderesKonto, #email, #zahlungsfeld, #gutscheinEinloesen, #gutscheinEntfernen";
 
 const NEIGUNG = { logo: -8, links: 6, rechts: 10, unterwegs: 24 };
 const HALB = 0.5;
-const BREITEN_NEBEN_DEM_ZIEL = 0.6;
-const BREITEN_UNTER_SEINER_OBERKANTE = 0.25;
+const BREITEN_NEBEN_DEM_ZIEL = { links: 1.2, rechts: 1 };
 const BREITEN_BIS_ZUM_RAND = 0.85;
 
 const SCHEITEL = 0.55;
@@ -43,14 +42,14 @@ function platzImLogo() {
 
 function platzAn(element) {
   if (element === nest) return platzImLogo();
-  const { left, right, top } = element.getBoundingClientRect();
+  const { left, right, top, bottom } = element.getBoundingClientRect();
   const breite = flieger.offsetWidth;
-  const daneben = breite * BREITEN_NEBEN_DEM_ZIEL;
   const bisZumRand = breite * BREITEN_BIS_ZUM_RAND;
   const { oben, unten } = sichtfeld();
-  const hoehe = Math.max(oben + bisZumRand, Math.min(unten - bisZumRand, top + breite * BREITEN_UNTER_SEINER_OBERKANTE));
-  if (element.matches(RECHTS_IST_PLATZ)) return { links: right + daneben, oben: hoehe, neigung: NEIGUNG.rechts };
-  return { links: left - daneben, oben: hoehe, neigung: NEIGUNG.links };
+  const sichtbareMitte = (Math.max(top, oben) + Math.min(bottom, unten)) * HALB;
+  const hoehe = Math.max(oben + bisZumRand, Math.min(unten - bisZumRand, sichtbareMitte));
+  if (element.matches(RECHTS_IST_PLATZ)) return { links: right + breite * BREITEN_NEBEN_DEM_ZIEL.rechts, oben: hoehe, neigung: NEIGUNG.rechts };
+  return { links: left - breite * BREITEN_NEBEN_DEM_ZIEL.links, oben: hoehe, neigung: NEIGUNG.links };
 }
 
 function setzeAuf(neuerPlatz) {
