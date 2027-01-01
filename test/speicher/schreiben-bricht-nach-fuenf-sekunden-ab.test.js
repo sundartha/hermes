@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
+import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_schreibfrist";
@@ -45,7 +45,7 @@ test("eine von Telnyx gemeldete Leitung wird unter dem Kunden des Anrufs eingetr
   const db = await datenbankMitKunde(KUNDE);
   const { store } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(store, KUNDE);
-  const marker = makePostgresAnrufstartMarker({ withClient: (arbeit) => arbeit(db) });
+  const marker = store.anrufstartMarker;
   const nummern = { von: "+4930111", an: "+4930222" };
   const vermerkt = await marker.vermerkeAuftrag({ callId, tenantId: KUNDE, ...nummern, inhaltVonIso: null, jetztIso: "2026-01-01T10:00:00.000Z" });
   assert.equal(vermerkt, true, "der Anruf ist beauftragt");

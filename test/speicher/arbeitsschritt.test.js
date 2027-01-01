@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { imMandantenArbeit, inEigenerTransaktion, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
@@ -136,7 +136,7 @@ const OHNE_ANSCHLUSS = [
   },
   {
     aufruf: "eine Abfrage ohne die gemeinsame Hilfe",
-    ausfuehren: (runner) => makePostgresAnrufstartMarker(runner).setze({ callId: ANRUF_VON_B, tenantId: B, jetztIso: "2026-12-28T12:00:00.000Z" }),
+    ausfuehren: (_runner, store) => store.anrufstartMarker.setze({ callId: ANRUF_VON_B, tenantId: B, jetztIso: "2026-12-28T12:00:00.000Z" }),
     meldung: /imMandantenArbeit/,
   },
   {
@@ -154,7 +154,7 @@ for (const { aufruf, ausfuehren, meldung } of OHNE_ANSCHLUSS) {
   mitZweiKunden(`${aufruf} ist im offenen Arbeitsschritt ein Fehler, der den Grund nennt, und gespeichert ist nichts, auch wenn der Code ihn abfaengt`, async ({ runner, store, imSchrittVonA, sql }) => {
     const schritt = imSchrittVonA(async () => {
       await store.setTenantGeo(A, FRANKREICH);
-      await ausfuehren(runner).catch(() => "abgefangen");
+      await ausfuehren(runner, store).catch(() => "abgefangen");
     });
 
     await assert.rejects(schritt, { message: meldung });

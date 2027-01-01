@@ -13,10 +13,12 @@ const EINGANG = "src/store/eingang.js";
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
+const ANRUFE_UEBER_ALLE_KUNDEN = "src/anrufe/ueber-alle-kunden.ts";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
 const RUECKFRAGE_UEBER_ALLE_KUNDEN = "src/consult/ueber-alle-kunden.ts";
 const ABRECHNUNG_UEBER_ALLE_KUNDEN = "src/billing/ueber-alle-kunden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
+  ANRUFE_UEBER_ALLE_KUNDEN,
   "src/betrieb/kundenkennzahlen-sql.ts",
   "src/betrieb/tagessummen-sql.ts",
   ABRECHNUNG_UEBER_ALLE_KUNDEN,
@@ -25,7 +27,6 @@ const LESER_UEBER_ALLE_KUNDEN = [
   "src/store/anruf-finden.ts",
   "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
-  "src/store/leitung-auflegen-sql.ts",
   INNENTEIL,
 ];
 const ZEITGRENZE = { timeout: 120_000 };
@@ -71,6 +72,7 @@ for (const von of GESPERRTE_WEGE) {
 }
 
 for (const [bereich, datei] of [
+  ["den Anrufen", ANRUFE_UEBER_ALLE_KUNDEN],
   ["den Nummern", NUMMERN_UEBER_ALLE_KUNDEN],
   ["der Rückfrage", RUECKFRAGE_UEBER_ALLE_KUNDEN],
   ["der Abrechnung", ABRECHNUNG_UEBER_ALLE_KUNDEN],
