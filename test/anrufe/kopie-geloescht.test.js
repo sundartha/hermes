@@ -11,13 +11,21 @@ const { store, db, runner } = await makePgTestStore();
 const andereInstanz = makePgStore(runner);
 await andereInstanz.init();
 
-async function anrufMitGescheitertemAbheben(t) {
+async function gespeicherterAnruf() {
   const call = store.createCall({ direction: "outbound", from: "+4915799990081", to: "+4915799990082", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   await store.persistCall(call.id);
-  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${call.id}' AND OLD.answered_at IS NULL AND NEW.answered_at IS NOT NULL` });
-  await assert.rejects(store.markAnswered(call.id), { message: stoerung.meldung }, "wer das Abheben meldet, erfaehrt, dass es nicht gespeichert ist");
-  await stoerung.beheben();
   return call.id;
+}
+
+const stoereSpeichernDesAbhebens = (t, callId) =>
+  stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${callId}' AND OLD.answered_at IS NULL AND NEW.answered_at IS NOT NULL` });
+
+async function anrufMitGescheitertemAbheben(t, abgehobenUm) {
+  const callId = await gespeicherterAnruf();
+  const stoerung = await stoereSpeichernDesAbhebens(t, callId);
+  await assert.rejects(store.markAnswered(callId, abgehobenUm), { message: stoerung.meldung }, "wer das Abheben meldet, erfaehrt, dass es nicht gespeichert ist");
+  await stoerung.beheben();
+  return callId;
 }
 
 async function zeile(callId) {
@@ -50,4 +58,28 @@ test("Kopie gelöscht (7c): beendet eine andere Instanz den Anruf, erfindet sie 
   assert.notEqual(ende, null, "Vorbedingung: die andere Instanz hat den Anruf beendet");
   assert.equal(abgehoben, null);
   assert.equal(beendet.answeredAt, null);
+});
+
+test("Ließ sich das Abheben nicht speichern und übernimmt Hermes den Anruf danach erneut, stehen seine Gesprächsminuten trotzdem auf der Rechnung", async (t) => {
+  const callId = await anrufMitGescheitertemAbheben(t, "2020-03-04T10:00:00.000Z");
+  await store.attachActiveCall(callId);
+  await store.setCallEndedAt(callId, "completed", "2020-03-04T10:01:30.000Z");
+  const { rows } = await db.query("SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'", [callId]);
+  assert.deepEqual(rows, [{ minuten: 2 }], "90 Sekunden Gespräch sind genau eine Buchung über 2 Minuten");
+});
+
+test("Beendet eine andere Instanz den Anruf, gilt er hier nicht mehr als laufend, auch wenn danach noch seine Gesprächskennung gespeichert wird", async () => {
+  const beendet = await gespeicherterAnruf();
+  const laufend = await gespeicherterAnruf();
+  await andereInstanz.endCallRecord(beendet);
+  await store.recordElevenlabsConversationId(beendet, "conv_nach_dem_ende");
+  const giltAlsLaufend = store.bewachteAnrufe().map((anruf) => anruf.id).filter((id) => [beendet, laufend].includes(id));
+  assert.deepEqual(giltAlsLaufend, [laufend], "nur der nicht beendete Anruf gilt noch als laufend");
+});
+
+test("Bewacht eine andere Instanz den Anruf und lässt sich sein Abheben nicht speichern, erfährt der Melder den Fehler der Datenbank", async (t) => {
+  const callId = await gespeicherterAnruf();
+  assert.equal(andereInstanz.anrufHierBewacht(callId), false, "Vorbedingung: die meldende Instanz bewacht den Anruf nicht");
+  const stoerung = await stoereSpeichernDesAbhebens(t, callId);
+  await assert.rejects(andereInstanz.markAnswered(callId), { message: stoerung.meldung });
 });
