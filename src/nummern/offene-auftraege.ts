@@ -1,13 +1,11 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { PROVISIONING_JOB_STATUS, type GespeicherteNummer, type Nummernauftrag } from "../begriffe/eingang.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
+import { kundenMitOffenemAuftrag } from "./ueber-alle-kunden.ts";
 
 export const AUFTRAG_SPALTEN = "id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at, instanz";
-const KUNDEN_MIT_OFFENEM_AUFTRAG_SQL = `SELECT DISTINCT tenant_id FROM provisioning_job WHERE status = '${PROVISIONING_JOB_STATUS.QUEUED}' ORDER BY tenant_id`;
 const OFFENE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 AND status = $2 ORDER BY id`;
 const NUMMERN_ZU_AUFTRAEGEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = ANY($2)`;
 
@@ -24,9 +22,7 @@ const AUFTRAG_ZEILE = z.object({
   instanz: z.string().nullable(),
 });
 const AUFTRAEGE = z.array(AUFTRAG_ZEILE);
-const KUNDEN = z.array(AUFTRAG_ZEILE.pick({ tenant_id: true }));
 
-export type Laeufer = Runner<[client: Verbindung]>;
 type ZeileZuNummer = (zeile: unknown) => GespeicherteNummer;
 
 export interface OffenerAuftrag {
@@ -36,7 +32,7 @@ export interface OffenerAuftrag {
 }
 
 interface Auswahl {
-  mandanten: z.infer<typeof KUNDEN>;
+  mandanten: string[];
   zeileZuNummer: ZeileZuNummer;
 }
 
@@ -58,7 +54,7 @@ export const alsAuftrag = (gelesen: unknown): Nummernauftrag => zeileZuAuftrag(A
 
 async function auftraegeDerKundenLesen(client: Verbindung, { mandanten, zeileZuNummer }: Auswahl): Promise<OffenerAuftrag[]> {
   const gefunden: OffenerAuftrag[] = [];
-  for (const { tenant_id: id } of mandanten) {
+  for (const id of mandanten) {
     const { auftraege, nummern } = await imMandantenArbeit(client, { tenantId: id }, async () => {
       const zeilen = AUFTRAEGE.parse((await client.query(OFFENE_SQL, [id, PROVISIONING_JOB_STATUS.QUEUED])).rows);
       const zugehoerige = zeilen.length
@@ -74,8 +70,8 @@ async function auftraegeDerKundenLesen(client: Verbindung, { mandanten, zeileZuN
   return gefunden;
 }
 
-export async function offeneLesen(runner: Laeufer, zeileZuNummer: ZeileZuNummer): Promise<OffenerAuftrag[]> {
-  const mandanten = KUNDEN.parse(await liesUeberAlleKunden(runner, KUNDEN_MIT_OFFENEM_AUFTRAG_SQL));
+export async function offeneLesen(lesend: Laeufer, zeileZuNummer: ZeileZuNummer): Promise<OffenerAuftrag[]> {
+  const mandanten = await kundenMitOffenemAuftrag(lesend);
   if (mandanten.length === 0) return [];
-  return runner.withClient((client) => auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer }));
+  return lesend.withClient((client) => auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer }));
 }

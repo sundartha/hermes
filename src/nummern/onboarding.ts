@@ -8,6 +8,8 @@ import {
 } from "../begriffe/eingang.ts";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
+import type { NummernSchreiben } from "./nummern-schreiben.ts";
+import type { NummernkaufSchreiben } from "./nummernkauf-schreiben.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store/eingang.js";
 import { fehlerText, jetztDatum, zaehleNummernkaufAufgegeben } from "../utils/eingang.ts";
 
@@ -16,13 +18,7 @@ interface Ziel {
   numberId: string;
 }
 
-export interface KaufSchreiben {
-  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null; land: string }) => Promise<GespeicherteNummer | null>;
-  nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<GespeicherteNummer>;
-  nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<GespeicherteNummer | null>;
-  registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<GespeicherteNummer>;
-  trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<unknown>;
-}
+export type KaufSchreiben = NummernkaufSchreiben & Pick<NummernSchreiben, "registrierungEintragen" | "trunkBelegSetzen">;
 
 export interface KaufErgebnis {
   number: GespeicherteNummer;

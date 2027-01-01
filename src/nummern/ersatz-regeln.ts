@@ -1,14 +1,5 @@
-import {
-  DEFAULT_PROVIDER,
-  SWAP_ATTEMPTS_MAX,
-  TAUSCH_ERGEBNIS,
-  DEFAULT_COUNTRY,
-  NUMBER_STATUS,
-  normNum,
-  type GespeicherteNummer,
-} from "../../begriffe/eingang.ts";
-import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
-import { newId } from "./grundlagen.js";
+import { NUMBER_STATUS, SWAP_ATTEMPTS_MAX, TAUSCH_ERGEBNIS } from "../begriffe/eingang.ts";
+import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
 
 export interface ErsatzLage {
   altStatus: string;
@@ -17,7 +8,7 @@ export interface ErsatzLage {
   anspruchGilt: boolean;
 }
 
-export type ErsatzSchritt = "neu" | "fertig" | "fortsetzen";
+type ErsatzSchritt = "neu" | "fertig" | "fortsetzen";
 
 function ersatzKaufBestaetigt(ersatz: { status: string; e164: string | null }): boolean {
   return ersatz.status === NUMBER_STATUS.PROVISIONING && Boolean(ersatz.e164);
@@ -35,25 +26,4 @@ export function ersatzEntscheidung(lage: ErsatzLage): Ergebnis<ErsatzSchritt> {
   if (lage.spur) return ersatzFortsetzen({ ...lage, spur: lage.spur });
   if (lage.altStatus !== NUMBER_STATUS.ACTIVE) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
   return ok("neu");
-}
-
-export function startnummer(
-  e164: string,
-  {
-    tenantId,
-    provider = DEFAULT_PROVIDER,
-    country = DEFAULT_COUNTRY,
-  }: { tenantId: string; provider?: string; country?: string },
-): GespeicherteNummer | null {
-  const norm = normNum(e164);
-  if (!norm) return null;
-  return {
-    id: newId("num"),
-    e164: norm,
-    tenantId,
-    provider,
-    country,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: null,
-  };
 }

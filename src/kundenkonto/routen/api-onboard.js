@@ -1,15 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
-  pruefeKoerper,
   fehler,
+  fehlerText,
+  ok,
   operatorRoutes,
+  pruefeKoerper,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_FORBIDDEN,
   HTTP_SERVICE_UNAVAILABLE,
   antworteFehler,
-  lehneEingabeAb,
   jetztMs,
 } from "../../utils/eingang.ts";
 import { validIdentity } from "../../routes/_validation.ts";
@@ -24,14 +25,9 @@ import {
 } from "../../begriffe/eingang.ts";
 import { provisionReason } from "../../billing/eingang.ts";
 
-const ONBOARD_REASON_STATUS = {
-  tenant_inactive: HTTP_FORBIDDEN,
-  tenant_cap: HTTP_CONFLICT,
-};
-
-const ABLEHNUNG_JE_GRUND = {
-  inaktiv: REQUEST_NUMBER_REASON.TENANT_INACTIVE,
-  mandant: REQUEST_NUMBER_REASON.TENANT_CAP,
+const ABLEHNUNG_DER_ANMELDUNG = {
+  inaktiv: { status: HTTP_FORBIDDEN, error: REQUEST_NUMBER_REASON.TENANT_INACTIVE },
+  mandant: { status: HTTP_CONFLICT, error: REQUEST_NUMBER_REASON.TENANT_CAP },
 };
 
 const RETRY_REASON_STATUS = {
@@ -41,18 +37,11 @@ const RETRY_REASON_STATUS = {
 };
 const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
 
-function istKennung(wert) {
-  return typeof wert === "string" && wert !== "" && [...wert].every((zeichen) => KENNUNG_ZEICHEN.includes(zeichen));
-}
-
 function kennungOderErsatz(grund, ersatz) {
-  return istKennung(grund) ? grund : ersatz;
+  return grund && Array.from(grund).every((zeichen) => KENNUNG_ZEICHEN.includes(zeichen)) ? grund : ersatz;
 }
 
-function requireValidTenantId(res, tenantId) {
-  return !lehneEingabeAb(res, !validIdentity(tenantId), "invalid_tenant_id");
-}
-
+const KENNUNG = z.string().refine(validIdentity);
 const ONBOARD_KOERPER = z
   .object({
     tenantId: z.unknown(),
@@ -61,147 +50,134 @@ const ONBOARD_KOERPER = z
     firstName: z.unknown(),
     lastName: z.unknown(),
   })
+  .partial()
   .catch({});
-const RETRY_KOERPER = z.object({ tenantId: z.unknown() }).catch({});
+const RETRY_KOERPER = z.object({ tenantId: KENNUNG });
 
-function onboardIdentitaet(koerper, res) {
-  const { tenantId: bodyTenantId, idpSubject } = koerper;
-  if (lehneEingabeAb(res, idpSubject !== undefined && !validIdentity(idpSubject), "invalid_idp_subject")) {
+function onboardIdentitaet({ tenantId: bodyTenantId, idpSubject }, res) {
+  const sub = KENNUNG.optional().safeParse(idpSubject);
+  if (!sub.success) {
+    antworteFehler(res, HTTP_BAD_REQUEST, "invalid_idp_subject");
     return null;
   }
-  const sub = idpSubject ?? null;
-  const tenantId = sub ? tenantIdForSubject(sub) : bodyTenantId;
-  if (!requireValidTenantId(res, tenantId)) return null;
-  return { sub, tenantId };
+  const tenantId = KENNUNG.safeParse(sub.data === undefined ? bodyTenantId : tenantIdForSubject(sub.data));
+  if (!tenantId.success) {
+    antworteFehler(res, HTTP_BAD_REQUEST, "invalid_tenant_id");
+    return null;
+  }
+  return { sub: sub.data ?? null, tenantId: tenantId.data };
 }
 
-function onboardStandort({ config, geoLookup }, req, userCountry) {
-  const proposedCountry = config.provisioning.geoEnabled ? geoLookup(req.ip)?.country : null;
-  const country = resolveOnboardCountry({
-    userCountry,
-    proposedCountry,
-    fallbackCountry: config.provisioning.provisioningCountry,
-  });
-  const geo = tenantGeoForCountry(country);
-  const numberCountry = kauflandFuer(country);
-  return { country, geo, numberCountry };
+function meldePersistenzfehler(res, ursache, kennung) {
+  console.error("[onboard] Persistenz fehlgeschlagen:", fehlerText(ursache));
+  antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, kennung);
 }
 
-function persistFehler(ursache) {
-  console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
+const geoLookup = geoLookupAdapter();
+
+function onboardLand({ geoEnabled, provisioningCountry }, userCountry) {
+  const proposedCountry = geoEnabled ? geoLookup()?.country : null;
+  return resolveOnboardCountry({ userCountry, proposedCountry, fallbackCountry: provisioningCountry });
 }
 
-async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCountry, ergaenzung }) {
-  const { maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
-  const gebucht = await store.meldeKundenAn({
-    tenantId,
-    idpSubject,
-    country: numberCountry,
-    hoechstens: maxNumbersPerTenant,
-    ergaenzung,
-    auftragUm: provisioningEnabled ? new Date(jetztMs()).toISOString() : null,
-  });
-  return gebucht.ok ? gebucht : fehler(ABLEHNUNG_JE_GRUND[gebucht.fehler]);
-}
-
-async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
-  const { tenantId, number, country } = angebot;
+async function nummerBereitstellen(
+  { config, audit, provisioning },
+  { req, res },
+  { tenantId, number, country },
+) {
   const numberId = number.id;
   audit("onboard_request", req, `tenant=${tenantId} number=${numberId}`);
+  const antwort = { tenantId, numberId, status: number.status, country };
 
-  if (!config.provisioning.provisioningEnabled)
-    return res.json({
-      tenantId,
-      numberId,
-      status: number.status,
-      country,
-      provisioning: "disabled",
-    });
+  if (!config.provisioning.provisioningEnabled) {
+    res.json({ ...antwort, provisioning: "disabled" });
+    return;
+  }
 
-  const jobRes = await provisioning.queueProvisioning(numberId, tenantId);
-  if (!jobRes.ok) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
-  const { jobId } = jobRes.wert;
+  const auftrag = await provisioning.queueProvisioning(numberId, tenantId);
+  if (!auftrag.ok) {
+    antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
+    return;
+  }
+  const { jobId } = auftrag.wert;
   audit("onboard_queued", req, `tenant=${tenantId} number=${numberId} job=${jobId}`);
-  res.json({
-    tenantId,
-    numberId,
-    status: number.status,
-    country,
-    provisioning: "queued",
-    jobId,
-  });
+  res.json({ ...antwort, provisioning: "queued", jobId });
 
-  void provisioning.runProvisioningDrainExclusive();
+  provisioning.runProvisioningDrainExclusive().catch((ursache) => {
+    console.error("[onboard] Nummernkauf-Lauf fehlgeschlagen:", fehlerText(ursache));
+  });
 }
 
-export function makeOnboardRoutes({ store, mandantZuAnmeldung, config, audit, provisioning, operatorAuth }) {
+async function bucheAnmeldung({ store, mandantZuAnmeldung, config }, { sub, tenantId }, koerper) {
+  const zugeordnet = await checkSubAlreadyMerged({ sub, tenantId, mandantZuAnmeldung });
+  if (zugeordnet) return fehler(zugeordnet);
+
+  const { maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
+  const country = onboardLand(config.provisioning, koerper.country);
+  const gebucht = await store.meldeKundenAn({
+    tenantId,
+    idpSubject: sub,
+    country: kauflandFuer(country),
+    hoechstens: maxNumbersPerTenant,
+    ergaenzung: { firstName: koerper.firstName, lastName: koerper.lastName, ...tenantGeoForCountry(country) },
+    auftragUm: provisioningEnabled ? new Date(jetztMs()).toISOString() : null,
+  });
+  if (!gebucht.ok) return fehler(ABLEHNUNG_DER_ANMELDUNG[gebucht.fehler]);
+  return ok({ tenantId, number: gebucht.wert.number, country });
+}
+
+async function meldeAn(dienste, { req, res }) {
+  const koerper = ONBOARD_KOERPER.parse(req.body);
+  const identitaet = onboardIdentitaet(koerper, res);
+  if (!identitaet) return;
+
+  let anmeldung;
+  try {
+    anmeldung = await bucheAnmeldung(dienste, identitaet, koerper);
+  } catch (ursache) {
+    meldePersistenzfehler(res, ursache, "persistence_failed");
+    return;
+  }
+  if (!anmeldung.ok) {
+    const { status, error } = anmeldung.fehler;
+    dienste.audit("onboard_denied", req, `tenant=${identitaet.tenantId} grund=${error}`);
+    antworteFehler(res, status, error);
+    return;
+  }
+  await nummerBereitstellen(dienste, { req, res }, anmeldung.wert);
+}
+
+async function stosseErneutAn({ store, audit, provisioning }, { req, res }) {
+  const koerper = pruefeKoerper(res, { schema: RETRY_KOERPER, meldung: "invalid_tenant_id" }, req.body);
+  if (!koerper) return;
+  const { tenantId } = koerper;
+  let aktiv;
+  try {
+    aktiv = await store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN);
+  } catch (ursache) {
+    meldePersistenzfehler(res, ursache, "persist_error");
+    return;
+  }
+  if (!aktiv) {
+    audit("onboard_retry_denied", req, `tenant=${tenantId} grund=kein_aktiver_subscriber`);
+    antworteFehler(res, HTTP_FORBIDDEN, "no_verified_subscriber");
+    return;
+  }
+  const ergebnis = await provisioning.triggerTenantProvisioning(tenantId);
+  const grund = provisionReason(ergebnis);
+  audit("onboard_retry", req, `tenant=${tenantId} ok=${String(ergebnis.ok)} grund=${String(grund)}`);
+  if (!ergebnis.ok) {
+    const error = kennungOderErsatz(grund, "retry_rejected");
+    antworteFehler(res, RETRY_REASON_STATUS[error] ?? HTTP_BAD_REQUEST, error);
+    return;
+  }
+  res.json({ tenantId, numberId: ergebnis.wert.numberId, reason: grund, jobId: ergebnis.wert.jobId });
+}
+
+export function makeOnboardRoutes(dienste) {
   const router = Router();
-  const operator = operatorRoutes({ router, operatorAuth });
-
-  const geoLookup = geoLookupAdapter();
-
-  operator.post("/api/onboard", async (req, res) => {
-    const koerper = pruefeKoerper(res, { schema: ONBOARD_KOERPER }, req.body);
-    const identitaet = onboardIdentitaet(koerper, res);
-    if (!identitaet) return;
-    const { sub, tenantId } = identitaet;
-    const { firstName, lastName } = koerper;
-
-    let onboardGuardHit;
-    try {
-      onboardGuardHit = await checkSubAlreadyMerged({
-        sub,
-        tenantId,
-        mandantZuAnmeldung,
-      });
-    } catch (ursache) {
-      persistFehler(ursache);
-      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
-    }
-    if (onboardGuardHit) {
-      audit("onboard_denied", req, `tenant=${tenantId} grund=sub_already_merged`);
-      return antworteFehler(res, onboardGuardHit.status, onboardGuardHit.error);
-    }
-
-    const { country, geo, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
-
-    const ergaenzung = { firstName, lastName, ...geo };
-    const anmeldung = { idpSubject: sub, numberCountry, ergaenzung };
-    const gebucht = await meldeKundenAn({ store, config }, tenantId, anmeldung).catch(persistFehler);
-    if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
-    if (!gebucht.ok) {
-      audit("onboard_denied", req, `tenant=${tenantId} grund=${gebucht.fehler}`);
-      return res
-        .status(ONBOARD_REASON_STATUS[gebucht.fehler] || HTTP_BAD_REQUEST)
-        .json({ error: kennungOderErsatz(gebucht.fehler, "onboard_rejected") });
-    }
-    const angebot = { tenantId, number: gebucht.wert.number, country };
-    return nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot);
-  });
-
-  operator.post("/api/onboard/retry", async (req, res) => {
-    const { tenantId } = pruefeKoerper(res, { schema: RETRY_KOERPER }, req.body);
-    if (!requireValidTenantId(res, tenantId)) return;
-    let aktiv;
-    try {
-      aktiv = await store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN);
-    } catch (ursache) {
-      persistFehler(ursache);
-      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persist_error");
-    }
-    if (!aktiv) {
-      audit("onboard_retry_denied", req, `tenant=${tenantId} grund=kein_aktiver_subscriber`);
-      return antworteFehler(res, HTTP_FORBIDDEN, "no_verified_subscriber");
-    }
-    const result = await provisioning.triggerTenantProvisioning(tenantId);
-    const grund = provisionReason(result);
-    audit("onboard_retry", req, `tenant=${tenantId} ok=${result.ok} grund=${grund}`);
-    if (!result.ok)
-      return res
-        .status(RETRY_REASON_STATUS[grund] || HTTP_BAD_REQUEST)
-        .json({ error: kennungOderErsatz(grund, "retry_rejected") });
-    res.json({ tenantId, numberId: result.wert.numberId, reason: grund, jobId: result.wert.jobId });
-  });
-
+  const operator = operatorRoutes({ router, operatorAuth: dienste.operatorAuth });
+  operator.post("/api/onboard", (req, res) => meldeAn(dienste, { req, res }));
+  operator.post("/api/onboard/retry", (req, res) => stosseErneutAn(dienste, { req, res }));
   return router;
 }

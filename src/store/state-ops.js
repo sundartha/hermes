@@ -61,7 +61,6 @@ export {
   PLATFORM_TTS_COST_CENTER_ID,
   convertProviderMicroToBucketCents,
 } from "./zustand/nutzung.js";
-export { startnummer } from "./zustand/nummern.ts";
 
 export function makeDefaultState() {
   return {

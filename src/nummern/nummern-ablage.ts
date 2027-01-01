@@ -1,13 +1,16 @@
 import {
   BOOTSTRAP_TENANT_ID,
   NUMBER_STATUS,
+  TENANT_STATUS,
   hatKaufbareVorwahl,
   type Freigabebild,
   type Freigabespeicher,
   type GespeicherteNummer,
   type Mandant,
 } from "../begriffe/eingang.ts";
-import type { Ergebnis } from "../utils/eingang.ts";
+import type { ErsatzAnfordern } from "./ersatz-anfordern.ts";
+import type { NummernLesen } from "./nummern-lesen.ts";
+import type { NummernSchreiben } from "./nummern-schreiben.ts";
 import type { PlattformNutzung } from "./plattform-nutzung.ts";
 import {
   activeNumberFor,
@@ -16,31 +19,8 @@ import {
   nummerntauschKandidaten,
   platformHoldEscalationCandidates,
   type Kaufbild,
-  type Nummernbild,
 } from "./nummern-regeln.ts";
-
-interface Ziel {
-  tenantId: string;
-  numberId: string;
-}
-
-interface Ersatzeingabe {
-  tenantId: string;
-  oldNumberId: string;
-  lauf: string;
-}
-
-type Ersatz = Ergebnis<{ number: GespeicherteNummer; purchase: boolean }>;
-
-interface Nummernabfragen {
-  nummerZurRufnummer: (e164: string, nurUnter?: { mandant: string }) => Promise<GespeicherteNummer | null>;
-  nummernbildVon: (tenantId: string) => Promise<Nummernbild>;
-  alleNummern: (auswahl?: { status?: string }) => Promise<GespeicherteNummer[]>;
-  registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<GespeicherteNummer>;
-  nummerFreigeben: (eingabe: Ziel) => Promise<GespeicherteNummer | null>;
-  trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<GespeicherteNummer | null>;
-  trunkBelegLoeschen: (eingabe: Ziel) => Promise<GespeicherteNummer | null>;
-}
+import { startnummer } from "./nummernkauf-regeln.ts";
 
 interface Kundenabfragen {
   mandantSperreGelesen: (tenantId: string) => Promise<{ felder: Omit<Mandant, "id"> | null }>;
@@ -49,48 +29,68 @@ interface Kundenabfragen {
 
 export interface Speicherzugang {
   kundendaten: Kundenabfragen;
-  nummernSql: () => Nummernabfragen;
-  nummernkaufSql: () => { ersatzAnfordern: (eingabe: Ersatzeingabe) => Promise<{ ergebnis: Ersatz }> };
   bewachteAnrufe: () => Freigabebild["calls"];
   numberHasActiveCall: (e164: string | null) => Promise<boolean>;
   withStoreLock: <T>(arbeit: () => Promise<T>) => Promise<T>;
 }
 
-export interface NummernAblage extends Freigabespeicher, Pick<Nummernabfragen, "registrierungEintragen" | "trunkBelegSetzen" | "trunkBelegLoeschen"> {
+type Abfragen = Pick<PlattformNutzung, "plattformBindungenLesen" | "eigenePlattformBindungenSchliessen"> &
+  ErsatzAnfordern & { lesen: NummernLesen; schreiben: NummernSchreiben };
+
+type Startnummer = [e164: string, tenantId: string, provider?: string];
+
+export interface NummernAblage
+  extends Freigabespeicher,
+    ErsatzAnfordern,
+    Pick<NummernLesen, "nummernbildVon" | "alleNummern" | "aktiveNummerVorhanden">,
+    Pick<NummernSchreiben, "registrierungEintragen" | "trunkBelegSetzen" | "trunkBelegLoeschen" | "ersatzSpurEintragen" | "ersatzSpurEntfernen"> {
   numberRecordByE164: (e164: string | null, nurUnter?: { mandant: string }) => Promise<GespeicherteNummer | null>;
   aktiveNummerVon: (tenantId: string) => Promise<GespeicherteNummer | null>;
   aktiveNummern: () => Promise<GespeicherteNummer[]>;
   nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string; numberCountry: string | null }>;
   kaufbild: (tenantId: string) => Promise<Kaufbild>;
   nummerntauschKandidaten: () => Promise<GespeicherteNummer[]>;
-  ersatzAnfordern: (eingabe: Ersatzeingabe) => Promise<Ersatz>;
   holdKandidaten: (grenze: { nowMs: number; maxAgeMs: number }) => Promise<GespeicherteNummer[]>;
+  seedBootstrapNumber: (...nummer: Startnummer) => Promise<void>;
+  bootstrapTenant: (...nummer: Startnummer) => Promise<void>;
 }
 
 export function macheNummernAblage({
   kundendaten,
-  nummernSql,
-  nummernkaufSql,
+  lesen,
+  schreiben,
+  ersatzAnfordern,
   bewachteAnrufe,
   numberHasActiveCall,
   withStoreLock,
   plattformBindungenLesen,
   eigenePlattformBindungenSchliessen,
-}: Speicherzugang & Pick<PlattformNutzung, "plattformBindungenLesen" | "eigenePlattformBindungenSchliessen">): NummernAblage {
-  const aktiveNummern = async () => nummernSql().alleNummern({ status: NUMBER_STATUS.ACTIVE });
+}: Speicherzugang & Abfragen): NummernAblage {
+  const aktiveNummern = () => lesen.alleNummern({ status: NUMBER_STATUS.ACTIVE });
 
   async function kaufbild(tenantId: string): Promise<Kaufbild> {
     const { felder } = await kundendaten.mandantSperreGelesen(tenantId);
     if (!felder) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
-    return { ...(await nummernSql().nummernbildVon(tenantId)), tenants: [{ id: tenantId, ...felder }] };
+    return { ...(await lesen.nummernbildVon(tenantId)), tenants: [{ id: tenantId, ...felder }] };
   }
 
+  const startnummerEintragen = async ([e164, tenantId, provider]: Startnummer, mandant?: Pick<Mandant, "id" | "status">) => {
+    await schreiben.startnummerAnlegen({ tenantId, number: startnummer(e164, { tenantId, provider }), mandant });
+  };
+
   return {
-    numberRecordByE164: async (e164, nurUnter) => (e164 ? nummernSql().nummerZurRufnummer(e164, nurUnter) : null),
-    aktiveNummerVon: async (tenantId) => findActiveNumber(await nummernSql().nummernbildVon(tenantId), tenantId),
+    nummernbildVon: lesen.nummernbildVon,
+    alleNummern: lesen.alleNummern,
+    aktiveNummerVorhanden: lesen.aktiveNummerVorhanden,
+    ersatzSpurEintragen: schreiben.ersatzSpurEintragen,
+    ersatzSpurEntfernen: schreiben.ersatzSpurEntfernen,
+    seedBootstrapNumber: (...nummer) => startnummerEintragen(nummer),
+    bootstrapTenant: (...nummer) => startnummerEintragen(nummer, { id: nummer[1], status: TENANT_STATUS.ACTIVE }),
+    numberRecordByE164: async (e164, nurUnter) => (e164 ? lesen.nummerZurRufnummer(e164, nurUnter) : null),
+    aktiveNummerVon: async (tenantId) => findActiveNumber(await lesen.nummernbildVon(tenantId), tenantId),
     aktiveNummern,
     nummernsicht: async (tenantId) => {
-      const bild = await nummernSql().nummernbildVon(tenantId);
+      const bild = await lesen.nummernbildVon(tenantId);
       return {
         number: activeNumberFor(bild, tenantId),
         numberStatus: numberStatusFor(bild, tenantId),
@@ -109,11 +109,11 @@ export function macheNummernAblage({
         platformNumberUse: await plattformBindungenLesen(),
       });
     },
-    ersatzAnfordern: async (eingabe) => (await nummernkaufSql().ersatzAnfordern(eingabe)).ergebnis,
-    registrierungEintragen: async (eingabe) => nummernSql().registrierungEintragen(eingabe),
+    ersatzAnfordern,
+    registrierungEintragen: schreiben.registrierungEintragen,
     freigabeBild: async (tenantId) => {
       const platformNumberUse = await plattformBindungenLesen();
-      return { ...(await nummernSql().nummernbildVon(tenantId)), platformNumberUse, calls: bewachteAnrufe() };
+      return { ...(await lesen.nummernbildVon(tenantId)), platformNumberUse, calls: bewachteAnrufe() };
     },
     nummerBelegt: (e164) =>
       numberHasActiveCall(e164).then(
@@ -123,10 +123,10 @@ export function macheNummernAblage({
     nummerFreigeben: async ({ id: numberId, tenantId, e164 }) =>
       withStoreLock(async () => {
         await eigenePlattformBindungenSchliessen({ e164, tenantId });
-        return nummernSql().nummerFreigeben({ tenantId, numberId });
+        return schreiben.nummerFreigeben({ tenantId, numberId });
       }),
-    trunkBelegSetzen: async (eingabe) => nummernSql().trunkBelegSetzen(eingabe),
-    trunkBelegLoeschen: async (eingabe) => nummernSql().trunkBelegLoeschen(eingabe),
+    trunkBelegSetzen: schreiben.trunkBelegSetzen,
+    trunkBelegLoeschen: schreiben.trunkBelegLoeschen,
     holdKandidaten: async (grenze) =>
       platformHoldEscalationCandidates(
         {
