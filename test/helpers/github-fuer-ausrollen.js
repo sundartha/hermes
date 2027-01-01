@@ -2,9 +2,13 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
+import { ausrollen } from "../../tools/deploy-weg/ausrollen.mjs";
+import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { commitAll, probeDirectory, probeRepository, runIn, writeFiles } from "../gemeinsam/umgebung.mjs";
 import { aufLoopback } from "./hermes-fuer-auth-probe.js";
+import { renderUndProduktion } from "./render-fuer-ausrollen.js";
 import { workflow } from "./workflow-ausdruck.js";
 
 const WERKZEUG = fileURLToPath(new URL("../../tools/deploy-weg.mjs", import.meta.url));
@@ -101,23 +105,25 @@ function jsonServer(t, antworten) {
   });
 }
 
-export async function ausrollenUmgebung(t, { github, laeufe, live, healthz = [200, { ok: true, commit: live }], gestoert, checkout, zusatz = {} }) {
-  return {
+async function ausrollenWelt(t, { github, laeufe, checkout, zusatz = {}, githubGestoert, ...produktion }) {
+  const render = await renderUndProduktion(t, produktion);
+  const umgebung = {
     PATH: process.env.PATH,
     GITHUB_TOKEN: NACHKONTROLLE_LAUF_TOKEN,
     GITHUB_REPOSITORY: REPOSITORY,
     GITHUB_API_URL: await jsonServer(t, (adresse) =>
-      gestoert?.test(adresse.pathname) ? [500, { message: "Server Error" }] : githubAntwort({ ordner: github.ordner, laeufe }, adresse),
+      githubGestoert?.test(adresse.pathname) ? [500, { message: "Server Error" }] : githubAntwort({ ordner: github.ordner, laeufe }, adresse),
     ),
-    PRODUKTION_URL: await jsonServer(t, ({ pathname }) => (pathname === "/healthz" ? healthz : [404, {}])),
     GITHUB_WORKSPACE: checkout ?? checkoutVonMaster(t, github),
+    ...render.umgebung,
     ...zusatz,
   };
+  return { umgebung, render };
 }
 
-export async function ausrollenStarten(t, { commit, ...welt }) {
-  const env = await ausrollenUmgebung(t, { laeufe: [{ commit, art: "gruen" }], ...welt });
-  const lauf = spawn(process.execPath, [WERKZEUG, "ausrollen", "--commit", commit], { env });
+export async function ausrollenStarten(t, { commit, startordner, ...welt }) {
+  const { umgebung, render } = await ausrollenWelt(t, { laeufe: [{ commit, art: "gruen" }], ...welt });
+  const lauf = spawn(process.execPath, [WERKZEUG, "ausrollen", "--commit", commit], { env: umgebung, cwd: startordner });
   let protokoll = "";
   for (const strom of [lauf.stdout, lauf.stderr]) {
     strom.on("data", (stueck) => {
@@ -125,5 +131,24 @@ export async function ausrollenStarten(t, { commit, ...welt }) {
     });
   }
   const [exit] = await once(lauf, "close");
-  return { exit, protokoll };
+  return { exit, protokoll, auftraege: render.auftraege };
+}
+
+function testuhr() {
+  let jetzt = Date.parse("2027-01-01T12:00:00Z");
+  return {
+    jetzt: () => jetzt,
+    warten: async (ms) => {
+      jetzt += ms;
+    },
+  };
+}
+
+export async function ausrollenMitTestuhr(t, { commit, ...welt }) {
+  const uhr = testuhr();
+  const { umgebung, render } = await ausrollenWelt(t, { laeufe: [{ commit, art: "gruen" }], uhr, ...welt });
+  const zeilen = [];
+  const ausgabe = ausgabeAnlegen((zeile) => zeilen.push(zeile));
+  const gruen = await ausrollen({ einstellungen: einstellungenLesen("ausrollen", umgebung, ausgabe), commit, ausgabe, uhr });
+  return { gruen, protokoll: zeilen.join("\n"), auftraege: render.auftraege, stand: render.stand() };
 }
