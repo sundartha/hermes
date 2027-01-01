@@ -125,7 +125,7 @@ const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer })
 
 const elRead = makeElConfigRead(config);
 const inboundTrunkSweep = makeTrunkSweep({
-  store: store.speicherBereiche(store).nummern,
+  store,
   config,
   elRead,
   reparatur: elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config),

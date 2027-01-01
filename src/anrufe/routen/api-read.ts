@@ -26,6 +26,7 @@ interface Speicher {
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<GespeicherterAnruf | null>;
+  nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -40,7 +41,6 @@ interface Bereiche {
     auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
-  nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
 }
 
 interface Konfiguration {
@@ -118,7 +118,7 @@ async function leseZustand({ store, bereiche, config, tenantId, language, ergebn
   const gespeichert = ergebnisSprache ? await leseUebersetzungen({ tenantId, sprache: ergebnisSprache, anrufe }, settings) : null;
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monthStart(jetztDatum()).toISOString());
   const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
-  const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
+  const agentNummer = await store.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
   const zustand = {
     statusLine: statuszeileAusKopie({

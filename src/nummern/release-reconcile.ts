@@ -1,19 +1,6 @@
-import { numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store/eingang.js";
-import { NUMBER_STATUS, findNumber, type GespeicherteNummer } from "../begriffe/eingang.ts";
+import { NUMBER_STATUS, findNumber, type Freigabespeicher, type GespeicherteNummer } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
-
-interface NummernFreigabeBereich {
-  freigabeBild: (tenantId: string) => Promise<Parameters<typeof tenantNumbersForErase>[0] & Parameters<typeof numberBusyReason>[0]>;
-  nummerBelegt: (e164: string | null) => Promise<boolean>;
-  nummerFreigeben: (number: GespeicherteNummer) => Promise<unknown>;
-}
-
-export type ReleaseStore = object;
-
-function nummernVon(store: ReleaseStore): NummernFreigabeBereich {
-  const bereiche: { nummern: NummernFreigabeBereich } = speicherBereiche(store);
-  return bereiche.nummern;
-}
+import { numberBusyReason, tenantNumbersForErase } from "./nummern-regeln.ts";
 
 export interface ReleaseProvisioner {
   releaseNumber: (providerNumberId: string | null | undefined) => Promise<unknown>;
@@ -33,7 +20,7 @@ interface ReleaseLogger {
 }
 
 interface ReleaseDeps {
-  store: ReleaseStore;
+  store: Freigabespeicher;
   provisioner: ReleaseProvisioner;
   audit: ReleaseAudit;
   logger?: ReleaseLogger;
@@ -79,14 +66,13 @@ async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: Ge
   }
 }
 
-async function stillReleasable(store: ReleaseStore, number: GespeicherteNummer) {
-  const nummern = nummernVon(store);
+async function stillReleasable(store: Freigabespeicher, number: GespeicherteNummer) {
   try {
-    const bild = await nummern.freigabeBild(number.tenantId);
+    const bild = await store.freigabeBild(number.tenantId);
     const num = findNumber(bild, number.id);
     if (num?.status !== NUMBER_STATUS.ACTIVE) return false;
     if (numberBusyReason(bild, num, { forTenantId: num.tenantId })) return false;
-    return !(await nummern.nummerBelegt(num.e164));
+    return !(await store.nummerBelegt(num.e164));
   } catch {
     return false;
   }
@@ -141,7 +127,7 @@ export async function performNumberRelease({
   if (sipRegistrar && number.providerAgentPhoneNumberId)
     await sipRegistrar.removeRegistration(number.providerAgentPhoneNumberId);
   try {
-    await nummernVon(store).nummerFreigeben(number);
+    await store.nummerFreigeben(number);
   } catch (err) {
     return abortRelease({
       audit, actor, number, logger,
@@ -159,14 +145,13 @@ export async function performNumberRelease({
   return true;
 }
 
-export async function gebeFehlgeschlageneNummernFrei(store: ReleaseStore, tenantId: string): Promise<void> {
-  const nummern = nummernVon(store);
-  const bild = await nummern.freigabeBild(tenantId);
+export async function gebeFehlgeschlageneNummernFrei(store: Freigabespeicher, tenantId: string): Promise<void> {
+  const bild = await store.freigabeBild(tenantId);
   const betroffene = bild.numbers.filter((number) => number.tenantId === tenantId && number.status === NUMBER_STATUS.FAILED);
   for (const number of betroffene) {
     const grund = numberBusyReason(bild, number);
     if (grund) throw new Error(`Nummer ${number.id} ist belegt: ${grund}`);
-    await nummern.nummerFreigeben(number);
+    await store.nummerFreigeben(number);
   }
 }
 
@@ -178,7 +163,7 @@ export async function releaseTenantNumbersOnErase({
   tenantId,
   sipRegistrar,
 }: ReleaseDeps & { tenantId: string }): Promise<{ released: number; aborted: number }> {
-  const { release, hold } = tenantNumbersForErase(await nummernVon(store).freigabeBild(tenantId), tenantId);
+  const { release, hold } = tenantNumbersForErase(await store.freigabeBild(tenantId), tenantId);
   let released = 0;
   let aborted = 0;
   for (const { number, reason } of hold) {

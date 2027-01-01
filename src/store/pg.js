@@ -130,7 +130,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
     nummernSql: () => nummernSql,
     nummernkaufSql: () => nummernkaufSql,
-    ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
+    ...nummerMethoden(nummernSql),
 
     ...kostenBudgetMethoden(kontext),
     ...nutzungsereignisMethoden(kontext),
@@ -174,14 +174,11 @@ async function loesen(wache, callId, schreiben) {
   return ergebnis;
 }
 
-function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
+function nummerMethoden(nummernSql) {
   return {
-    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(nummernkaufSql.ersatzAnfordern(eingabe).then(({ ergebnis }) => ergebnis)),
-    aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
-    numberRecordByE164: async (e164, nurUnter) => (e164 ? nummernSql.nummerZurRufnummer(e164, nurUnter) : null),
   };
 }
 

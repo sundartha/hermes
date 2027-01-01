@@ -1,17 +1,4 @@
-import {
-  BOOTSTRAP_TENANT_ID,
-  NUMBER_STATUS,
-  hatKaufbareVorwahl,
-} from "../begriffe/eingang.ts";
-
-import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
-import {
-  aktiveKundenOhneNummer,
-  mandantenMitHaengenderNummer,
-  nummerntauschKandidaten,
-} from "./zustand/nummern.ts";
-
-import * as ausfall from "./zustand/ausfall.ts";
+import { aktiveKundenOhneNummer, mandantenMitHaengenderNummer } from "./zustand/nummern.ts";
 
 function ausfallBereich(speicher) {
   const ueberSql = (name) => async (...eingabe) => {
@@ -33,16 +20,6 @@ function ausfallBereich(speicher) {
     offenerMarker: ueberSql("offenerMarker"),
     anrufeImFenster: ueberSql("anrufeImFenster"),
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
-    holdKandidaten: async (eingabe) =>
-      ausfall.holdKandidaten(
-        {
-          calls: speicher.bewachteAnrufe(),
-          platformNumberUse: await speicher.plattformBindungenLesen(),
-          tenants: await speicher.mandantenSperren(),
-          numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
-        },
-        eingabe,
-      ),
   };
 }
 
@@ -73,15 +50,6 @@ async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
 }
 
 const kaufSchritt = (speicher, name, eingabe) => speicher.nummernkaufSql()[name](eingabe);
-const registrierungEintragen = (speicher, eingabe) => speicher.nummernSql().registrierungEintragen(eingabe);
-const trunkBelegSetzen = (speicher, eingabe) => speicher.nummernSql().trunkBelegSetzen(eingabe);
-
-async function kaufbild(speicher, tenantId) {
-  const { felder } = await speicher.mandantSperreGelesen(tenantId);
-  if (!felder) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
-  const bild = await speicher.nummernbildVon(tenantId);
-  return { ...bild, tenants: [{ id: tenantId, ...felder }] };
-}
 
 async function legeAuftragAn(speicher, eingabe) {
   if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(eingabe.tenantId)))
@@ -93,64 +61,6 @@ async function auftragMarkieren(speicher, eingabe) {
   return speicher.nummernSql().auftragMarkieren(eingabe);
 }
 
-async function nummerntauschKandidatenGelesen(speicher) {
-  const aktive = (await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE })).filter(
-    ({ e164, tenantId }) => !hatKaufbareVorwahl(e164) && tenantId !== BOOTSTRAP_TENANT_ID,
-  );
-  const bilder = [];
-  for (const tenantId of new Set(aktive.map((nummer) => nummer.tenantId))) bilder.push(await kaufbild(speicher, tenantId));
-  const zustand = {
-    numbers: bilder.flatMap((bild) => bild.numbers),
-    provisioningJobs: bilder.flatMap((bild) => bild.provisioningJobs),
-    tenants: bilder.flatMap((bild) => bild.tenants),
-    platformNumberUse: await speicher.plattformBindungenLesen(),
-  };
-  return nummerntauschKandidaten(zustand);
-}
-
-function nummernBereich(speicher) {
-  return {
-    nummerntauschKandidaten: async () => nummerntauschKandidatenGelesen(speicher),
-    ersatzAnfordern: async (eingabe) => speicher.ersatzAnfordern(eingabe),
-    aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
-    nummernsicht: async (tenantId) => {
-      const zustand = await speicher.nummernbildVon(tenantId);
-      return {
-        number: activeNumberFor(zustand, tenantId),
-        numberStatus: numberStatusFor(zustand, tenantId),
-        numberCountry: findActiveNumber(zustand, tenantId)?.country ?? null,
-      };
-    },
-    aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
-    registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
-    freigabeBild: async (tenantId) => {
-      const platformNumberUse = await speicher.plattformBindungenLesen();
-      return {
-        ...(await speicher.nummernbildVon(tenantId)),
-        platformNumberUse,
-        calls: speicher.bewachteAnrufe(),
-      };
-    },
-    nummerBelegt: async (e164) => {
-      if (!speicher.numberHasActiveCall) return true;
-      return speicher.numberHasActiveCall(e164).then(
-        (belegt) => belegt !== false,
-        () => true,
-      );
-    },
-    nummerFreigeben: async (nummer) => {
-      const sql = speicher.nummernSql?.();
-      if (!sql) throw new Error("Freigabe braucht die Datenbank: nummernSql fehlt");
-      return speicher.withStoreLock(async () => {
-        await speicher.eigenePlattformBindungenSchliessen({ e164: nummer.e164, tenantId: nummer.tenantId });
-        return sql.nummerFreigeben({ tenantId: nummer.tenantId, numberId: nummer.id });
-      });
-    },
-    trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
-    trunkBelegLoeschen: async (eingabe) => speicher.nummernSql().trunkBelegLoeschen(eingabe),
-  };
-}
-
 function nummernkaufBereich(speicher) {
   return {
     kaufstand: async (eingabe) => kaufstand(speicher, eingabe),
@@ -160,12 +70,12 @@ function nummernkaufBereich(speicher) {
     preisMerken: async (eingabe) => kaufSchritt(speicher, "preisMerken", eingabe),
     nummerAktivieren: async (eingabe) => kaufSchritt(speicher, "nummerAktivieren", eingabe),
     nummerScheitern: async (eingabe) => kaufSchritt(speicher, "nummerScheitern", eingabe),
-    registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
-    trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
+    registrierungEintragen: async (eingabe) => speicher.registrierungEintragen(eingabe),
+    trunkBelegSetzen: async (eingabe) => speicher.trunkBelegSetzen(eingabe),
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
-    kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
+    kaufbild: async (tenantId) => speicher.kaufbild(tenantId),
     nummernbild: async (tenantId) => speicher.nummernbildVon(tenantId),
     legeNummerAn: async (eingabe) => speicher.nummernSql().nummerAnlegen(eingabe),
     meldeKundenAn: async (eingabe) => speicher.nummernSql().anmeldungEintragen(eingabe),
@@ -185,9 +95,6 @@ function anzahlAnrufeSeitVon(speicher) {
 
 export function speicherBereiche(speicher) {
   return {
-    anrufe: {
-      numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
-    },
     gespraech: {
       getCall: async (callId) => speicher.leseCall(callId),
     },
@@ -196,7 +103,6 @@ export function speicherBereiche(speicher) {
         speicher.finishCallLookup(callId, laufnummer, eingabe),
     },
 
-    nummern: nummernBereich(speicher),
     nummernkauf: nummernkaufBereich(speicher),
 
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },

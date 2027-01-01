@@ -3,6 +3,7 @@ import { config, configFatalErrors, fehlendeLlmEinstellungen } from "../src/conf
 import { createLlmProvider } from "../src/elevenlabs/llm/registry.ts";
 import { forcedTool } from "../src/elevenlabs/llm/tool-choice.ts";
 import * as store from "../src/store/eingang.js";
+import { nummerndaten } from "../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { ersetzeLogGeheimnisse, fehlerText } from "../src/utils/eingang.ts";
 
@@ -15,7 +16,7 @@ const PROBE_WERKZEUG = {
 };
 
 await store.oeffneSpeicher();
-const ownerNumber = (await store.aktiveNummerVon(BOOTSTRAP_TENANT_ID))?.e164 || "";
+const ownerNumber = (await nummerndaten.aktiveNummerVon(BOOTSTRAP_TENANT_ID))?.e164 || "";
 
 let pass = 0,
   fail = 0,

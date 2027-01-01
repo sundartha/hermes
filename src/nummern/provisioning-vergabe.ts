@@ -1,6 +1,7 @@
 import { type GespeicherteNummer, type GespeicherterKunde, type Nummernauftrag, PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
+import type { NummernAblage } from "./nummern-ablage.ts";
 import type { Zustand } from "./provisioning-abgleich.ts";
 
 export interface Auftrag {
@@ -44,14 +45,16 @@ export interface Vergabe {
   settleDueNumberMonthMeters: (optionen?: { tenantId?: string | null }) => Promise<{ gebucht: number }>;
 }
 
-interface VergabeDeps {
-  bereiche: { nummernkauf: VergabeNummernkauf; nummern: { aktiveNummern: () => Promise<GespeicherteNummer[]> } };
+export interface VergabeDeps {
+  store: Pick<NummernAblage, "aktiveNummern">;
+  bereiche: { nummernkauf: VergabeNummernkauf };
   metering: VergabeMessung;
   stelleEin: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
 }
 
 export function makeProvisioningVergabe({
+  store,
   bereiche,
   metering,
   stelleEin,
@@ -78,7 +81,7 @@ export function makeProvisioningVergabe({
 
   async function mandantenMitMonatslauf(tenantId: string | null): Promise<string[]> {
     if (tenantId !== null) return [tenantId];
-    const aktive = (await bereiche.nummern.aktiveNummern()).map((nummer) => nummer.tenantId);
+    const aktive = (await store.aktiveNummern()).map((nummer) => nummer.tenantId);
     return [...new Set([...aktive, ...metering.nachzuholendeMandanten()])];
   }
 
