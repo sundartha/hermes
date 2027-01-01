@@ -13,11 +13,13 @@ import {
   PROVISIONING_JOB_STATUS,
   kauflandFuer,
   tenantMayRequestNumber,
+  type GespeicherteNummer,
+  type Nummernauftrag,
 } from "../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
 
 type Zustand = Parameters<typeof requestNumber>[0] & {
-  provisioningJobs: { id: string; numberId: string; kind?: string; status: string }[];
+  provisioningJobs: Nummernauftrag[];
 };
 
 interface Kaufeingabe {
@@ -28,14 +30,14 @@ interface Kaufeingabe {
 
 interface Neuanfrage {
   reason?: undefined;
-  number: Zustand["numbers"][number];
+  number: GespeicherteNummer;
 }
 
 interface Wiederaufnahme {
   reason: "redrive";
   numberId: string;
   jobId: string;
-  job: Zustand["provisioningJobs"][number];
+  job: Nummernauftrag;
 }
 
 export function requestNumberForPaidTenant(
@@ -66,7 +68,7 @@ export function resolveProvisionRetry(
 function findStuckProvision(
   bild: Zustand,
   tenantId: string,
-): { number: Zustand["numbers"][number]; job: Zustand["provisioningJobs"][number] } | null {
+): { number: GespeicherteNummer; job: Nummernauftrag } | null {
   for (const number of bild.numbers) {
     if (number.tenantId !== tenantId || number.status !== NUMBER_STATUS.PROVISIONING) continue;
     const jobs = bild.provisioningJobs.filter((j) => j.numberId === number.id && j.kind === PROVISION_NUMBER_JOB);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { provisionNumber, richteNummerEin, type KaufNummer, type KaufSchreiben } from "./onboarding.ts";
-import { NUMBER_STATUS, KAUF_LAEUFT_STATUS } from "../begriffe/eingang.ts";
+import { provisionNumber, richteNummerEin, type KaufSchreiben } from "./onboarding.ts";
+import { NUMBER_STATUS, KAUF_LAEUFT_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
 
 type ProvisionArgs = Parameters<typeof provisionNumber>;
 type ProvisionDeps = ProvisionArgs[1];
@@ -22,13 +22,13 @@ interface ProvisionJob {
 }
 
 type ProvisionDepsMitOpts = ProvisionDeps & {
-  number: KaufNummer | null;
+  number: GespeicherteNummer | null;
   opts: Omit<ProvisionAuftrag, "number" | "lauf">;
 };
 
 type ProvisionErgebnis =
   | { skipped: true; status: string | null; registrierungOffen?: boolean }
-  | { number: KaufNummer; registrierungOffen: boolean };
+  | { number: GespeicherteNummer; registrierungOffen: boolean };
 
 export async function kaufeUnterAnspruch<T>(
   nummernkauf: Nummernkauf,
@@ -52,7 +52,7 @@ export async function mitKaufAnspruch<T>(
   return kaufeUnterAnspruch(nummernkauf, eingabe, () => arbeit(eingabe.lauf));
 }
 
-async function ohneKauf(nummernkauf: Nummernkauf, deps: ProvisionDeps, number: KaufNummer | null): Promise<ProvisionErgebnis> {
+async function ohneKauf(nummernkauf: Nummernkauf, deps: ProvisionDeps, number: GespeicherteNummer | null): Promise<ProvisionErgebnis> {
   const status = number?.status ?? null;
   if (!number || status !== NUMBER_STATUS.ACTIVE || number.providerAgentPhoneNumberId) return { skipped: true, status };
   const { registrierungOffen } = await richteNummerEin(nummernkauf, deps, number);

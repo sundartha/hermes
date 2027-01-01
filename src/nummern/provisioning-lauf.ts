@@ -7,10 +7,11 @@ import {
   PROVISION_NUMBER_JOB,
   ANRUFSTART_JOB,
   STRIPE_KUNDE_JOB,
+  type GespeicherteNummer,
+  type Nummernauftrag,
 } from "../begriffe/eingang.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
-import type { Nummer } from "./provisioning-abgleich.ts";
 import { loescheTakt, type stelleTakt } from "../utils/eingang.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
@@ -25,7 +26,7 @@ type JobDeps = Parameters<typeof HandleProvisionJob> extends [unknown, unknown, 
 interface JobErgebnis {
   skipped?: boolean;
   status?: string | null;
-  number?: Nummer;
+  number?: GespeicherteNummer;
   registrierungOffen?: boolean;
 }
 type NummernPort = ReturnType<typeof elevenlabsNummern>;
@@ -48,8 +49,8 @@ export interface WarteschlangenJob {
 }
 
 export interface Kaufstand {
-  number: Nummer | null;
-  job: { id: string; tenantId: string } | null;
+  number: GespeicherteNummer | null;
+  job: Pick<Nummernauftrag, "id" | "tenantId"> | null;
 }
 
 export interface LaufNummernkauf extends Nummernkauf {
@@ -61,18 +62,18 @@ export interface LaufAbhaengigkeiten {
   bereiche: { nummernkauf: LaufNummernkauf };
   config: ElevenlabsKonfig;
   queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean | number; abbruch?: AbortSignal }) => Promise<unknown> };
-  metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
+  metering: { recordNumberMonthMeter: (nummer: GespeicherteNummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (
     nummernkauf: Nummernkauf,
     job: WarteschlangenJob,
-    deps: LaufDeps & { opts: JobOptionen; number: Nummer | null },
+    deps: LaufDeps & { opts: JobOptionen; number: GespeicherteNummer | null },
   ) => Promise<JobErgebnis>;
   istGestoppt: () => boolean;
   jetzt: () => number;
 }
 
-function jobOptionsFor(number: Nummer | null) {
+function jobOptionsFor(number: GespeicherteNummer | null) {
   return searchParamsForCountry(number?.country);
 }
 

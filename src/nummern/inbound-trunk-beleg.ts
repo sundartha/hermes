@@ -6,7 +6,7 @@ import {
   istNichtLeererString,
   traegtTrunkBeleg,
   zugangsFingerabdruck,
-  type NummernBeleg,
+  type NummerMitRufnummer,
 } from "../begriffe/eingang.ts";
 import { hatUnserenAusgang, type Ausgang } from "./ausgangs-trunk.ts";
 
@@ -25,15 +25,7 @@ interface Registrierung {
   [schluessel: string]: unknown;
 }
 
-interface Nummer {
-  id: string;
-  e164: string;
-  providerAgentPhoneNumberId?: string | null;
-}
-
-interface AktiveNummer extends Nummer, NummernBeleg {
-  tenantId: string;
-}
+type Nummer = Pick<NummerMitRufnummer, "id" | "e164" | "providerAgentPhoneNumberId">;
 
 interface Soll {
   sipUser: unknown;
@@ -56,7 +48,7 @@ interface ElRead {
 interface Lauf {
   liste: Map<string, Registrierung>;
   zugangFp: string | null;
-  schreibe: (number: AktiveNummer, beleg: string) => Promise<void>;
+  schreibe: (number: NummerMitRufnummer, beleg: string) => Promise<void>;
 }
 
 interface SweepErgebnis {
@@ -76,7 +68,7 @@ interface Reparatur {
 }
 
 interface Store {
-  aktiveNummern: () => Promise<AktiveNummer[]>;
+  aktiveNummern: () => Promise<NummerMitRufnummer[]>;
   trunkBelegSetzen: (eingabe: {
     tenantId: string;
     numberId: string;
@@ -272,7 +264,7 @@ function mitEndung(number: Nummer, ergebnis: string): SweepErgebnis {
   return { endung: e164Endung(number.e164), ergebnis };
 }
 
-async function holeListe(elRead: ElRead, aktive: AktiveNummer[]): Promise<Map<string, Registrierung>> {
+async function holeListe(elRead: ElRead, aktive: NummerMitRufnummer[]): Promise<Map<string, Registrierung>> {
   if (!aktive.some((number) => number.providerAgentPhoneNumberId)) return new Map();
   const liste = await elRead.listPhoneNumbers();
   return new Map(liste.map((eintrag) => [String(eintrag["phone_number_id"]), eintrag]));
@@ -288,7 +280,7 @@ function makeBelegSchreiber({
   jetzt: () => Date;
 }): { schreibe: Lauf["schreibe"]; pruefeGeschrieben: () => void } {
   let gescheitert = false;
-  async function schreibe({ tenantId, id: numberId }: AktiveNummer, beleg: string) {
+  async function schreibe({ tenantId, id: numberId }: NummerMitRufnummer, beleg: string) {
     try {
       if (beleg === TRUNK_BELEG.BELEGT)
         await nummern.trunkBelegSetzen({ tenantId, numberId, nowIso: jetzt().toISOString(), zugangFp });
@@ -313,7 +305,7 @@ function makeNummernPruefung({
   elRead: ElRead;
   reparatur: Reparatur | null | undefined;
   logger: Logger;
-}): (number: AktiveNummer, lauf: Lauf) => Promise<SweepErgebnis> {
+}): (number: NummerMitRufnummer, lauf: Lauf) => Promise<SweepErgebnis> {
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -321,7 +313,7 @@ function makeNummernPruefung({
     };
   }
 
-  function leseEinzeln(number: AktiveNummer): Promise<Abruf> {
+  function leseEinzeln(number: NummerMitRufnummer): Promise<Abruf> {
     const lies = (phoneNumberId: string | null | undefined) =>
       elRead.fetchPhoneNumber(phoneNumberId, { timeoutMs: TRUNK_ABRUF_FRIST_MS }).catch((fehler: unknown) => {
         logger.log(`${LOG_PRAEFIX} abruf_fehler endung=${e164Endung(number.e164)} status=${abrufStatus(fehler)}`);
@@ -332,7 +324,7 @@ function makeNummernPruefung({
 
   const hatAusgang = (registrierung: Registrierung | undefined) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound);
 
-  async function stelleAusgangSicher(number: AktiveNummer, eintrag: Registrierung | undefined) {
+  async function stelleAusgangSicher(number: NummerMitRufnummer, eintrag: Registrierung | undefined) {
     const { agentId } = config.voice.elevenLabsOutbound;
     if (hatAusgang(eintrag) || !registrierungGehoertAgentUndDid(eintrag, { agentId, e164: number.e164 })) return eintrag;
     const geschrieben = await reparatur?.schreibeAusgang?.(number);
@@ -341,7 +333,7 @@ function makeNummernPruefung({
     return registrierung ?? eintrag;
   }
 
-  async function pruefeNummer(number: AktiveNummer, { liste, ...lauf }: Lauf): Promise<SweepErgebnis> {
+  async function pruefeNummer(number: NummerMitRufnummer, { liste, ...lauf }: Lauf): Promise<SweepErgebnis> {
     if (!number.providerAgentPhoneNumberId)
       return { ...mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG), ohneAusgang: true };
     const eintrag = await stelleAusgangSicher(number, liste.get(number.providerAgentPhoneNumberId));
@@ -349,7 +341,7 @@ function makeNummernPruefung({
   }
 
   async function pruefeEingang(
-    number: AktiveNummer,
+    number: NummerMitRufnummer,
     eintrag: Registrierung | undefined,
     { zugangFp, schreibe }: Omit<Lauf, "liste">,
   ): Promise<SweepErgebnis> {
@@ -364,7 +356,7 @@ function makeNummernPruefung({
   }
 
   async function repariereEinmal(
-    number: AktiveNummer,
+    number: NummerMitRufnummer,
     { abruf, schreibe, reparatur }: { abruf: Abruf; schreibe: Lauf["schreibe"]; reparatur: Reparatur },
   ): Promise<SweepErgebnis> {
     const hindernis = reparaturHindernis({

@@ -178,7 +178,7 @@ interface Kontext {
   mandate?: unknown;
   fromNumber?: string | undefined;
   requestedBy?: string | undefined;
-  outboundProvider?: string | undefined;
+  outboundProvider?: string | null | undefined;
   minutenfaktor?: number | undefined;
   restminuten?: number | undefined;
   kunde?: KundeLesung | undefined;
