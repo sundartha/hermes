@@ -4,11 +4,10 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   antworteFehler,
   fehlerText,
-  isLocalSocket,
   isTrustedLocalCaller,
 } from "../utils/eingang.ts";
 
-export { isLocalSocket, isTrustedLocalCaller };
+export { isTrustedLocalCaller };
 
 const trustedLocalHeader = (req, name) => {
   if (!isTrustedLocalCaller(req)) return null;
@@ -32,32 +31,41 @@ export const tenantOwnsCall = (call, tenant) => call.tenantId === tenant;
 
 const aufgeloest = new WeakMap();
 
-const anmeldungVon = (req) => {
-  const sub = req.auth ? req.auth.sub : null;
-  const internal = req.auth ? null : internalIdentity(req);
-  return sub || internal || null;
+const mandantOderAblehnung = (tenantId) => {
+  if (!tenantId) return TENANT_REJECT;
+  return tenantId;
 };
 
-export function makeTenantResolver({ store }) {
+const anmeldungVon = (req) => {
+  if (!req.auth) return internalIdentity(req);
+  const { sub } = req.auth;
+  if (!sub) return null;
+  return sub;
+};
+
+export function makeRequestTenant(store) {
   async function mandantAufloesen(req, res, next) {
-    if (req.tenant || internalTenant(req)) return next();
-    const anmeldung = anmeldungVon(req);
-    if (!anmeldung) return next();
+    const anmeldung = req.tenant || internalTenant(req) ? null : anmeldungVon(req);
+    if (!anmeldung) {
+      next();
+      return;
+    }
     try {
-      aufgeloest.set(req, (await store.mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) })) || null);
+      aufgeloest.set(req, await store.mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) }));
     } catch (fehler) {
       console.error("[mandant] Anmeldung nicht aufgeloest:", fehlerText(fehler));
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "tenant_lookup_failed" });
+      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "tenant_lookup_failed");
+      return;
     }
-    return next();
+    next();
   }
 
   function requestTenant(req) {
-    if (req.tenant) return req.tenant.tenantId || TENANT_REJECT;
+    if (req.tenant) return mandantOderAblehnung(req.tenant.tenantId);
     const forwarded = internalTenant(req);
     if (forwarded) return forwarded;
     if (!anmeldungVon(req)) return req.auth ? TENANT_REJECT : operatorChannelTenant(req);
-    return aufgeloest.get(req) || TENANT_REJECT;
+    return mandantOderAblehnung(aufgeloest.get(req));
   }
 
   function requireTenant(req, res) {
@@ -69,21 +77,5 @@ export function makeTenantResolver({ store }) {
     return tenant;
   }
 
-  return {
-    mandantAufloesen,
-    isLocalSocket,
-    internalIdentity,
-    internalTenant,
-    requestTenant,
-    requireTenant,
-    tenantOwnsCall,
-    OWNER_ID,
-    ANON_IDENTITY,
-    TENANT_REJECT,
-  };
-}
-
-export function makeRequestTenant(store) {
-  const { requestTenant, requireTenant, mandantAufloesen } = makeTenantResolver({ store });
   return { requestTenant, requireTenant, mandantAufloesen };
 }

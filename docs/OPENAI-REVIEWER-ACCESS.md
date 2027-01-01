@@ -306,9 +306,9 @@ Der Betreiber haelt das Abo des Reviewer-Kontos aktiv, damit die Zugangsdaten ni
 <!-- ANKER-BEGIN
 src/kundenkonto/auth.js#OAUTH_SCOPES | export const OAUTH_SCOPES = Object.freeze(["openid", "email", "offline_access"]);
 src/kundenkonto/auth.js#sendBearerChallenge | res.set("WWW-Authenticate", challenge);
-src/kundenkonto/auth.js#verifyOauth | () => deny401(res, "invalid_token", "Kein Token"),
+src/kundenkonto/auth.js#verifyOauth | deny401(res, "Kein Token");
 src/kundenkonto/auth.js#verifyOauth | requiredClaims: ["exp"],
-src/kundenkonto/auth.js#verifyOauth | req.auth = { sub: payload.sub, email: payload.email || null, claims: payload };
+src/kundenkonto/auth.js#verifyOauth | Object.assign(req, { auth: { sub, email: nichtLeererString(email), claims: payload } });
 src/kundenkonto/auth.js#doc.authorization_servers | authorization_servers: authorizationServers,
 src/kundenkonto/auth.js#app.get("/.well-known/oauth-protected-resource") | app.get("/.well-known/oauth-protected-resource", (_q, res) => res.json(doc()));
 src/kundenkonto/request-tenant.js#requestTenant | const tenantId = store.resolveTenant(sub || internal);
