@@ -29,8 +29,8 @@ const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 const POLL_MS = 5;
 const ZEITGRENZE_MS = 120_000;
 
-const { pgSpeicherMitAbfrageFristen } = await import("../gemeinsam/pg-speicher-mit-fristen.js");
-const pgStore = await pgSpeicherMitAbfrageFristen();
+const { makePgTestStore } = await import("../pg-helpers.js");
+const { store: pgStore } = await makePgTestStore();
 
 let makePgStore, BOOTSTRAP;
 

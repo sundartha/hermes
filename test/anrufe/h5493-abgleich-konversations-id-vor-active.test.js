@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { beendeAnruf, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store/eingang.js";
+import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
@@ -51,12 +51,10 @@ async function neuerAufbau(speichereId = verzoegertSpeichern) {
   await pgStore.persistCall(call.id);
   const marker = makePostgresAnrufstartMarker(runner);
   await marker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: new Date(VERSUCHT_MS).toISOString() });
-  const fristen = makePostgresFristen(runner);
   const store = {
     ...pgStore,
     recordElevenlabsConversationId: speichereId(pgStore),
     anrufstartMarker: marker,
-    setzeAbfrageFrist: (anfrage) => pgStore.schreibeJeAnruf(anfrage.callId, () => fristen.setzeAbfrage(anfrage)),
   };
   return { db, store, call };
 }
@@ -134,8 +132,7 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   await gleicheAb({ store, call });
   const anderer = makePgStore(runnerFuer(db));
   await anderer.init();
-  const fristen = makePostgresFristen(runnerFuer(db));
-  await fristen.setzeHoechstdauer({ callId: call.id, tenantId: MANDANT, faelligAt: new Date(VERSUCHT_MS).toISOString() });
+  await anderer.setzeHoechstdauerFrist({ callId: call.id, tenantId: MANDANT, faelligAt: new Date(VERSUCHT_MS).toISOString() });
   const anfragen = [];
   const beende = async (angehoben) => {
     assert.equal(angehoben.elevenlabsConversationId, KONVERSATION);
@@ -143,7 +140,7 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
     await anderer.setCallEndedAt(angehoben.id, "completed", new Date(VERSUCHT_MS).toISOString());
   };
   const lauf = makeFristenLauf({
-    store: { ...anderer, faelligeFristen: fristen.faellige },
+    store: anderer,
     beende,
     limitJeMandant: 5,
     leaseMs: MS_JE_SEKUNDE,

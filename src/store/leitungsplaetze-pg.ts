@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import {
+  type Belegung,
+  type Entscheidung,
+  type Grenzen,
+  type Platzwunsch,
   BEDARF,
   LEITUNGSPLATZ_ENTSCHEIDUNG,
   RICHTUNG,
@@ -12,9 +16,37 @@ import {
   entscheideEingehendAus,
   entscheideWartendeAus,
   ladeGrenzen,
-} from "./leitungsplaetze.js";
+} from "./leitungsplaetze.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { inEigenerTransaktion, kundeFestlegen, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { fehlerText, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+
+interface Laeufer {
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+}
+
+interface Abbruch {
+  abgelaufen: boolean;
+}
+
+type Platzanfrage = Platzwunsch & { callId: string };
+
+interface Platzversuch {
+  client: Verbindung;
+  anfrage: Platzanfrage;
+}
+
+type Belegungsauftrag =
+  | (Platzversuch & { art: typeof PLATZART.AUSGEHEND; grenzen: Grenzen })
+  | (Platzversuch & { art: typeof PLATZART.EINGEHEND; grenzen?: Grenzen })
+  | (Platzversuch & { art: typeof PLATZART.WARTEND; grenzen?: Grenzen });
+
+interface Leitungsplaetze {
+  pruefenAusgehend: (anfrage: Platzwunsch) => Promise<Entscheidung>;
+  belegenAusgehend: (anfrage: Platzanfrage) => Promise<{ entscheidung: Entscheidung }>;
+  belegung: () => Promise<Belegung[]>;
+  belegteAnrufe: (callIds: string[]) => Promise<Set<string>>;
+}
 
 const PLATZZEILEN = z.array(z.object({ anbieter: z.string(), callId: z.string(), tenantId: z.string(), richtung: z.string() }));
 const BELEGTE = z.array(z.object({ callId: z.string() }));
@@ -36,12 +68,12 @@ const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
 
 export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", EINGEHEND: "eingehend", WARTEND: "wartend" });
 
-async function verhindereEndeFallsAnrufLaeuft(client, callId) {
+async function verhindereEndeFallsAnrufLaeuft(client: Verbindung, callId: string): Promise<boolean> {
   const { rows } = await client.query(LAUFENDEN_ANRUF_HALTEN_SQL, [callId]);
   return rows.length > 0;
 }
 
-export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
+export async function belegeAufVerbindung({ client, art, anfrage, grenzen }: Belegungsauftrag): Promise<Entscheidung> {
   if (!(await verhindereEndeFallsAnrufLaeuft(client, anfrage.callId))) return LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
   await client.query(SPERRE_SQL);
   await client.query(ABGELAUFENE_LOESCHEN_SQL);
@@ -67,8 +99,8 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
   return entscheidung;
 }
 
-function macheInTransaktion(runner) {
-  const transaktion = (arbeit, abbruch, callId) =>
+function macheInTransaktion(runner: Laeufer) {
+  const transaktion = <T>(arbeit: (client: Verbindung) => Promise<T>, abbruch: Abbruch, callId: string | undefined): Promise<T> =>
     runner.withClient(async (client) => {
       const ergebnis = await inEigenerTransaktion(client, { grund: GRUND, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, async () => {
         const vorlaeufig = await arbeit(client);
@@ -79,15 +111,15 @@ function macheInTransaktion(runner) {
       return ergebnis;
     });
 
-  const spaetFreigeben = (client, callId) =>
-    client.query(FREIGEBEN_SQL, [callId]).catch((fehler) => {
+  const spaetFreigeben = (client: Verbindung, callId: string) =>
+    client.query(FREIGEBEN_SQL, [callId]).catch((fehler: unknown) => {
       console.error("[leitungsplaetze] Platz nach spaetem COMMIT nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehlerText(fehler));
     });
 
-  const inTransaktion = (arbeit, callId) => {
-    let timer;
+  const inTransaktion = <T>(arbeit: (client: Verbindung) => Promise<T>, callId?: string): Promise<T> => {
+    let timer: ReturnType<typeof stelleWecker>;
     const abbruch = { abgelaufen: false };
-    const frist = new Promise((aufgeloest, abgelehnt) => {
+    const frist = new Promise<never>((aufgeloest, abgelehnt) => {
       timer = stelleWecker(() => {
         abbruch.abgelaufen = true;
         abgelehnt(new Error(`Frist von ${String(LEITUNGSPLATZ_DB_FRIST_MS)} ms ueberschritten`));
@@ -102,15 +134,15 @@ function macheInTransaktion(runner) {
   return inTransaktion;
 }
 
-export function makePostgresLeitungsplaetze(runner) {
+export function makePostgresLeitungsplaetze(runner: Laeufer): Leitungsplaetze {
   const inTransaktion = macheInTransaktion(runner);
 
-  const imZweifelVoll = (fehler) => {
+  const imZweifelVoll = (fehler: unknown) => {
     console.error("[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:", fehlerText(fehler));
     return { entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL };
   };
 
-  async function pruefenAusgehend(anfrage) {
+  async function pruefenAusgehend(anfrage: Platzwunsch): Promise<Entscheidung> {
     try {
       const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
       return entscheideAus(PLATZZEILEN.parse(rows), anfrage, await ladeGrenzen());
@@ -119,11 +151,11 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }) {
+  async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }: Platzanfrage): Promise<{ entscheidung: Entscheidung }> {
     try {
       const grenzen = await ladeGrenzen();
       const anfrage = { callId, tenantId, weg, hoechstzahlKunde };
-      const belegen = async (client) => {
+      const belegen = async (client: Verbindung) => {
         await kundeFestlegen(client, tenantId);
         return belegeAufVerbindung({ client, art: PLATZART.AUSGEHEND, anfrage, grenzen });
       };
@@ -133,12 +165,12 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  async function belegung() {
+  async function belegung(): Promise<Belegung[]> {
     const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
     return belegungAus(PLATZZEILEN.parse(rows), await ladeGrenzen());
   }
 
-  async function belegteAnrufe(callIds) {
+  async function belegteAnrufe(callIds: string[]): Promise<Set<string>> {
     const { rows } = await runner.withClient((client) =>
       imSchrittOderTransaktion(client, {}, () =>
         client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]),
