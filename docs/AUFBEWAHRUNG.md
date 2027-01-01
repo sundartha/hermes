@@ -53,7 +53,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 
 | Tabelle | Grund | Quelle |
 | --- | --- | --- |
-| `kundenkennzahl` | Nur Summen je Woche oder Monat, ohne Spalte für Kunden und ohne Kennung, Nummer oder Gesprächsinhalt. Ihr Zweck ist der Vergleich über Monate, die Anrufe dahinter sind nach `RETENTION_DAYS` gelöscht (Issue #10115) | `src/store/kundenkennzahlen-sql.ts`, `src/db/migrations/20261229231601_kundenkennzahl.sql` |
+| `kundenkennzahl` | Nur Summen je Woche oder Monat, ohne Spalte für Kunden und ohne Kennung, Nummer oder Gesprächsinhalt. Ihr Zweck ist der Vergleich über Monate, die Anrufe dahinter sind nach `RETENTION_DAYS` gelöscht (Issue #10115) | `src/betrieb/kundenkennzahlen-sql.ts`, `src/db/migrations/20261229231601_kundenkennzahl.sql` |
 
 ## Bewusst unbegrenzt, Entscheidung offen
 

@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { KUNDENZUSTAND, TENANT_STATUS } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
 import { MS_PER_DAY, jetztDatum } from "../utils/eingang.ts";
 import { tagesmesswerte, type Tagessummen } from "./tagessummen.ts";
-import type { macheLaufendeVerbindung } from "./verbindung.ts";
 
 const FRIST_MS = 2000;
 
@@ -48,8 +48,6 @@ const ANRUFE = z.array(
 );
 const ABOS = z.array(z.object({ tarif: z.string().nullable(), anzahl: z.number() }));
 const TAGESZEILEN = z.array(z.object({ anrufe: ANRUFE, anmeldungen: z.number(), abos: ABOS }));
-
-type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 
 const utcTag = (zeitpunkt: Date): string => zeitpunkt.toISOString().slice(0, "JJJJ-MM-TT".length);
 

@@ -23,9 +23,9 @@ const START = Object.freeze({
 function ablauf() {
   assert.ok(existsSync(resolve(import.meta.dirname, "../../.github/workflows", DATEI)), `der Ablauf .github/workflows/${DATEI} fehlt`);
   const datei = workflow(DATEI);
-  const [job, ...weitere] = Object.values(datei.jobs);
-  assert.deepEqual(weitere, [], "ausgerollt wird in genau einem Job");
-  return { datei, job, schritt: job.steps.find(({ run }) => /deploy-weg\.mjs ausrollen\s/.test(run ?? "")) };
+  const ausrollend = Object.values(datei.jobs).flatMap((job) => job.steps.filter(({ run }) => /deploy-weg\.mjs ausrollen\s/.test(run ?? "")).map((schritt) => ({ job, schritt })));
+  assert.equal(ausrollend.length, 1, "ausgerollt wird in genau einem Schritt eines Jobs");
+  return { datei, ...ausrollend[0] };
 }
 
 function startet(abweichung) {

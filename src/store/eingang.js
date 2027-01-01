@@ -25,8 +25,6 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts"
 
 import * as anrufFelder from "./anruf-felder.ts";
 import * as anrufRueckfragen from "./anruf-rueckfragen.ts";
-import { macheTagessummen } from "./tagessummen-sql.ts";
-import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
 export const { schreibvorgaenge, schreibreihe, wache } = macheSchreibstand();
 
@@ -110,8 +108,6 @@ async function createPgBackend() {
 
     webhookZustellung,
     starteZustellungsLoeschtakt,
-    tagessummen: macheTagessummen(runner),
-    ...macheKundenkennzahlen(runner, { eigeneKennung, aufbewahrungTage: config.privacy.retentionDays }),
   };
 }
 
@@ -307,9 +303,6 @@ export const {
   anrufpauseGelesen,
   anrufpauseSetzen,
   ausfallSql,
-  tagessummen,
-  kundenkennzahlen,
-  kundenkennzahlenFesthalten,
 } = backend;
 
 export function nachLaufendenSchreibern(tenantId, loeschen) {
@@ -352,6 +345,7 @@ export {
 } from "./leerzustaende.js";
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
+export { LEBENDE_SQL } from "./instanz-besitz.js";
 
 export { bisZeitpunkt, geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
@@ -367,8 +361,6 @@ export { makePostgresPreisliste };
 
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, ladeGrenzen, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
-
-export { macheTagessummen };
 
 export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
 export { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE, macheAnrufendeSql } from "./anrufe.js";

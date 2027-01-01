@@ -15,8 +15,9 @@ import {
   type Erreicht,
 } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
+import { LEBENDE_SQL } from "../store/eingang.js";
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum, monthStart } from "../utils/eingang.ts";
-import { LEBENDE_SQL } from "./instanz-besitz.js";
 import {
   ANDERE,
   ZAEHLBEGINN,
@@ -30,7 +31,6 @@ import {
 } from "./kundenkennzahlen.ts";
 import { ANZAHL_RUECKFRAGEN } from "./tagessummen-sql.ts";
 import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
-import type { macheLaufendeVerbindung } from "./verbindung.ts";
 
 const EXPORT_FRIST_MS = 2000;
 const EXPORT_WOCHEN = 12;
@@ -275,8 +275,6 @@ const SUMME = z.object({ merkmal: z.string(), auspraegung: z.string(), zaehler: 
 const SUMMEN = z.array(SUMME);
 const FESTGEHALTENE = z.array(z.object({ kennzahl: z.string(), zeitraum: z.string() }));
 const KUNDENKENNZAHLEN = z.array(SUMME.extend({ zeitraum: z.string(), kennzahl: z.string() }));
-
-type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 
 export interface Kundenkennzahlen {
   kundenkennzahlen: () => Promise<z.infer<typeof KUNDENKENNZAHLEN>>;

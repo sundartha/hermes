@@ -119,7 +119,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha>|\"\" | ausrollen-melden | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha>|\"\" | ausrollen-melden | ausrollen-nachschau | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -191,6 +191,7 @@ const KATALOG = new Map([
   ["slack_uebersprungen", "Slack: übersprungen (SLACK_ALERT_URL fehlt)"],
   ["slack_gesendet", "Slack: Vorfall gesendet"],
   ["slack_ergebnis_gesendet", "Slack: Ergebnis gesendet"],
+  ["slack_nachschau_gesendet", "Slack: Abschlussmeldung der Nachschau gesendet"],
   ["slack_entprellt", "Slack: kein neuer Vorfall (letzte Meldung vor weniger als 60 Minuten)"],
   ["slack_nicht_zugestellt", "Slack: nicht zugestellt (HTTP {http})"],
   ["vorfall_uebersprungen", "Better Stack: übersprungen (BETTER_STACK_ALERT_URL fehlt)"],
