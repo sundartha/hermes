@@ -16,6 +16,7 @@ import {
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
+import { COLOR_BESIDE_PAGE } from "./farbe-im-browser.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import { LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
@@ -28,6 +29,7 @@ const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const LARGE_WINDOW = Object.freeze({ width: 1800, height: 953 });
+const IPHONE_IN_SAFARI = Object.freeze({ width: 402, height: 714 });
 const SMALLEST_PHONE = Object.freeze({ width: 360, height: 640 });
 const LINKS_BUTTONS_AND_LOGO = 3;
 const CENTRED_WITHIN_PX = 3;
@@ -39,6 +41,11 @@ const LARGE_TEXT_CONTRAST = 3;
 const TOP_FIFTH = 0.2;
 const RIGHT_QUARTER = 0.75;
 const HALF = 2;
+
+const AUBERGINE = "rgb(85, 34, 46)";
+const DARK_FOOTER = "rgb(21, 19, 15)";
+const END_OF_PAGE = "document.documentElement.scrollHeight";
+const START_OF_PAGE = "0";
 
 const TALL_PAYMENT_FIELD_PX = 700;
 const WHEEL_STEP_PX = 150;
@@ -332,6 +339,25 @@ describe("/app/bezahlen am Rechner, am halben Bildschirm und am Handy: Der Fuß 
       });
     });
   }
+});
+
+async function scrollTo(tab, place) {
+  await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+  await tab.settle();
+}
+
+describe("/app/bezahlen am Handy: Die Farbe neben der Seite, die Safari hinter der Uhr und unter dem Seitenende zeigt", { skip: SKIP }, () => {
+  test("Rollt jemand von der Bestellung ans Seitenende, wird die Fläche von Aubergine so dunkel wie der Fuß darüber, und zurück am Anfang ist sie wieder aubergine", { timeout: ZEITGRENZE_MS }, async () => {
+    await visit({ size: IPHONE_IN_SAFARI }, async ({ tab }) => {
+      await shownOrder(tab);
+      await tab.settle();
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Ganz oben");
+      await scrollTo(tab, END_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DARK_FOOTER, "Am Seitenende");
+      await scrollTo(tab, START_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
+    });
+  });
 });
 
 describe("/app/bezahlen: Das Kartenfeld von Stripe schließt links und rechts mit den Feldern darüber ab", { skip: SKIP }, () => {
