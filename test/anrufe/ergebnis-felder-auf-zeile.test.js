@@ -136,8 +136,8 @@ const SCHREIBER = [
     eigenschaften: { appointmentDate: "2026-12-15", appointmentTime: "10:30", amount: "49.90", currency: "EUR" },
   },
   {
-    name: "recordCalleeConfirmedTimezone",
-    schreibe: (store, id) => store.recordCalleeConfirmedTimezone(id, { timezone: "Europe/Vienna", origin: "elevenlabs_data_collection", confirmedAt: BESTAETIGT_UM }),
+    name: "merkeBestaetigteZeitzone",
+    schreibe: (store, id) => store.merkeBestaetigteZeitzone(id, { timezone: "Europe/Vienna", origin: "elevenlabs_data_collection", confirmedAt: BESTAETIGT_UM }),
     erwartet: { callee_confirmed_timezone: "Europe/Vienna", callee_confirmed_timezone_origin: "elevenlabs_data_collection", callee_confirmed_timezone_at: BESTAETIGT_UM },
     eigenschaften: { calleeConfirmedTimezone: "Europe/Vienna", calleeConfirmedTimezoneOrigin: "elevenlabs_data_collection", calleeConfirmedTimezoneAt: BESTAETIGT_UM },
   },

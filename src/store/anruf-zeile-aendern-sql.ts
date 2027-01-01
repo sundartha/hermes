@@ -14,7 +14,7 @@ const SPALTEN = Object.freeze({
   callControlId: [["call_control_id", "callControlId"]],
   elCallControlId: [["el_call_control_id", "elCallControlId"]],
 } as const);
-type Feld = keyof typeof SPALTEN;
+export type Feld = keyof typeof SPALTEN;
 
 const ERSTER_WERT = 3;
 export type Spaltenpaar = readonly [spalte: string, eigenschaft: keyof GespeicherterAnruf, wandeln?: (wert: unknown) => unknown];

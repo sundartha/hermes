@@ -75,6 +75,18 @@ test("Die zweite Instanz mit veraltetem Stand ueberschreibt eine gebundene Konve
   );
 });
 
+test("Hat eine andere Instanz den Anruf schon mit einem Gespräch verbunden, überwacht die zweite Instanz ihn mit diesem Gespräch", async () => {
+  const { a, b, callId, standA, standB } = await zweiInstanzen();
+  assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
+
+  await b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: SPAETER_ISO, stand: standB }).dauerhaft;
+
+  assert.deepEqual(
+    b.bewachteAnrufe().map(({ id, elevenlabsConversationId }) => ({ id, elevenlabsConversationId })),
+    [{ id: callId, elevenlabsConversationId: ERSTE }],
+  );
+});
+
 test("Dieselbe Konversation ein zweites Mal in der Datenbank gilt als gespeichert", async () => {
   const { a, b, runner, callId, standA, standB } = await zweiInstanzen();
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
