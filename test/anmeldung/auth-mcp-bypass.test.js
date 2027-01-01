@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { legacyLocalBypassAllowed, makeMcpAuth } from "../../src/kundenkonto/auth.js";
+import { legacyLocalBypassAllowed, makeMcpAuth } from "../../src/kundenkonto/auth.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
@@ -77,7 +77,7 @@ for (const [fall, einstellung, auth, erwartet] of [
 const OAUTH_METADATEN_FRIST_MS = 5_000;
 
 test("WorkOS-Fristen: antwortet der Aussteller auf die OAuth-Metadaten nicht, bricht jeder der zwei Pfade nach 5 Sekunden ab", async () => {
-  const frisch = await import("../../src/kundenkonto/auth.js?workos-fristen");
+  const frisch = await import("../../src/kundenkonto/auth.ts?workos-fristen");
   const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
   await withFetch(antwortetNie, () =>
     withMcpConfig({ mcpAuth: "oauth", oauthIssuerUrl: "https://aussteller.test" }, async () => {

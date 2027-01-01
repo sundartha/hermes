@@ -13,7 +13,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
+import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;

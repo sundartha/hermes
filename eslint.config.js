@@ -327,7 +327,7 @@ const hermesBloecke = [
     files: [
       ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/kundenkonto/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
-      "src/kundenkonto/request-tenant.js",
+      "src/kundenkonto/request-tenant.ts",
     ],
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
@@ -630,7 +630,7 @@ const dateiBloecke = [
   },
   {
     name: "route-in-router-form",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.js"],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN],
     },
@@ -922,7 +922,7 @@ export default [
   ...testRegelBloecke,
   {
     name: "uhr-als-wert-quellen",
-    files: [...UHR_QUELLEN_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`), "src/kundenkonto/request-tenant.js"],
+    files: [...UHR_QUELLEN_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`), "src/kundenkonto/request-tenant.ts"],
     ignores: UHR_QUELLEN_BESTAND,
     rules: {
       "no-restricted-globals": [
@@ -953,7 +953,7 @@ export default [
   },
   {
     name: "uhr-als-wert-quellen-routen",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.js"],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
     ignores: UHR_QUELLEN_BESTAND,
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN, UHR_DATUM_REGEL] },
   },
