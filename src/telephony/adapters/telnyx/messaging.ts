@@ -6,7 +6,7 @@ const MESSAGES_PATH = "/v2/messages";
 const SMS_SENDEN_FRIST_MS = 10_000;
 
 export const telnyxMessaging = {
-  async sendSms({ from, to, body }) {
+  async sendSms({ from, to, body }: { from: string; to: string; body: string }): Promise<void> {
     if (!config.telephony.telnyxApiKey) throw new Error("Telnyx sendSms: TELNYX_API_KEY fehlt");
     const res = await anfrage(config.telephony.telnyxApiBase + MESSAGES_PATH, {
       method: "POST",

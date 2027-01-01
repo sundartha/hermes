@@ -3,7 +3,7 @@ import "../../src/config.ts";
 import { once } from "node:events";
 import express from "express";
 import { errorHandler } from "../../src/utils/middleware.ts";
-import { telnyxNumberProvisioning } from "../../src/telephony/adapters/telnyx/numbers.js";
+import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { audit } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -66,7 +66,7 @@ async function expressWege() {
 
 async function anbieterWeg() {
   try {
-    await telnyxNumberProvisioning.searchNumbers({ countryCode: "US" });
+    await numberProvisioning().searchNumbers({ countryCode: "US" });
   } catch (err) {
     console.error("[provision-worker]", err.message);
   }

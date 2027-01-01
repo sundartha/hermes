@@ -24,7 +24,7 @@ process.env.TELNYX_API_BASE = API_BASE;
 process.env.TELNYX_API_KEY = API_KEY;
 process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
-const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
 const { dialSip } = await import("../../src/begriffe/directives.ts");
 const { elSipUri, EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
@@ -238,7 +238,7 @@ test("IEL-B7-11: redirectCall-Fehler ohne Secrets", async () => {
     },
   });
   await assert.rejects(
-    () => telnyxVoice.redirectCall("tnx_call_1", "https://agent.test/voice/x"),
+    () => voiceControl().redirectCall("tnx_call_1", "https://agent.test/voice/x"),
     (err) => {
       assert.match(err.message, new RegExp(`HTTP ${HTTP_UNPROCESSABLE}`));
       assert.match(err.message, /90018/);

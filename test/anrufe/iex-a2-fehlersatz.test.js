@@ -21,7 +21,7 @@ import { LOCALES, SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
+import { webhookEvents } from "../../src/telephony/registry.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
@@ -191,7 +191,7 @@ function baueRouter({ store, ersetzt = {} }) {
     ttsStore: { takeOnce: async () => null },
     lifecycle: { reattachActiveCall: async () => ({ call: null, logUnknown: true }) },
     finishCall: nieErwartet("finishCall"),
-    webhookEvents: () => telnyxWebhookEvents,
+    webhookEvents,
     providerFromHeaders: () => null,
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
