@@ -736,15 +736,16 @@
   }
 }
 
-/* Am Handy sind die Tasten klein, antippen lassen sie sich auf 44px Höhe. Zwischen ihnen und den Telefonen bleibt Luft, damit Säule und Theke zu
+/* Am Handy sind die Tasten klein und auf jedem Handy im selben Verhältnis zum Bild (34px bei 440px Breite), antippen lassen sie sich auf 44px Höhe.
+   Die Szene rechnet immer mit 34px, sonst rückte sie auf schmalen Handys den Tasten nach. Zwischen ihnen und den Telefonen bleibt Luft, damit Säule und Theke zu
    sehen sind: viel auf hohen Handys, wenig auf den kleinsten iPhones, dort fehlt sonst oben der Platz. */
 @media (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   [data-fassung="desktop"] .fahrt {
-    --taste: max(8.5px, 0.78 * var(--o));
-    --taste-hoch: 34px;
+    --taste: max(8px, 0.78 * var(--o));
+    --taste-hoch: min(34px, 7.73vw);
     --taste-titel: calc(var(--taste-hoch) + 6.4 * var(--taste));
     --taste-luft: max(10px, 0.14 * (var(--voll) - var(--leiste-hoechstens)) - 64px);
-    --platz-szene: calc(var(--leiste-hoechstens) + var(--taste-rand) + var(--taste-hoch) + var(--taste-luft));
+    --platz-szene: calc(var(--leiste-hoechstens) + var(--taste-rand) + 34px + var(--taste-luft));
   }
 
   [data-fassung="desktop"] .fa-skip::after {
