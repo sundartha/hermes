@@ -43,7 +43,7 @@ function gapBetween(one, other) {
 }
 
 function isAt(target) {
-  const BESIDE_PX = 24;
+  const BESIDE_PX = 30;
   if (wings().length !== 1 || !isShown(target)) return false;
   const wing = wings()[0].getBoundingClientRect();
   const gapTo = (element) => gapBetween(wing, element.getBoundingClientRect());
