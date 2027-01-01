@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as question from "../../src/consult/question.ts";
+import { hasOpenInCallConsult } from "../../src/store/eingang.js";
 import * as ops from "../../src/store/state-ops.js";
 
 test("AL-P14-13: Anfuehrungszeichen und die zitierte Spanne werden entfernt", () => {
@@ -48,3 +49,17 @@ test("AL-P14-23: isInCallConsult unterscheidet Consult #0 von der Rueckfrage im 
     false,
   );
 });
+
+const ABGEHOBEN = "2026-07-31T10:00:05.000Z";
+const VOR_DEM_ABHEBEN = "2026-07-31T10:00:00.000Z";
+const IM_GESPRAECH = "2026-07-31T10:00:30.000Z";
+
+for (const { fall, consults, erwartet } of [
+  { fall: "Eine offene Rückfrage aus dem Gespräch ist nach einem Ausfall verwaist", consults: [{ status: "open", askedAt: IM_GESPRAECH }], erwartet: true },
+  { fall: "Eine offene Frage vom Klingeln ist nach einem Ausfall nicht verwaist, der Auftraggeber kann sie noch beantworten", consults: [{ status: "open", askedAt: VOR_DEM_ABHEBEN }], erwartet: false },
+  { fall: "Eine beantwortete Rückfrage aus dem Gespräch ist nach einem Ausfall nicht verwaist", consults: [{ status: "answered", askedAt: IM_GESPRAECH }], erwartet: false },
+  { fall: "Ein Anruf ohne Rückfragen hat nach einem Ausfall keine verwaiste", consults: null, erwartet: false },
+])
+  test(fall, () => {
+    assert.equal(hasOpenInCallConsult({ answeredAt: ABGEHOBEN, consults }), erwartet);
+  });
