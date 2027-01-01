@@ -15,7 +15,7 @@ interface Nachbuchlauf {
   nachbuchen: () => Promise<void>;
 }
 
-interface OffenerAnruf<Anruf> {
+export interface OffenerAnruf<Anruf> {
   call: Anruf;
   ereignisVorhanden: boolean;
 }

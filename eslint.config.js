@@ -32,8 +32,8 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern"];
-const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "billing", "queue", "worker", "consult", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
+const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "billing"];
+const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "consult", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const SPEICHER_QUELLEN = SPEICHER_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`);
@@ -286,6 +286,7 @@ const SPEICHER_FASSADE = {
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
+    { datei: "src/billing/abrechnungsdaten.ts", fabrik: "macheAbrechnungsdaten" },
   ],
 };
 const ABLEHNUNGS_TABELLE = {
@@ -601,7 +602,7 @@ const dateiBloecke = [
   },
   {
     name: "transaktion-nur-ueber-die-hilfe",
-    files: [...SPEICHER_ORDNER, "billing", "kundenkonto"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
+    files: [...SPEICHER_ORDNER, "kundenkonto"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
     plugins: { "hermes-transaktion": { rules: { "nur-ueber-die-hilfe": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-transaktion/nur-ueber-die-hilfe": [

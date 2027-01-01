@@ -111,8 +111,8 @@
         },
         {
           "pfad": "src/db/ueber-alle-kunden.ts",
-          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts"],
-          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts."
+          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts", "src/billing/ueber-alle-kunden.ts"],
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
@@ -223,7 +223,7 @@
     },
     {
       "baustein": "abrechnung",
-      "zweck": "Pläne, Zahlung, Budget, Kostenbelege und Abgleich.",
+      "zweck": "Pläne, Zahlung, Budget, Kostenbelege und Abgleich. `macheAbrechnungsdaten` in `src/billing/abrechnungsdaten.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Über alle Kunden liest nur `src/billing/ueber-alle-kunden.ts`.",
       "quellen": [
         "src/billing/",
         "src/routes/api-billing.ts",
