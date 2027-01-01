@@ -117,7 +117,6 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     zustellungSchreiben: rueckfrage.zustellungSchreiben,
     emitConsult: rueckfragen.emitConsult,
     answerConsult: rueckfragen.answerConsult,
-    markConsultAskDelivered: rueckfragen.markConsultAskDelivered,
     takeLateOpeningAnswer: rueckfragen.takeLateOpeningAnswer,
     takeOpeningAnswerOrWait: rueckfragen.takeOpeningAnswerOrWait,
     ackConsult: rueckfragen.ackConsult,

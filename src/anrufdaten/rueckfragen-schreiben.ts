@@ -21,7 +21,6 @@ interface Rueckfragen {
   emitConsult: (callId: string, fragen: unknown) => Promise<GespeicherterAnruf | null>;
   answerConsult: AufZeile<typeof regeln.answerConsult>;
   ackConsult: AufZeile<typeof regeln.ackConsult>;
-  markConsultAskDelivered: AufZeile<typeof regeln.markConsultAskDelivered>;
   timeOutStagedConsult: AufZeile<typeof regeln.timeOutStagedConsult>;
   expireOpenConsults: (callId: string) => Promise<GespeicherterAnruf | null>;
   takeLateOpeningAnswer: AufZeile<typeof regeln.takeLateOpeningAnswer>;
@@ -53,7 +52,6 @@ export function macheRueckfragen(anrufZeileAendern: AnrufZeileAendern): Rueckfra
     emitConsult: async (callId, fragen) => (await stellen(callId, fragen)).call,
     answerConsult: aufZeile(RUECKFRAGEN_UND_ANGABEN, regeln.answerConsult),
     ackConsult: aufZeile(RUECKFRAGEN, regeln.ackConsult),
-    markConsultAskDelivered: aufZeile(RUECKFRAGEN, regeln.markConsultAskDelivered),
     timeOutStagedConsult: aufZeile(RUECKFRAGEN, regeln.timeOutStagedConsult),
     expireOpenConsults: async (callId) => (await verfallen(callId)).call,
     takeLateOpeningAnswer: aufZeile(RUECKFRAGEN, regeln.takeLateOpeningAnswer),
