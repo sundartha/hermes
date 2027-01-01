@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { defaultSettings } from "./leerzustaende.js";
 import { mitRueckfallHinweis } from "../i18n/eingang.ts";
 
@@ -15,33 +17,50 @@ const SPALTE_JE_SCHLUESSEL = Object.freeze({
   allowCallMemory: "allow_call_memory",
 });
 
+const JA_NEIN = z.boolean();
+const EINSTELLUNGSZEILE = z.object({
+  agent_name: z.string(),
+  greeting: z.string(),
+  allow_calendar: JA_NEIN,
+  allow_booking: JA_NEIN,
+  allow_summaries: JA_NEIN,
+  sms_summary_opt_in: JA_NEIN,
+  allow_personal_data: JA_NEIN,
+  allow_bank_data: JA_NEIN,
+  allow_research: JA_NEIN,
+  allow_call_memory: JA_NEIN,
+  agent_style: z.string().nullable(),
+});
+
 const SCHLUESSEL_REIHE = Object.keys(SPALTE_JE_SCHLUESSEL);
 const SPALTEN = SCHLUESSEL_REIHE.map((key) => SPALTE_JE_SCHLUESSEL[key]);
 const ERSTER_WERT_PLATZHALTER = 2;
 
-export function rowToSettings(zeile) {
+export function rowToSettings(gelesen) {
+  const zeile = EINSTELLUNGSZEILE.parse(gelesen);
   return {
     agentName: zeile.agent_name,
     greeting: mitRueckfallHinweis(zeile.greeting),
     allowCalendar: zeile.allow_calendar,
     allowBooking: zeile.allow_booking,
     allowSummaries: zeile.allow_summaries,
-    smsSummaryOptIn: zeile.sms_summary_opt_in ?? true,
+    smsSummaryOptIn: zeile.sms_summary_opt_in,
     allowPersonalData: zeile.allow_personal_data,
     allowBankData: zeile.allow_bank_data,
-    allowResearch: zeile.allow_research ?? false,
-    allowCallMemory: zeile.allow_call_memory ?? false,
-    agentStyle: zeile.agent_style ?? null,
+    allowResearch: zeile.allow_research,
+    allowCallMemory: zeile.allow_call_memory,
+    agentStyle: zeile.agent_style,
   };
 }
 
 export async function einstellungenUpsert(client, tenantId, { settings, schluessel }) {
   const vorgaben = defaultSettings();
   const werte = SCHLUESSEL_REIHE.map((key) => settings[key] ?? vorgaben[key]);
-  const platzhalter = SPALTEN.map((spalte, index) => "$" + (index + ERSTER_WERT_PLATZHALTER));
-  const setzen = schluessel.map(
-    (key) => `${SPALTE_JE_SCHLUESSEL[key]} = EXCLUDED.${SPALTE_JE_SCHLUESSEL[key]}`,
-  );
+  const platzhalter = SPALTEN.map((spalte, index) => `$${String(index + ERSTER_WERT_PLATZHALTER)}`);
+  const setzen = schluessel.flatMap((key) => {
+    const spalte = SPALTE_JE_SCHLUESSEL[key];
+    return spalte === undefined ? [] : [`${spalte} = EXCLUDED.${spalte}`];
+  });
   const { rows } = await client.query(
     `INSERT INTO settings (tenant_id, ${SPALTEN.join(", ")})
      VALUES ($1, ${platzhalter.join(", ")})

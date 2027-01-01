@@ -284,7 +284,6 @@ export const {
   kundeMitAbo,
   kundeOderRueckfall,
   tenantContext,
-  tenantTimezone,
   setTenantGeo,
   tenantPrivateNumber,
   updateSettings,
@@ -557,7 +556,7 @@ export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
-export { kaufBestaetigen } from "./mandant-sql.js";
+export { kaufBestaetigen } from "./mandant-sql.ts";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";
