@@ -64,11 +64,9 @@ export function claimsFromPayload(payload: Profil): Claims {
 }
 
 function sidFromAccessToken(accessToken: unknown): string | null {
-  const teile = ZUGRIFFSTOKEN.safeParse(accessToken);
-  if (!teile.success) return null;
   try {
-    const inhalt = Buffer.from(teile.data[1], "base64url").toString("utf8");
-    return TOKEN_INHALT.safeParse(JSON.parse(inhalt)).data?.sid ?? null;
+    const [, inhalt] = ZUGRIFFSTOKEN.parse(accessToken);
+    return TOKEN_INHALT.parse(JSON.parse(Buffer.from(inhalt, "base64url").toString("utf8"))).sid;
   } catch {
     return null;
   }
