@@ -558,7 +558,7 @@ export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
-export { kaufBestaetigen } from "./mandant-sql.ts";
+export { kaufBestaetigen } from "./mandant-sql.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";

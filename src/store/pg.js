@@ -24,7 +24,7 @@ import {
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
 
-import { ABO_SPALTEN, aboLesungAus, macheMandantSql } from "./mandant-sql.ts";
+import { ABO_SPALTEN, aboLesungAus, macheMandantSql } from "./mandant-sql.js";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
