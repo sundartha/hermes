@@ -8,9 +8,9 @@ import {
   HTTP_SERVER_ERROR,
   abgewieseneWebhooks,
   makeKeyedSingleFlight,
+  fehlerText,
+  innerhalbFrist,
   jetztMs,
-  loescheWecker,
-  stelleWecker,
 } from "../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
 
@@ -36,7 +36,7 @@ export async function laufendeAnrufe(store, nowMs) {
 
 function ueberHoechstdauer(call, nowMs, store) {
   if (call.status !== ANRUF_AKTIV) return false;
-  const start = { answeredAt: call.answeredAt, startedAt: call.startedAt };
+  const start = { answeredAt: call.answeredAt, startedAt: call.startedAt, maxDurationS: null };
   return store.classifyCallTime(start, nowMs, HOECHSTDAUER_S).expired;
 }
 
@@ -51,30 +51,20 @@ export function fruehwarnung(store, nowMs) {
   };
 }
 
-async function warteHoechstens(lesung, fristMs) {
-  let zeitgeber;
-  const ablauf = new Promise((fertig) => {
-    zeitgeber = stelleWecker(() => {
-      console.error("[fruehwarnung] Anrufe nicht lesbar (Frist)");
-      fertig();
-    }, fristMs);
-  });
-  try {
-    return await Promise.race([lesung, ablauf]);
-  } finally {
-    loescheWecker(zeitgeber);
-  }
+function meldeFrist() {
+  console.error("[fruehwarnung] Anrufe nicht lesbar (Frist)");
 }
 
 function makeLeser(store) {
-  const stand = {};
+  const stand = { anrufe: [], gelungen: false };
   const lies = makeKeyedSingleFlight(async () => {
     try {
-      stand.anrufe = await store.laufendeAnrufBeginne();
+      const beginne = await store.laufendeAnrufBeginne();
+      stand.anrufe = beginne.map(({ status, answeredAt }) => ({ status, answeredAt, startedAt: answeredAt }));
       stand.gelungen = true;
     } catch (fehler) {
       stand.gelungen = false;
-      console.error("[fruehwarnung] Anrufe nicht lesbar (Fehler):", fehler.message);
+      console.error("[fruehwarnung] Anrufe nicht lesbar (Fehler):", fehlerText(fehler));
     }
     return stand.gelungen;
   });
@@ -82,12 +72,17 @@ function makeLeser(store) {
 }
 
 function zaehleStand({ store, stand, nowMs, frisch }) {
-  const ausStand = stand.anrufe ? zaehle(stand.anrufe, nowMs, store) : 0;
+  const ausStand = zaehle(stand.anrufe, nowMs, store);
   if (frisch) return ausStand;
   return Math.max(ausStand, zaehle(store.bewachteAnrufe(), nowMs, store));
 }
 
-export function macheFruehwarnung({ store, jetzt = jetztMs, maxAlterMs = STAND_MAX_ALTER_MS, fristMs = LESE_FRIST_MS }) {
+export function macheFruehwarnung({
+  store,
+  jetzt = jetztMs,
+  maxAlterMs = STAND_MAX_ALTER_MS,
+  fristMs = LESE_FRIST_MS,
+}) {
   const { stand, lies: liesAnrufe } = makeLeser(store);
   let gelesenUm = Number.NEGATIVE_INFINITY;
   let laufend = null;
@@ -104,8 +99,7 @@ export function macheFruehwarnung({ store, jetzt = jetztMs, maxAlterMs = STAND_M
 
   return async () => {
     const lesung = lesungSicherstellen();
-    const ergebnis = lesung ? await warteHoechstens(lesung, fristMs) : stand.gelungen;
-    const frisch = ergebnis === true;
+    const frisch = lesung ? await innerhalbFrist(lesung, fristMs, meldeFrist) : stand.gelungen;
     return {
       webhooksAbgewiesen: abgewieseneWebhooks(),
       anrufeUeberHoechstdauer: zaehleStand({ store, stand, nowMs: jetzt(), frisch }),
@@ -130,7 +124,7 @@ export function makeInternAnrufeLaufendRoutes({ config, store }) {
     laufendeAnrufe(store, jetztMs()).then(
       (laufend) => res.json({ laufend }),
       (fehler) => {
-        console.error(`[anrufe-laufend] nicht lesbar: ${fehler.message}`);
+        console.error(`[anrufe-laufend] nicht lesbar: ${fehlerText(fehler)}`);
         antworteFehler(res, HTTP_SERVER_ERROR, FEHLER_INTERN);
       },
     );

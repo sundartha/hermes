@@ -12,10 +12,10 @@ async function umschalten(store, an, res) {
   try {
     await store.setzeAnrufpause(an);
   } catch {
-    audit("anrufpause_fehlgeschlagen", null, `an=${an}`);
+    audit("anrufpause_fehlgeschlagen", null, `an=${String(an)}`);
     return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, NICHT_GESPEICHERT);
   }
-  audit("anrufpause_gesetzt", null, `an=${an}`);
+  audit("anrufpause_gesetzt", null, `an=${String(an)}`);
   return res.json({ an });
 }
 

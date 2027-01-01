@@ -256,10 +256,6 @@ export const {
   vermerkeLeitungLebt,
   getCalendar,
 
-  addActionItem,
-  toggleActionItem,
-  addNotification,
-
   ausfallSql,
 } = backend;
 
@@ -314,6 +310,5 @@ export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from
 export { neuerAnruf } from "./neuer-anruf.ts";
 export { faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 export { macheLesefrist } from "./lesefrist.ts";
-export { einfuegen as aktionspunktEinfuegen, macheAktionspunkteSql, neuerAktionspunkt } from "./posteingang-sql.ts";
 export { mitZeitgrenze } from "./zeitgrenze.ts";
 export { anrufFelder, anrufRueckfragen };

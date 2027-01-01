@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import { aufgabenWieSchritte, AUSWERTUNG, ergebnisAnsicht, NUTZUNG_DB_FRIST_MS, type GespeicherterAnruf, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { zeilenZuAnrufen } from "../anrufdaten/eingang.ts";
-import { findeAnrufZuKennung, imMandantenArbeit, type leseVerbindung, macheAktionspunkteSql } from "../store/eingang.js";
+import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
+import type { Aufgabenablage } from "./aufgaben-sql.ts";
 
 const GELESEN = z.array(z.object({ id: z.string().nullable(), offen_anzahl: z.number() }).passthrough());
 
@@ -12,7 +13,7 @@ type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<Uebersetzbar
 
 export interface Abhaengigkeiten {
   lesend: Laeufer;
-  schreibend: Laeufer;
+  aufgabenLesen: Aufgabenablage["aufgabenLesen"];
   posteingangGesehen: (tenantId: string, callIds: string[], zeitpunkt: string) => Promise<string[]>;
 }
 
@@ -55,8 +56,7 @@ function inboxEntryView(gespeichert: GespeicherterAnruf, uebersetzt: Uebersetzba
   };
 }
 
-export function machePosteingangAbruf({ lesend, schreibend, posteingangGesehen }: Abhaengigkeiten): PosteingangAbruf {
-  const { aufgabenLesen } = macheAktionspunkteSql({ runner: lesend, schreiber: schreibend, findeAnrufZuKennung });
+export function machePosteingangAbruf({ lesend, aufgabenLesen, posteingangGesehen }: Abhaengigkeiten): PosteingangAbruf {
   const lesen = async (tenantId: string, { includeSeen, limit }: AbrufOptionen) => {
     try {
       return await lesend.withClient((client) =>

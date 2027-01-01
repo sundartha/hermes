@@ -13,7 +13,12 @@ export async function oeffneSpeicherAn(modul) {
   const anrufAnlegen = macheAnrufAnlegen({ runner: lesend, schreiber: schreibend, schreibvorgaenge, schreibreihe, wache, anrufZaehlen });
   const nummerndaten = macheNummerndaten({ ...modul, ...anrufdaten, lesend, schreibend, kundendaten });
   const rueckfragedaten = macheRueckfragedaten({ lesend });
-  const posteingangsdaten = machePosteingangsdaten({ lesend, schreibend, posteingangGesehen: anrufdaten.posteingangGesehen });
+  const posteingangsdaten = machePosteingangsdaten({
+    lesend,
+    schreibend,
+    posteingangGesehen: anrufdaten.posteingangGesehen,
+    zusammenfassungSchreiben: anrufdaten.zusammenfassungSchreiben,
+  });
   const betriebsdaten = macheBetriebsdaten({ lesend, schreibend, eigeneKennung });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: lesend, schreiber: schreibend });
   return { ...modul, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };

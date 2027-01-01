@@ -76,7 +76,7 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     transkripteAufraeumen: verwaltung.transkripteAufraeumen,
     zusammenfassungBelegen: verlauf.zusammenfassungBelegen,
     zusammenfassungVerbraucht: verlauf.zusammenfassungVerbraucht,
-    zusammenfassungAbschliessen: verlauf.zusammenfassungAbschliessen,
+    zusammenfassungSchreiben: verlauf.zusammenfassungSchreiben,
     ergebnisBeanspruchen: verlauf.ergebnisBeanspruchen,
     ergebnisFuerMeldungBeanspruchen: verlauf.ergebnisFuerMeldungBeanspruchen,
     ergebnisVerschieben: verlauf.ergebnisVerschieben,

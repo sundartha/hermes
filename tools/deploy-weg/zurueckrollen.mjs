@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { COMMIT_MUSTER, DEPLOY_ID, zeileBauen } from "./ausgabe.mjs";
 import { ABGELOEST, deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten, ROLLBACK } from "./deploy.mjs";
-import { dateiAusCommit } from "./git.mjs";
+import { dateiAusCommit, gitLesen } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
 import { DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
@@ -12,10 +12,10 @@ import { authProbieren, skriptMitAngabenStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
 const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja" });
-const ANRUFPAUSE_PFAD = "src/routes/intern-anrufpause.js";
+const ANRUFPAUSE_ADRESSE = "/intern/anrufpause";
 
 export async function zielKenntAnrufpause({ commit, repoDir }) {
-  return (await dateiAusCommit(repoDir, commit, ANRUFPAUSE_PFAD)) !== null;
+  return (await gitLesen(repoDir, ["grep", "-lF", ANRUFPAUSE_ADRESSE, commit, "--", "src"])) !== null;
 }
 
 export async function zielProbeStarten({ url, commit, repoDir, ausgabe }) {

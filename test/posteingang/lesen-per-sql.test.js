@@ -54,6 +54,20 @@ test("Eine zweite Instanz exportiert Aktionspunkt und Benachrichtigung der erste
   );
 });
 
+test("Der Export nennt zu jeder Meldung genau Kennung, Titel, Text, Anruf, Grund und Zeitpunkt, die neueste zuerst", async () => {
+  const { b, db, callId } = await zweiInstanzen();
+  for (const [id, title, reason, at] of [["nt_alt", "Alt", null, "2026-12-01T10:00:00.000Z"], ["nt_neu", "Neu", "busy", "2026-12-01T11:00:00.000Z"]])
+    await db.query(
+      `INSERT INTO notification (id, tenant_id, title, body, call_id, reason, at) VALUES ($1, $2, $3, 'Text', $4, $5, $6)`,
+      [id, BOOTSTRAP_TENANT_ID, title, callId, reason, at],
+    );
+  const { notifications } = await b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(notifications, [
+    { id: "nt_neu", title: "Neu", body: "Text", callId, reason: "busy", at: "2026-12-01T11:00:00.000Z" },
+    { id: "nt_alt", title: "Alt", body: "Text", callId, reason: null, at: "2026-12-01T10:00:00.000Z" },
+  ]);
+});
+
 test("SG-02 Der Export zeigt keinen Aktionspunkt und keine Benachrichtigung eines anderen Mandanten", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
   await fremdenMandantAnlegen(db, callId);
