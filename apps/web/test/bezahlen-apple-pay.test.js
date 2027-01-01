@@ -5,16 +5,21 @@ import {
   BUY_WITH_APPLE_PAY,
   MIN_TOUCH_PX,
   OR,
+  applePayIsFree,
   applePayIsGone,
   applePayIsShown,
   applePayUnderMouse,
   areaOf,
+  assertNotPaid,
+  becomeFree,
   clickOnApplePay,
+  messagesInclude,
   nextTabStop,
   offeredForApplePay,
   openApplePay,
   payWithApplePay,
   reachableByMouse,
+  withApplePayOn,
 } from "./apple-pay-im-browser.js";
 import {
   ACCOUNT_EXISTS,
@@ -53,7 +58,6 @@ import {
   redeemVoucher,
   sessionOf,
   shownManagement,
-  shownOrder,
   visibleControl,
   wordsAtField,
 } from "./bezahlseite.js";
@@ -86,6 +90,7 @@ const ACCOUNT_EMAIL = "konto@kunde.example";
 const SIGNED_IN = Object.freeze({ subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) });
 const HALF_WINDOW = Object.freeze({ width: 800, height: 900 });
 const VOUCHER_LIMIT_MS = 10_000;
+const TYPING_RESTS_MS = 1000;
 const MOST_TRIES = 100;
 const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
 const AMOUNT_CHANGED = "Der Betrag hat sich geändert. Bitte prüf ihn und klick noch einmal.";
@@ -102,18 +107,7 @@ const HALF_OFF = discountedSession(HALF_OFF_FOR_THREE_MONTHS);
 
 const visit = paymentPage();
 
-const withApplePay = ({ lang = "de", ...given }, check) =>
-  visit({ search: "?tarif=starter", reducedMotion: true, ...given }, async (visitor) => {
-    await shownOrder(visitor.tab);
-    await visitor.tab.settle();
-    const { expressElements } = await seenByStripe(visitor.tab);
-    assert.equal(expressElements.length, 1, "Anzahl der Apple-Pay-Knöpfe, die die Seite bei Stripe anlegt");
-    await applePayAtStripe(visitor.tab, { available: true });
-    await applePayIsShown(visitor.tab, lang);
-    await check(visitor);
-  });
-
-const messagesInclude = (tab, message) => tab.until(`„${message}“ steht da`, `${SHOWN}.text.includes(${JSON.stringify(message)})`);
+const withApplePay = withApplePayOn(visit);
 
 const untickConsent = (tab) => tab.evaluate(`${field("consent")}.click()`);
 
@@ -131,11 +125,6 @@ const usableControls = `({
 const ALL_FREE = { buy: true, applePay: true, voucher: true, otherAccount: true };
 const ALL_LOCKED = { buy: false, applePay: false, voucher: false, otherAccount: false };
 
-async function becomeFree(tab) {
-  await tab.until("Der Kaufknopf ist wieder frei", `${buyButton("de")}?.disabled === false`);
-  await tab.settle();
-}
-
 async function assertApplePayUnreachable(tab) {
   assert.equal(await tab.evaluate(applePayUnderMouse), null, "Die Maus trifft trotz Sperre einen Knopf für Apple Pay");
   assert.deepEqual(await offeredForApplePay(tab), [], "Das Vorleseprogramm bietet trotz Sperre Apple Pay an");
@@ -152,11 +141,6 @@ async function payByCard(tab) {
 
 const byCard = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
 const byApplePay = (more) => byCard({ paidWith: "apple_pay", ...more });
-
-async function assertNotPaid(tab) {
-  await tab.settle();
-  assert.deepEqual((await seenByStripe(tab)).confirmations, [], "Bei Stripe wird trotzdem bezahlt");
-}
 
 describe("/app/bezahlen mit Apple Pay: Der Knopf steht da, wenn das Gerät Apple Pay kann", { skip: SKIP }, () => {
   for (const { what, lang, given } of [
@@ -359,6 +343,7 @@ describe("/app/bezahlen mit Apple Pay: Sind alle Angaben da, öffnet ein einzige
     test(what, async () => {
       await withApplePay(given, async (visitor) => {
         await complete(visitor);
+        await applePayIsFree(visitor.tab);
         await clickOnApplePay(visitor.tab);
         await applePaySheetIs(visitor.tab, "open");
       });
@@ -369,12 +354,14 @@ describe("/app/bezahlen mit Apple Pay: Sind alle Angaben da, öffnet ein einzige
 describe("/app/bezahlen mit Apple Pay: Die Ausfüllhilfe des Browsers trägt Name und E-Mail ein", { skip: SKIP }, () => {
   const autofill = (tab) => tab.evaluate(`void (${field("name")}.value = ${JSON.stringify(NAME)}, ${field("email")}.value = ${JSON.stringify(EMAIL)})`);
 
-  test("Kein Feld meldet das der Seite: Der erste Klick zeigt keinen falschen Hinweis und setzt den Fokus auf den Apple-Pay-Knopf, der nächste öffnet Apple Pay", async () => {
+  test("Kein Feld meldet das der Seite: Der erste Klick lässt die Angaben prüfen, zeigt keinen falschen Hinweis und setzt den Fokus auf den Apple-Pay-Knopf, der nächste öffnet Apple Pay", async () => {
     await withApplePay({}, async ({ tab }) => {
       await fill(tab, { consent: true });
       await autofill(tab);
       const before = await hints(tab);
       await clickOnApplePay(tab);
+      assert.equal(await applePaySheet(tab), "closed", "Zustand des Apple-Pay-Fensters nach dem ersten Klick");
+      await applePayIsFree(tab);
       assert.deepEqual(await hints(tab), before, "Es steht ein Hinweis da, obwohl nichts fehlt");
       assert.equal(await tab.evaluate(`document.activeElement === ${APPLE_PAY_BUTTONS}[0]`), true, "Der Apple-Pay-Knopf hat nicht den Fokus");
       await clickOnApplePay(tab);
@@ -382,12 +369,13 @@ describe("/app/bezahlen mit Apple Pay: Die Ausfüllhilfe des Browsers trägt Nam
     });
   });
 
-  for (const event of ["input", "change"]) {
-    test(`Nur das E-Mail-Feld meldet es, mit „${event}“: Ein einziger Klick öffnet Apple Pay`, async () => {
-      await withApplePay({}, async ({ tab }) => {
+  for (const { event, restsMs } of [{ event: "input", restsMs: TYPING_RESTS_MS }, { event: "change", restsMs: 0 }]) {
+    test(`Nur das E-Mail-Feld meldet es, mit „${event}“: ${restsMs} ms später öffnet ein einziger Klick Apple Pay`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withApplePay({ testuhr: true }, async ({ tab }) => {
         await fill(tab, { consent: true });
         await autofill(tab);
         await tab.evaluate(`${field("email")}.dispatchEvent(new Event("${event}", { bubbles: true }))`);
+        await uhrVorstellen(tab, restsMs);
         await clickOnApplePay(tab);
         await applePaySheetIs(tab, "open");
       });
@@ -414,6 +402,7 @@ describe("/app/bezahlen mit Apple Pay: Tastatur und Vorleseprogramm", { skip: SK
   test("Alle Angaben sind da: Nach dem Kaufknopf kommt genau ein Halt, der Knopf von Stripe, und nur er wird vorgelesen", async () => {
     await withApplePay({}, async ({ tab }) => {
       await fill(tab, COMPLETE);
+      await applePayIsFree(tab);
       assert.deepEqual(await offeredForApplePay(tab), [{ role: "Iframe", name: "Apple Pay" }]);
       assert.equal(await tabToApplePay(tab), "Apple Pay", "Halt nach dem Kaufknopf");
       assert.doesNotMatch(await nextTabStop(tab), /Apple Pay/, "Für Apple Pay gibt es einen zweiten Halt");
@@ -473,6 +462,7 @@ describe("/app/bezahlen mit Apple Pay: Der Knopf sieht mit und ohne vollständig
         const resting = await lookOfApplePay(tab);
         const hovered = await lookOfApplePay(tab, { hovered: true });
         await fill(tab, COMPLETE);
+        await applePayIsFree(tab);
         const ofStripe = await lookOfApplePay(tab);
         const restingShare = changedShare(ofStripe, resting);
         const hoveredShare = changedShare(ofStripe, hovered);
@@ -522,6 +512,7 @@ describe("/app/bezahlen mit Apple Pay: Kaufen", { skip: SKIP }, () => {
   test("Ein Klick mit vollständigen Angaben öffnet Apple Pay, und bis zur Bestätigung geht keine einzige Anfrage hinaus", async () => {
     await withApplePay({}, async ({ tab }) => {
       await fill(tab, COMPLETE);
+      await applePayIsFree(tab);
       await tab.settle();
       const before = [...tab.requests];
       await tab.clickOn("Apple-Pay-Knopf", `${APPLE_PAY_BUTTONS}[0]`);
@@ -534,6 +525,7 @@ describe("/app/bezahlen mit Apple Pay: Kaufen", { skip: SKIP }, () => {
   test("Mit der Tastatur: Nach dem Kaufknopf kommt mit der Tabulatortaste der Apple-Pay-Knopf, und die Eingabetaste öffnet Apple Pay", async () => {
     await withApplePay({}, async ({ tab }) => {
       await fill(tab, COMPLETE);
+      await applePayIsFree(tab);
       await tab.evaluate(`${buyButton("de")}.focus()`);
       await tab.press("Tab");
       assert.equal(await tab.evaluate(`document.activeElement === ${APPLE_PAY_BUTTONS}[0]`), true, "Nach dem Kaufknopf hat nicht Apple Pay den Fokus");
@@ -881,6 +873,7 @@ describe("/app/bezahlen mit Apple Pay: Niemand zahlt doppelt", { skip: SKIP }, (
     const consent = Promise.withResolvers();
     await withApplePay({ ready: consent.promise }, async ({ tab, readyRequests }) => {
       await fill(tab, COMPLETE);
+      await applePayIsFree(tab);
       assert.notDeepEqual(await tab.readAloud(`${APPLE_PAY_BUTTONS}[0]`), [], "Auch der freie Knopf wird nicht vorgelesen, der Test misst nichts");
       await buy(tab);
       await arrivesAtServer(tab, readyRequests);
@@ -895,6 +888,7 @@ describe("/app/bezahlen mit Apple Pay: Niemand zahlt doppelt", { skip: SKIP }, (
     const signingOut = Promise.withResolvers();
     await withApplePay({ ...SIGNED_IN, logout: signingOut.promise }, async ({ tab, logoutRequests }) => {
       await fill(tab, { consent: true });
+      await applePayIsFree(tab);
       await clickOnControl(tab, OTHER_ACCOUNT.de);
       await arrivesAtServer(tab, logoutRequests);
       await assertApplePayUnreachable(tab);
@@ -909,6 +903,7 @@ describe("/app/bezahlen mit Apple Pay: Niemand zahlt doppelt", { skip: SKIP }, (
     const accountCheck = Promise.withResolvers();
     await withApplePay({ ...SIGNED_IN, subscription: sameAccount }, async ({ tab, answerWith }) => {
       await fill(tab, { consent: true });
+      await applePayIsFree(tab);
       answerWith({ subscription: accountCheck.promise });
       await tab.evaluate(RESTORED_FROM_CACHE);
       await assertApplePayUnreachable(tab);
