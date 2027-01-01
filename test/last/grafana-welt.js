@@ -7,6 +7,7 @@ import { prometheus, reiheSeit } from "./prometheus-nachbau.js";
 import { ZUGAENGE } from "./staging-zugaenge.js";
 
 const MS_JE_S = 1000;
+const STEHENDE_UHR = Object.freeze({ jetzt: () => JETZT_MS });
 const LEBT_DANACH_MS = 3_600_000;
 const PFAD = "/erfundener-mandant";
 const ANBIETER_AUFRUFE = "hermes_anbieter_aufrufe_total";
@@ -82,17 +83,26 @@ export function leitungsReihen({ dienst, instanz = "a", anbieter = "telnyx", bel
   return [stand(LEITUNGEN_BELEGT, belegt), stand(LEITUNGEN_KAPAZITAET, kapazitaet)];
 }
 
-export function routenReihen({ aufruf, statusklasse = "2xx", aufrufe, ...angaben }) {
+export function routenReihen({ aufruf, statusklasse = "2xx", version, aufrufe, ...angaben }) {
   const [method, route] = aufruf.split(" ");
-  return dauerReihen({ ...angaben, aufrufe: inMs(aufrufe), metrik: ROUTEN_DAUER, grenzen: ROUTEN_GRENZEN_MS, labels: { method, route, status_class: statusklasse } });
+  const ausgeliefert = version === undefined ? {} : { service_version: version };
+  return dauerReihen({ ...angaben, aufrufe: inMs(aufrufe), metrik: ROUTEN_DAUER, grenzen: ROUTEN_GRENZEN_MS, labels: { method, route, status_class: statusklasse, ...ausgeliefert } });
 }
 
 export function wartezeitReihen({ strecke, aufrufe, ...angaben }) {
   return dauerReihen({ ...angaben, aufrufe: inS(aufrufe), metrik: WARTEZEIT, grenzen: WARTEZEIT_GRENZEN_S, labels: { strecke } });
 }
 
-export async function starteGrafana(t, reihen, stoerung = () => undefined) {
-  const rechne = prometheus(reihen);
+function bisJetztGesendet(reihen, jetztMs) {
+  const kuenftigS = (JETZT_MS - jetztMs) / MS_JE_S;
+  return reihen.map((reihe) => ({ ...reihe, punkte: reihe.punkte.filter(({ vorS }) => vorS >= kuenftigS) }));
+}
+
+export function starteGrafana(t, reihen, stoerung) {
+  return starteGrafanaMitUhr(t, reihen, { stoerung, uhr: STEHENDE_UHR });
+}
+
+export async function starteGrafanaMitUhr(t, reihen, { stoerung = () => undefined, uhr }) {
   const anfragen = [];
   const beantworte = async (anfrage) => {
     const { pathname, searchParams } = new URL(anfrage.url, "http://grafana.example.invalid");
@@ -103,8 +113,8 @@ export async function starteGrafana(t, reihen, stoerung = () => undefined) {
     const gestoert = stoerung(frage);
     if (gestoert !== undefined) return gestoert;
     const zeit = searchParams.get("time");
-    const zeitpunktS = zeit === null ? JETZT_MS / MS_JE_S : Number(zeit) || Date.parse(zeit) / MS_JE_S;
-    const antwort = rechne(frage, { jetztS: JETZT_MS / MS_JE_S, zeitpunktS });
+    const zeitpunktS = zeit === null ? uhr.jetzt() / MS_JE_S : Number(zeit) || Date.parse(zeit) / MS_JE_S;
+    const antwort = prometheus(bisJetztGesendet(reihen, uhr.jetzt()))(frage, { jetztS: JETZT_MS / MS_JE_S, zeitpunktS });
     return { status: antwort.status, text: await antwort.text() };
   };
   const server = createServer(async (anfrage, antwort) => {

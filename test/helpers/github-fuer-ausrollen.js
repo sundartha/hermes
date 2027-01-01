@@ -136,8 +136,8 @@ export async function ausrollenStarten(t, { commit, startordner, ...welt }) {
   return { exit, protokoll, auftraege: render.auftraege };
 }
 
-function testuhr() {
-  let jetzt = Date.parse("2027-01-01T12:00:00Z");
+export function testuhr(beginnMs = Date.parse("2027-01-01T12:00:00Z")) {
+  let jetzt = beginnMs;
   return {
     jetzt: () => jetzt,
     warten: async (ms) => {
@@ -146,8 +146,12 @@ function testuhr() {
   };
 }
 
-export async function ausrollenMitTestuhr(t, { commit, ...welt }) {
-  const uhr = testuhr();
+export function ausgabenLesen(datei) {
+  const zeilen = readFileSync(datei, "utf8").split("\n").filter(Boolean);
+  return Object.fromEntries(zeilen.map((zeile) => [zeile.slice(0, zeile.indexOf("=")), zeile.slice(zeile.indexOf("=") + 1)]));
+}
+
+export async function ausrollenMitTestuhr(t, { commit, uhr = testuhr(), ...welt }) {
   const { umgebung, render } = await ausrollenWelt(t, { laeufe: [{ commit, art: "gruen" }], uhr, ...welt });
   const zeilen = [];
   const ausgabe = ausgabeAnlegen((zeile) => zeilen.push(zeile));

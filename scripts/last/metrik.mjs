@@ -13,8 +13,9 @@ export const OHNE_REIHE = "staging_meldet_keinen_wert";
 
 export const METRIK_STAGING = Object.freeze({ name: "Staging", dienst: STAGING_DIENST });
 
-const vonDienst = (dienst, name) => `${name}{instance=~"${dienst}-.+"}`;
-const vonStaging = (name) => vonDienst(STAGING_DIENST, name);
+const nurVersion = (version) => (version === undefined ? "" : `,service_version="${version}"`);
+const vonQuelle = ({ dienst, version }, name) => `${name}{instance=~"${dienst}-.+"${nurVersion(version)}}`;
+const vonStaging = (name) => vonQuelle(METRIK_STAGING, name);
 
 export function fensterSeit(beginnMs, jetztMs) {
   return Math.max(MIN_FENSTER_S, Math.ceil((jetztMs - beginnMs) / MS_JE_S) + FENSTER_LUFT_S);
@@ -64,7 +65,7 @@ export async function probeMesswerte(zugang) {
 }
 
 export function leseEndwert(zugang, name, fensterS = ENDWERT_FENSTER_S) {
-  return frage(zugang, `max(last_over_time(${vonStaging(name)}[${fensterS}s]))`);
+  return frage(zugang, `max(last_over_time(${vonQuelle(zugang.quelle ?? METRIK_STAGING, name)}[${fensterS}s]))`);
 }
 
 function kennung(labels) {
@@ -92,7 +93,7 @@ export async function leseZunahme(zugang, name, fensterS) {
 }
 
 export async function leseZuwachsJe(zugang, { name, nach, fensterS, zeitpunktS }) {
-  const zaehler = vonDienst(zugang.quelle.dienst, name);
+  const zaehler = vonQuelle(zugang.quelle, name);
   const standDavor = `(${zaehler} offset ${SCHRITT_S}s <= ${zaehler} or ${zaehler} * 0)`;
   const reihen = await frageReihen({ ...zugang, zeitpunktS }, `sum by (${nach.join(", ")}) (sum_over_time((${zaehler} - ${standDavor})[${fensterS}s:${SCHRITT_S}s]))`);
   if (reihen.length === 0) return unlesbar(zugang.quelle);

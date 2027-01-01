@@ -323,7 +323,6 @@ export async function wireWebLogin({
         accounts,
         provision,
         auditStore,
-        mailer,
         sessions,
         zaehleVersuch,
         numberProvisioner: telnyxProvisioner,

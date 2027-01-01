@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { copyFileSync, readFileSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { probeDirectory } from "../gemeinsam/umgebung.mjs";
-import { ausrollenMitTestuhr, repositoryAufGithub } from "../helpers/github-fuer-ausrollen.js";
-import { aufLoopback } from "../helpers/hermes-fuer-auth-probe.js";
+import { ausgabenLesen, ausrollenMitTestuhr, repositoryAufGithub } from "../helpers/github-fuer-ausrollen.js";
+import { slackKanal } from "../helpers/slack-kanal.js";
 import { ABGEBROCHEN, bashSchritt, GRUEN, laufendeSchritte, ROT, runnerUmgebung, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
@@ -20,28 +20,6 @@ const NICHTS_GEAENDERT = "Nicht ausgerollt, in der Produktion hat sich nichts ge
 const SERVER_GESCHEITERT = "Nicht ausgerollt: Der Server ist nicht als live bestätigt, die Website blieb unberührt.";
 const SERVER_UNKLAR = "Unklar, ob ausgerollt: Der Server kann noch live gehen oder schon live sein, bitte bei Render nachsehen. Die Website blieb unberührt.";
 const NUR_SERVER = "Nur der Server ist ausgerollt, die Website ist nicht als live bestätigt.";
-
-function leseText(typ, roh) {
-  return typ?.startsWith("application/json") ? JSON.parse(roh).text : undefined;
-}
-
-async function slackKanal(t, antwortet = 200) {
-  const nachrichten = [];
-  const adresse = await aufLoopback(t, async (anfrage, antwort) => {
-    const stuecke = [];
-    for await (const stueck of anfrage) stuecke.push(stueck);
-    const text = leseText(anfrage.headers["content-type"], Buffer.concat(stuecke).toString());
-    nachrichten.push(text ?? "von Slack abgelehnt: kein JSON mit text");
-    if (antwortet === "gar nicht") return antwort.destroy();
-    return antwort.writeHead(antwortet).end();
-  });
-  return { adresse, nachrichten };
-}
-
-function ausgabenLesen(datei) {
-  const zeilen = readFileSync(datei, "utf8").split("\n").filter(Boolean);
-  return Object.fromEntries(zeilen.map((zeile) => [zeile.slice(0, zeile.indexOf("=")), zeile.slice(zeile.indexOf("=") + 1)]));
-}
 
 async function restDesAblaufs({ ausgaben = {}, status, slackAdresse = "", ordner = WURZEL }) {
   const kontext = { github: GITHUB, steps: { [AUSROLLEN.id]: { outputs: ausgaben } }, secrets: { SLACK_ALERT_URL: slackAdresse } };
