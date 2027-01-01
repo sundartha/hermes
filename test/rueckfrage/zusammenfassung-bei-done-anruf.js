@@ -5,7 +5,7 @@ import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { halteDatenbankAn, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";

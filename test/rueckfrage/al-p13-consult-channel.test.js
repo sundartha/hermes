@@ -49,8 +49,8 @@ before(async () => {
     }),
     () => import("../../src/consult/eingang.ts"),
     () => import("../../src/anrufe/routen/api-calls.ts"),
-    () => import("../../src/mcp/mcp-server-info.js"),
-    () => import("../../src/mcp/routen/mcp.js"),
+    () => import("../../src/mcp/mcp-server-info.ts"),
+    () => import("../../src/mcp/routen/mcp.ts"),
   );
   ({ captureToolHandlers } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ mitTexterzeugung } = await import("../helpers/texterzeugung.js"));

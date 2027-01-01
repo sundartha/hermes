@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { registerTools, toolErrorText } from "../../src/mcp/mcp-tools.js";
+import { registerTools, toolErrorText } from "../../src/mcp/mcp-tools.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { MCP_TEXTS, MCP_ERROR_CODE, MCP_DENIAL_TEXTS } from "../../src/i18n/eingang.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";

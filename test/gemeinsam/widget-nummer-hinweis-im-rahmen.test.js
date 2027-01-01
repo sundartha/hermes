@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { BESCHRIFTUNGEN_DE } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
+import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.ts";
 import { captureToolDescriptions } from "../gemeinsam/werkzeug-registrierung.js";
 import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
 
