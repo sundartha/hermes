@@ -58,13 +58,13 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
-  newestAccountIfUnanimousEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
   signValue,
   webAuthOderBesucher,
 } from "../web-auth.js";
+import { newestAccountIfUnanimousEmail } from "../konten-ablage.ts";
 import { betreiberKennzeichen } from "../betreiber.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
