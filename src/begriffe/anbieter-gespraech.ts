@@ -8,6 +8,15 @@ export function fertigesAnbieterErgebnis<Gespraech extends { status?: unknown }>
   return gespraech && FERTIGE_STATUS.includes(gespraech.status) ? gespraech : null;
 }
 
+export type ErhobeneAngaben = Readonly<Record<string, { value?: unknown } | null | undefined>> | null | undefined;
+
+const KEINE_ANGABE: readonly unknown[] = Object.freeze([null, undefined, ""]);
+
+export function erhobeneAngabe(angaben: ErhobeneAngaben, kennung: string): string | null {
+  const wert = angaben?.[kennung]?.value;
+  return KEINE_ANGABE.includes(wert) ? null : String(wert);
+}
+
 const ERSTER_ABRUF_NACH_MS = MS_PER_MINUTE;
 
 const NICHT_LESBAR_ALSO_LAENGST_BEENDET_MS = 0;
