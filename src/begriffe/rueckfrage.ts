@@ -13,7 +13,7 @@ export interface GespeicherteRueckfrage {
   askedAt: string;
   answeredAt: string | null;
   answeredFacts: number;
-  answeredFactsFrom?: number;
+  answeredFactsFrom: number;
   askDeliveredAt?: string;
   ackedAt?: string;
   deliveredAt?: string;
