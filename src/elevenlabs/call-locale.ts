@@ -32,9 +32,7 @@ export function callLocaleFor({
   };
 }
 
-interface Anruf {
-  language?: GespeicherterAnruf["language"] | undefined;
-}
+type Anruf = Pick<GespeicherterAnruf, "language"> | { language?: undefined };
 
 export function callLocaleOf({ call }: { call: Anruf }): AnrufSprache {
   return callLocaleFor({

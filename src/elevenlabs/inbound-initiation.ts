@@ -13,7 +13,7 @@ import {
   verboteneOverridePfade,
 } from "./eroeffnungs-waechter.ts";
 import { auftraggeberAusdruck } from "./auftragstexte.ts";
-import { dynamicVariables } from "./outbound.js";
+import { dynamicVariables } from "./outbound.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
