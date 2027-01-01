@@ -11,8 +11,8 @@ import {
   USAGE_EVENT_KIND,
 } from "../begriffe/eingang.ts";
 import { jetztDatum, yearMonthKey } from "../utils/eingang.ts";
-import type { Nutzungsereignis } from "./nutzungsereignis-sql.ts";
-import { newId } from "./zustand/grundlagen.js";
+import { newIdImZustand } from "../store/eingang.js";
+import type { Nutzungsereignis } from "./nutzungsereignis-ablage.ts";
 
 interface Eingabetokens {
   inputUncachedTokens: number;
@@ -41,7 +41,7 @@ export interface Nutzung {
   spendMonthCostCents: number;
 }
 
-type NeuesEreignis = Pick<Nutzungsereignis, "tenantId" | "kind" | "quantity" | "costCents"> &
+export type NeuesEreignis = Pick<Nutzungsereignis, "tenantId" | "kind" | "quantity" | "costCents"> &
   Partial<Pick<Nutzungsereignis, "id" | "callId" | "numberId" | "costMicroCents" | "occurredAt">>;
 
 export function emptyUsage(): Nutzung {
@@ -74,7 +74,7 @@ export function baueUsageEvent({
 }: NeuesEreignis): Nutzungsereignis {
   if (!Object.values<string>(USAGE_EVENT_KIND).includes(kind)) throw new Error(`recordUsageEvent: unbekanntes kind '${kind}'`);
   return {
-    id: id ?? newId("ue"),
+    id: id ?? newIdImZustand("ue"),
     tenantId,
     callId,
     numberId,

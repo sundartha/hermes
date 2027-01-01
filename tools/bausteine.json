@@ -125,7 +125,6 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/store/nutzung-regeln\\.[jt]s$",
         "^src/store/stripe-ereignis-regeln\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
@@ -188,11 +187,11 @@
       "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen, Tagessummen, Webhook-Zustellung und Anrufpause. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
       "quellen": [
         "src/betrieb/",
-        "src/routes/api-deploy-info.js",
-        "src/routes/bearer-schluessel.js",
-        "src/routes/intern-anrufe-laufend.js",
-        "src/routes/intern-anrufpause.js",
-        "src/routes/intern-status.js"
+        "src/routes/api-deploy-info.ts",
+        "src/routes/bearer-schluessel.ts",
+        "src/routes/intern-anrufe-laufend.ts",
+        "src/routes/intern-anrufpause.ts",
+        "src/routes/intern-status.ts"
       ],
       "eingaenge": ["src/betrieb/eingang.ts"],
       "nutzt": [],
@@ -236,7 +235,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|nummernmonat|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|nummernmonat|nutzung-regeln|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
       ]
     },
     {
@@ -389,11 +388,6 @@
     "src/mcp/routen/intern-probe-mcp.js",
     "src/mcp/routen/mcp.js",
     "src/process-guards.js",
-    "src/routes/api-deploy-info.js",
-    "src/routes/bearer-schluessel.js",
-    "src/routes/intern-anrufe-laufend.js",
-    "src/routes/intern-anrufpause.js",
-    "src/routes/intern-status.js",
     "src/server.js",
     "src/store/anrufe.js",
     "src/store/bereiche.js",
@@ -412,7 +406,6 @@
     "src/store/zustand/grundlagen.js",
     "src/utils/brand-icon-data.js",
     "src/utils/config-fingerprint.js",
-    "src/utils/healthz-route.js",
     "src/wiring/web-login.js",
     "src/zeitsteuerung.js"
   ]

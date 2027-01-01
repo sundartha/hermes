@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aiCostCents, tokenCostMicroCents } from "../../src/store/nutzung-regeln.ts";
+import { aiCostCents, tokenCostMicroCents } from "../../src/billing/nutzung-regeln.ts";
 import { config } from "../../src/config.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, TEST_MODEL_CHEAP, TEST_MODEL_EXPENSIVE, tokensOf, tokensWithCache } from "../_prices.js";

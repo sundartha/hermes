@@ -28,7 +28,7 @@ function konfig(telnyxPublicKey) {
 }
 
 async function status(speicher, telnyxPublicKey) {
-  const { makeInternStatusRoutes } = await import("../../src/routes/intern-status.js");
+  const { makeInternStatusRoutes } = await import("../../src/routes/intern-status.ts");
   const { ergebnis } = await mitStatusroute(
     { speicher, makeInternStatusRoutes },
     { config: konfig(telnyxPublicKey) },

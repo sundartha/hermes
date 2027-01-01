@@ -100,8 +100,6 @@ function setzeBackend(neu) {
   offenesBackend = neu;
 
   stripeEreignisRegister = neu.stripeEreignisRegister;
-  recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
-  recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
 }
 
 async function pgOeffnen() {
@@ -171,8 +169,6 @@ export const preisliste = {
 };
 
 export let stripeEreignisRegister = null;
-export let recordUsageEventBestaetigt = null;
-export let recordUsageEventOhneVormerkung = null;
 
 const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 
@@ -232,11 +228,6 @@ export const {
 
   newId,
 
-  trackUsage,
-  usageOf,
-  addResearchFeeCostCents,
-  gebuchteSprachminuten,
-  gebuchteNummernmonate,
   minutenpaketAnlegen,
   minutenpaketZumAuftrag,
   offeneMinutenpakete,
@@ -308,8 +299,6 @@ export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { anrufZaehlen, buchungVerloren } from "./nutzung-pg.ts";
-export { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./nutzung-regeln.ts";
 export { makePostgresPreisliste };
 
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, ladeGrenzen, makeLeitungsplaetze } from "./leitungsplaetze.js";

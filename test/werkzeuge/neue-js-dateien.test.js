@@ -43,7 +43,7 @@ test("ein Listeneintrag ohne Datei lässt die Prüfung rot werden und sagt, dass
 });
 
 test("eine aus der Liste gestrichene und nach .ts umbenannte Datei lässt die Prüfung grün", () => {
-  const umbenannt = "src/routes/intern-status.js";
+  const umbenannt = "src/app.js";
   const karte = { ...roh(), javascriptBestand: roh().javascriptBestand.filter((pfad) => pfad !== umbenannt) };
   const dateien = quelldateien().map((pfad) => (pfad === umbenannt ? umbenannt.replace(JS, ".ts") : pfad));
   assert.deepEqual(pruefe(karte, dateien).javascript, []);

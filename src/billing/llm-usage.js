@@ -1,11 +1,12 @@
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { fehlerText } from "../utils/eingang.ts";
-import * as store from "../store/eingang.js";
 import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
-import { aiCostCents, buchungVerloren, inputTokensOf, tokenCostMicroCents } from "../store/eingang.js";
+import { abrechnungsdaten } from "./abrechnungsdaten.ts";
+import { buchungVerloren } from "./nutzung-ablage.ts";
+import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./nutzung-regeln.ts";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
-  return store.recordUsageEventOhneVormerkung({
+  return abrechnungsdaten.recordUsageEventOhneVormerkung({
     tenantId,
     callId,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
@@ -52,7 +53,7 @@ function tokenBuchen({ tenantId, callId = null, tokens }) {
   const cfg = konfiguration().llm;
   return ohneAbbruch(
     { tenantId, callId, kante: "trackUsage", betrag: tokenCostMicroCents(tokens, cfg) },
-    () => store.trackUsage(tenantId, tokens, cfg),
+    () => abrechnungsdaten.trackUsage(tenantId, tokens, cfg),
   );
 }
 
@@ -72,7 +73,7 @@ export async function bookEstimatedTokenUsage({ tenantId, usage }) {
 
 function gebuehrBuchen({ tenantId, callId = null, cents }) {
   return ohneAbbruch({ tenantId, callId, kante: "addResearchFeeCostCents", betrag: cents }, () =>
-    store.addResearchFeeCostCents(tenantId, cents),
+    abrechnungsdaten.addResearchFeeCostCents(tenantId, cents),
   );
 }
 

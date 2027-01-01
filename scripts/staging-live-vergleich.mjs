@@ -2,7 +2,7 @@
 import { pathToFileURL } from "node:url";
 
 import { STATUS_PATH } from "../src/begriffe/betriebswege.ts";
-import { ANRUFE_KOPF } from "../src/routes/intern-status.js";
+import { ANRUFE_KOPF } from "../src/routes/intern-status.ts";
 
 const EXIT_GLEICH = 0;
 const EXIT_ABWEICHUNG = 1;
