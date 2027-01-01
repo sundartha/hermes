@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { config } from "../../../config.ts";
 import { assertTelnyxOk } from "./errors.ts";
 import { ANRUF_STEUERN_FRIST_MS } from "../../../begriffe/eingang.ts";
@@ -20,17 +21,32 @@ const REDIRECT_URL_METHOD = "POST";
 
 const ATTACH_STATUS = { attachStatus: true };
 
+const LEITUNG = z.object({
+  data: z.unknown(),
+  call_control_id: z.unknown(),
+  is_alive: z.unknown(),
+  status: z.unknown(),
+  end_time: z.unknown(),
+});
+const RESSOURCE = LEITUNG.or(
+  z
+    .unknown()
+    .refine((wert) => wert !== null, "Telnyx: Antwort ist JSON null")
+    .transform(() => LEITUNG.parse({})),
+);
+
 function headers(contentType = FORM_HEADERS_TYPE) {
   return { Authorization: `Bearer ${config.telephony.telnyxApiKey}`, "Content-Type": contentType };
 }
 
 function logCallControlOk(op, status, ccidPresent) {
-  console.log(`[telnyx/voice] ${op} ok status=${status} ccid=${ccidPresent}`);
+  console.log(`[telnyx/voice] ${op} ok status=${String(status)} ccid=${String(ccidPresent)}`);
 }
 
 async function parseTelnyxResource(res) {
   const json = await res.json().catch(() => ({}));
-  return json.data || json;
+  const antwort = RESSOURCE.parse(json);
+  return antwort.data ? RESSOURCE.parse(antwort.data) : antwort;
 }
 
 async function postCallControlAction(callControlId, { action, body, op }) {
@@ -76,10 +92,12 @@ async function texmlAnfrage(callSid, { op, ...optionen }) {
   return res;
 }
 
+const fehlerMerkmal = (err, name) => Reflect.get(Object(err), name);
+
 const updateTexmlCall = (callSid, { form, op }) => texmlAnfrage(callSid, { op, method: "POST", body: form });
 
-function standNachEnde(endeText) {
-  const endeMs = Date.parse(endeText);
+function standNachEnde(ende) {
+  const endeMs = Date.parse(String(ende));
   return Number.isNaN(endeMs) ? { stand: "unbekannt" } : { stand: "beendet", endeUm: new Date(endeMs).toISOString() };
 }
 
@@ -92,7 +110,7 @@ export const telnyxVoice = {
       });
       return "angenommen";
     } catch (err) {
-      if (err.providerStatus === HTTP_NOT_FOUND) return "unbekannt";
+      if (fehlerMerkmal(err, "providerStatus") === HTTP_NOT_FOUND) return "unbekannt";
       throw err;
     }
   },
@@ -117,8 +135,9 @@ export const telnyxVoice = {
       });
       return "angenommen";
     } catch (err) {
-      if (err.providerCode === CALL_ALREADY_ENDED_CODE) return "beendet";
-      if (err.providerCode === CALL_UNKNOWN_CODE) return "unbekannt";
+      const code = fehlerMerkmal(err, "providerCode");
+      if (code === CALL_ALREADY_ENDED_CODE) return "beendet";
+      if (code === CALL_UNKNOWN_CODE) return "unbekannt";
       throw err;
     }
   },
@@ -132,7 +151,8 @@ export const telnyxVoice = {
     try {
       await assertTelnyxOk(res, "leitungsstand", ATTACH_STATUS);
     } catch (err) {
-      if ([CALL_ALREADY_ENDED_CODE, CALL_UNKNOWN_CODE].includes(err.providerCode)) return { stand: "unbekannt" };
+      const code = fehlerMerkmal(err, "providerCode");
+      if (code === CALL_ALREADY_ENDED_CODE || code === CALL_UNKNOWN_CODE) return { stand: "unbekannt" };
       throw err;
     }
     const { is_alive: lebt, end_time: ende } = await parseTelnyxResource(res);
@@ -145,12 +165,13 @@ export const telnyxVoice = {
     try {
       res = await texmlAnfrage(callSid, { op: "texmlStand" });
     } catch (err) {
-      if (err.providerStatus === HTTP_NOT_FOUND) return { stand: "unbekannt" };
+      if (fehlerMerkmal(err, "providerStatus") === HTTP_NOT_FOUND) return { stand: "unbekannt" };
       throw err;
     }
-    const { status, end_time: ende } = await parseTelnyxResource(res);
-    if (TEXML_STATUS_LEBT.includes(status)) return { stand: "lebt" };
-    if (!TEXML_STATUS_BEENDET.includes(status)) throw new Error("Telnyx texmlStand: Antwort ohne bekannten Status");
+    const { status: gemeldet, end_time: ende } = await parseTelnyxResource(res);
+    if (TEXML_STATUS_LEBT.some((bekannt) => bekannt === gemeldet)) return { stand: "lebt" };
+    const status = TEXML_STATUS_BEENDET.find((bekannt) => bekannt === gemeldet);
+    if (status === undefined) throw new Error("Telnyx texmlStand: Antwort ohne bekannten Status");
     return { ...standNachEnde(ende), status };
   },
 
