@@ -6,7 +6,7 @@ import express from "express";
 import { externalIp, ROOT } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { makeDeployInfoRoutes, DEPLOY_INFO_PATH } from "../../src/routes/api-deploy-info.ts";
+import { makeDeployInfoRoutes, DEPLOY_INFO_PATH } from "../../src/betrieb/routen/api-deploy-info.ts";
 import { SECURITY_TXT_PATH, SECURITY_CONTACT } from "../../src/app.js";
 import { configFingerprint } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

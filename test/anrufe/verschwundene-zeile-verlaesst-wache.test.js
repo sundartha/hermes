@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { billThunk, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
-import { fruehwarnung } from "../../src/routes/intern-anrufe-laufend.ts";
+import { fruehwarnung } from "../../src/betrieb/routen/intern-anrufe-laufend.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/begriffe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { andereInstanzSchreibtZuerst, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
 import { ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
-import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.ts";
-import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/betrieb/routen/intern-anrufe-laufend.ts";
+import { makeInternAnrufpauseRoutes } from "../../src/betrieb/routen/intern-anrufpause.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 import { nummernIn, oeffneFassadeAufTestdatenbank, warteBis } from "../pg-helpers.js";
