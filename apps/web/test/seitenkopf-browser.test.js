@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { resizablePages } from "./gemeinsame-seite.js";
-import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { clickByText, findChrome, isShown, NO_ANSWER, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -21,6 +21,10 @@ const SIZES = [
   { width: 375, height: 553 },
   { width: 874, height: 402 },
 ];
+
+const SIDE_BY_SIDE_FROM_PX = 1000;
+const WIDE_SIZES = SIZES.filter(({ width }) => width >= SIDE_BY_SIDE_FROM_PX);
+const NARROW_SIZES = SIZES.filter(({ width }) => width < SIDE_BY_SIDE_FROM_PX);
 
 const LEGAL_PAGES = [
   { path: "/impressum", browserLanguage: "de-DE", heading: "Impressum" },
@@ -69,6 +73,40 @@ const LANGUAGES = [
   { lang: "en", browserLanguage: "en-US" },
 ];
 const DESKTOP = { width: 1440, height: 815 };
+
+const PAGES_IN_COLUMNS = ["/kuendigen", "/support"];
+const WITHDRAWAL_FIELDS = {
+  "de-DE": ["Name", "Angabe zum Vertrag (z. B. dein Tarif)", "E-Mail-Adresse"],
+  "en-US": ["Name", "Contract details (e.g. your plan)", "Email address"],
+};
+const SENTENCE_BESIDE_BUTTON = [
+  { path: "/widerruf/rueckgaengig", browserLanguage: "de-DE", button: "Widerruf rückgängig machen" },
+  { path: "/widerruf/rueckgaengig", browserLanguage: "en-US", button: "Undo withdrawal" },
+  { path: UNKNOWN_ADDRESS, browserLanguage: "de-DE", button: "Zur Startseite" },
+  { path: UNKNOWN_ADDRESS, browserLanguage: "en-US", button: "To the homepage" },
+];
+
+const WITHDRAW = { path: "/widerruf", button: "Widerruf bestätigen", sending: "Dein Widerruf wird gesendet …" };
+const UNDO = { path: "/widerruf/rueckgaengig#schluessel=41.erfunden", button: "Widerruf rückgängig machen", sending: "Deine Anfrage wird gesendet …" };
+const TYPED = ["Erika Beispiel", "Hermes Starter", "erika@example.com"];
+const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const DIRECTLY_BELOW_PX = 64;
+const reply = (status, body) => ({ status, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const ANSWERS_THAT_END_IT = [
+  { ...WITHDRAW, situation: "Ist der Widerruf angenommen", answer: reply(HTTP_OK, { receivedAt: "24. Dezember 2026, 15:10 Uhr (deutsche Zeit)", confirmationSent: true }), says: "Dein Widerruf ist eingegangen." },
+  { ...UNDO, situation: "Ist der Widerruf rückgängig gemacht", answer: reply(HTTP_OK, { status: "undone" }), says: "Dieser Widerruf ist rückgängig gemacht." },
+  { ...UNDO, situation: "Ist das Abo schon beendet", answer: reply(HTTP_CONFLICT, { error: "already_ended" }), says: "Dein Abo ist schon beendet." },
+  { ...UNDO, situation: "Ist der Link ungültig", answer: reply(HTTP_NOT_FOUND, { error: "not_found" }), says: "Dieser Link ist ungültig." },
+];
+const ANSWERS_TO_TRY_AGAIN = [
+  { ...WITHDRAW, situation: "Lehnt der Server den Widerruf ab", answer: reply(HTTP_BAD_REQUEST, { error: "invalid_input" }), says: "Dein Widerruf wurde nicht angenommen." },
+  { ...WITHDRAW, situation: "Ist unklar, ob der Widerruf ankam", answer: NO_ANSWER, says: "Wir haben keine Bestätigung bekommen." },
+  { ...UNDO, situation: "Ist der Dienst zum Zurücknehmen nicht erreichbar", answer: reply(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" }), says: "Das ist gerade nicht möglich." },
+];
 
 const QUESTION_OPEN = "Cookie-Frage offen";
 const QUESTION_ANSWERED = "Cookie-Frage beantwortet";
@@ -146,18 +184,68 @@ function firstField() {
   return { name: label.innerText.trim(), top, bottom, windowHeight: innerHeight };
 }
 
+const displayOf = (element) => getComputedStyle(element).display;
+
+function blockAround(element) {
+  const parents = [];
+  for (let parent = element; parent; parent = parent.parentElement) parents.push(parent);
+  const outermostInline = parents.findLastIndex((parent) => displayOf(parent).startsWith("inline"));
+  return parents.slice(outermostInline + 1).find((parent) => displayOf(parent) !== "contents");
+}
+
+function contentBlocks(band) {
+  const main = document.querySelector("main");
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  const blocks = new Set();
+  while (walker.nextNode()) {
+    const { data, parentElement } = walker.currentNode;
+    if (!data.trim() || band.contains(parentElement) || !isShown(parentElement)) continue;
+    blocks.add(blockAround(parentElement));
+  }
+  return [...blocks].flatMap((block) => {
+    const text = block.innerText.trim();
+    return [...block.getClientRects()].map((box) => ({ text, ...box.toJSON() }));
+  });
+}
+
+function labelOf(field) {
+  const [label] = field.labels;
+  return label.innerText.trim();
+}
+
+function contentPlaces(band) {
+  const logo = [...document.querySelectorAll("header a:has(img)")].find(isShown);
+  const { left: headLeft } = logo.getBoundingClientRect();
+  const main = document.querySelector("main");
+  const placeOf = (element, text) => ({ text, ...element.getBoundingClientRect().toJSON() });
+  const named = (selector) => [...main.querySelectorAll(selector)].filter((element) => isShown(element) && !band.contains(element));
+  return {
+    headLeft,
+    headRight: document.documentElement.clientWidth - headLeft,
+    blocks: contentBlocks(band),
+    fields: named("input").map((field) => placeOf(field, labelOf(field))),
+    buttons: named("button, a").map((button) => placeOf(button, button.innerText.trim())),
+    focused: document.activeElement.innerText,
+  };
+}
+
 const inPage = (call) => `(() => {
   const HALF = ${HALF};
   const HERMES_DRAWING = ${JSON.stringify(HERMES_DRAWING)};
-  ${[isShown, linesOf, pictureIn, isLoaded, lookAtPage, firstField].map(String).join("\n")}
+  const displayOf = ${displayOf};
+  ${[isShown, linesOf, pictureIn, isLoaded, lookAtPage, firstField, blockAround, contentBlocks, labelOf, contentPlaces].map(String).join("\n")}
   return ${call};
 })()`;
 const PAGE_LOOK = inPage(`lookAtPage(${BAND})`);
 const FIRST_FIELD_PLACE = inPage("firstField()");
 
+const CONTENT_PLACES = inPage(`contentPlaces(${BAND})`);
+
 const textOf = (lines) => lines.map(({ text }) => text).join(" ");
 const sidesOf = ({ left, top, right, bottom }) => `links ${left}, oben ${top}, rechts ${right}, unten ${bottom}`;
 const isInside = (inner, outer) => inner.left >= outer.left - ROUNDING_PX && inner.right <= outer.right + ROUNDING_PX && inner.top >= outer.top - ROUNDING_PX && inner.bottom <= outer.bottom + ROUNDING_PX;
+const isOnSameLine = (one, other) => Math.abs(one - other) <= SAME_LINE_PX;
+const isBeside = (left, right) => left.right <= right.left && left.top < right.bottom && right.top < left.bottom;
 const isCovering = (one, other) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
 
 async function answerCookieQuestion(tab, browserLanguage) {
@@ -208,6 +296,111 @@ function sizeTests(onResized, { opened, motif, heading, goldenLine }) {
         assert.ok(first.top >= 0 && first.bottom <= windowHeight, `„${first.text}“ steht von ${first.top} bis ${first.bottom} px, das Fenster ist ${windowHeight} px hoch`);
       });
     }
+  }
+}
+
+function wideTests(onResized) {
+  for (const { browserLanguage } of LANGUAGES) {
+    for (const size of WIDE_SIZES) {
+      const at = `bei ${size.width} × ${size.height}, Browser spricht ${browserLanguage},`;
+      const opened = { browserLanguage, situation: QUESTION_ANSWERED, size };
+
+      for (const path of PAGES_IN_COLUMNS) {
+        onResized(`Auf ${path} ${at} steht der Text in Spalten, und die rechte endet auf der rechten Kante des Kopfs`, { ...opened, path }, async (tab) => {
+          const { headLeft, headRight, blocks } = await tab.evaluate(CONTENT_PLACES);
+          const columnLeft = Math.max(...blocks.map(({ left }) => left));
+          const columnRight = Math.max(...blocks.filter(({ left }) => isOnSameLine(left, columnLeft)).map(({ right }) => right));
+          assert.ok(columnLeft > headLeft + SAME_LINE_PX, `Aller Text steht in einer einzigen Spalte ab ${columnLeft} px, rechts daneben steht nichts`);
+          assert.ok(isOnSameLine(columnRight, headRight), `Die rechte Spalte endet bei ${columnRight} px, der Kopf bei ${headRight} px`);
+        });
+      }
+
+      onResized(`Auf /widerruf ${at} steht der Einleitungssatz links neben dem Formular`, { ...opened, path: "/widerruf" }, async (tab) => {
+        const { blocks: [sentence], fields: [first] } = await tab.evaluate(CONTENT_PLACES);
+        assert.ok(isBeside(sentence, first), `„${sentence.text}“ (${sidesOf(sentence)}) steht nicht links neben dem Feld „${first.text}“ (${sidesOf(first)})`);
+      });
+
+      onResized(`Auf /widerruf ${at} stehen Name, Vertrag und E-Mail-Adresse untereinander und enden auf der rechten Kante des Kopfs`, { ...opened, path: "/widerruf" }, async (tab) => {
+        const { headRight, fields } = await tab.evaluate(CONTENT_PLACES);
+        const fromTop = fields.toSorted((one, other) => one.top - other.top);
+        assert.deepEqual(fromTop.map(({ text }) => text), WITHDRAWAL_FIELDS[browserLanguage], "Felder von oben nach unten");
+        const misplaced = fields.filter(({ left, right }) => !isOnSameLine(left, fields[0].left) || !isOnSameLine(right, headRight));
+        assert.deepEqual(misplaced.map((field) => `„${field.text}“ (${sidesOf(field)})`), [], `Der Kopf endet bei ${headRight} px, das erste Feld beginnt bei ${fields[0].left} px. Daneben liegen`);
+      });
+    }
+  }
+
+  for (const { path, browserLanguage, button: label } of SENTENCE_BESIDE_BUTTON) {
+    for (const size of WIDE_SIZES) {
+      onResized(`Auf ${path} bei ${size.width} × ${size.height}, Browser spricht ${browserLanguage}, steht „${label}“ rechts neben dem Satz`, { path, browserLanguage, situation: QUESTION_ANSWERED, size }, async (tab) => {
+        const { blocks: [sentence], buttons } = await tab.evaluate(CONTENT_PLACES);
+        const button = buttons.find(({ text }) => text === label);
+        assert.ok(isBeside(sentence, button), `„${label}“ (${sidesOf(button)}) steht nicht rechts neben „${sentence.text}“ (${sidesOf(sentence)})`);
+      });
+    }
+  }
+}
+
+function narrowTests(onResized) {
+  for (const { path } of SUBPAGES) {
+    for (const { browserLanguage } of LANGUAGES) {
+      for (const size of NARROW_SIZES) {
+        onResized(`Auf ${path} bei ${size.width} × ${size.height}, Browser spricht ${browserLanguage}, steht der Inhalt untereinander und reicht von Kante zu Kante`, { path, browserLanguage, situation: QUESTION_ANSWERED, size }, async (tab) => {
+          const { headLeft, headRight, blocks, fields } = await tab.evaluate(CONTENT_PLACES);
+          const narrower = [...blocks, ...fields].filter(({ left, right }) => !isOnSameLine(left, headLeft) || !isOnSameLine(right, headRight));
+          assert.deepEqual(narrower.map((part) => `„${part.text}“ (${sidesOf(part)})`), [], `Der Kopf reicht von ${headLeft} bis ${headRight} px. Andere Kanten haben`);
+        });
+      }
+    }
+  }
+}
+
+function assertDirectlyBelow(message, sendButton) {
+  const where = `„${message.text}“ (${sidesOf(message)}), Knopf „${sendButton.text}“ (${sidesOf(sendButton)})`;
+  assert.ok(isOnSameLine(message.left, sendButton.left), `Die Meldung beginnt nicht auf der linken Kante des Knopfs: ${where}`);
+  const below = message.top - sendButton.bottom;
+  assert.ok(below >= 0 && below <= DIRECTLY_BELOW_PX, `Die Meldung steht ${below} px unter dem Knopf statt 0 bis ${DIRECTLY_BELOW_PX}: ${where}`);
+}
+
+function answerTests(currentBrowser) {
+  async function afterSending({ path, button, answer, shows }, check) {
+    const answerToWithdrawal = ({ url, method }) => (method === "POST" && new URL(url).pathname.startsWith("/api/widerruf") ? answer : null);
+    const tab = await currentBrowser().openTab({ ...DESKTOP, browserLanguage: "de-DE", reducedMotion: true, answer: answerToWithdrawal });
+    try {
+      assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
+      await answerCookieQuestion(tab, "de-DE");
+      await tab.evaluate(`document.querySelectorAll("main input:not([type=hidden])").forEach((field, index) => { field.value = ${JSON.stringify(TYPED)}[index]; })`);
+      assert.ok(await tab.evaluate(clickByText("main button", button)), `Auf der Seite fehlt der Knopf „${button}“`);
+      await tab.until(`Auf der Seite steht „${shows}“`, `document.querySelector("main").innerText.includes(${JSON.stringify(shows)})`);
+      await tab.settle();
+      const places = await tab.evaluate(CONTENT_PLACES);
+      await check({ ...places, message: places.blocks.find(({ text }) => text.startsWith(shows)), sendButton: places.buttons.find(({ text }) => text === button) });
+    } finally {
+      await tab.close();
+    }
+  }
+
+  for (const { situation, says, ...sent } of ANSWERS_THAT_END_IT) {
+    test(`${situation}, steht das Ergebnis am Rechner links auf der Linie der Überschrift und hat den Fokus`, () =>
+      afterSending({ ...sent, shows: says }, ({ headLeft, blocks, message, sendButton, focused }) => {
+        assert.equal(sendButton, undefined, "Der Knopf ist noch da");
+        assert.equal(blocks[0].text, message.text, "Erster Text im Inhalt");
+        assert.ok(isOnSameLine(message.left, headLeft), `„${message.text}“ beginnt bei ${message.left} px, die Überschrift bei ${headLeft} px`);
+        assert.ok(focused.startsWith(says), `Den Fokus hat „${focused}“`);
+      }));
+  }
+
+  for (const { situation, says, ...sent } of ANSWERS_TO_TRY_AGAIN) {
+    test(`${situation}, steht die Meldung am Rechner direkt unter dem Knopf, beginnt auf dessen linker Kante und hat den Fokus`, () =>
+      afterSending({ ...sent, shows: says }, ({ message, sendButton, focused }) => {
+        assertDirectlyBelow(message, sendButton);
+        assert.ok(focused.startsWith(says), `Den Fokus hat „${focused}“`);
+      }));
+  }
+
+  for (const { path, button, sending } of [WITHDRAW, UNDO]) {
+    test(`Solange am Rechner nach „${button}“ noch keine Antwort da ist, steht „${sending}“ direkt unter dem Knopf`, () =>
+      afterSending({ path, button, answer: new Promise(() => {}), shows: sending }, ({ message, sendButton }) => assertDirectlyBelow(message, sendButton)));
   }
 }
 
@@ -299,6 +492,11 @@ describe("Seitenkopf: Logo, Überschrift und Inhalt stehen auf einer Linie, das 
       });
     }
   }
+
+  wideTests(onResized);
+  narrowTests(onResized);
+
+  answerTests(() => browser);
 
   describePages();
 });

@@ -318,11 +318,16 @@ function assertOnlyInLanguage(seen, page, { lang, other }) {
 }
 
 function assertLargeEnough(controls, path) {
-  for (const { name, isField, missingWidth, height, fontSize } of controls) {
+  for (const { name, isField, height, fontSize } of controls) {
     assert.ok(height >= MIN_TOUCH_PX, `${path}: „${name}“ ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
     if (!isField) continue;
-    assert.ok(missingWidth <= 1, `${path}: Das Feld „${name}“ ist nicht so breit wie der Text darüber, Abweichung ${missingWidth} px`);
     assert.ok(fontSize >= MIN_FIELD_FONT_PX, `${path}: Die Schrift im Feld „${name}“ hat nur ${fontSize} px, Handys vergrößern dann beim Tippen die Seite`);
+  }
+}
+
+function assertFieldsAsWideAsText(controls, path) {
+  for (const { name, missingWidth } of controls.filter(({ isField }) => isField)) {
+    assert.ok(missingWidth <= 1, `${path}: Das Feld „${name}“ ist nicht so breit wie der Text darüber, Abweichung ${missingWidth} px`);
   }
 }
 
@@ -355,6 +360,12 @@ function withdrawalPageTests({ visit, onShared }) {
         });
       }
     }
+
+    onShared(`${FORM_PATH} bei ${PHONE.width} px, Browser spricht „${lang}“: Die Felder sind so breit wie der Text darüber`, { path: FORM_PATH, ...PHONE, browserLanguage }, async (tab) => {
+      const controls = await inPage(tab, controlsInContent);
+      assert.deepEqual(controls.map(({ name }) => name), [...words.labels, words.send]);
+      assertFieldsAsWideAsText(controls, FORM_PATH);
+    });
 
     async function openWithoutCookieCard(tab) {
       await clickButton(tab, "[data-consent-root]", necessaryOnly);
