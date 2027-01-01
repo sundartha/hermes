@@ -77,7 +77,7 @@ function verfolge(arbeit) {
 
 const anzahl = async (sql, abfrage) => (await sql(abfrage)).rows[0].anzahl;
 const bestand = async (sql, callId) => (await sql(BESTAND_SQL, [callId])).rows[0];
-const trageZusammenfassungNach = async (speicher, callId, summary) => speicher.recordProviderCallResult(callId, { summary });
+const trageBetragNach = async (speicher, callId, amount) => speicher.recordProviderCollectedFields(callId, { amount });
 
 async function haeltAn(t, { sql, sperren }) {
   await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await anzahl(sql, AM_HALTEPUNKT_SQL)) === 1);
@@ -115,7 +115,7 @@ async function mitBeendetemAnruf(t, lauf) {
 
 async function loescheWaehrendDesSchreibens(t, { schreiber, loescher, callId, sql, sperren, gibFrei }) {
   await sql(VOR_DEM_SCHREIBEN_SQL);
-  const schreiben = verfolge(trageZusammenfassungNach(schreiber, callId, "Nachgetragen"));
+  const schreiben = verfolge(trageBetragNach(schreiber, callId, "49.90"));
   await haeltAn(t, { sql, sperren });
   const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
   await fertigOderBlockiert(t, { sql, sperren }, loeschung);
@@ -133,7 +133,7 @@ test(
       const { schreiber, callId, sql } = lage;
       await loescheWaehrendDesSchreibens(t, lage);
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
-      await trageZusammenfassungNach(schreiber, callId, "Noch spaeter");
+      await trageBetragNach(schreiber, callId, "59.90");
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
       assert.equal(await schreiber.leseCallAusDatenbank(callId), null);
     });
@@ -160,7 +160,7 @@ test(
       await sql(NACH_DEM_LOESCHEN_SQL);
       const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
       await haeltAn(t, { sql, sperren });
-      const schreiblauf = verfolge(trageZusammenfassungNach(schreiber, callId, "Nachgetragen"));
+      const schreiblauf = verfolge(trageBetragNach(schreiber, callId, "49.90"));
       await fertigOderBlockiert(t, { sql, sperren }, schreiblauf);
       await gibFrei();
       await loeschung.ergebnis;

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { jetztDatum, jetztMs } from "../utils/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
@@ -20,7 +20,7 @@ import {
   ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
-import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
+import { setzeEnde } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
   remainingMaxDurationMs,
@@ -356,13 +356,6 @@ export function recordActualSender(state, callId, { e164, source }) {
   return { call, changed: true };
 }
 
-export function recordProviderCallResult(state, callId, { summary }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
-  return { call, changed: true };
-}
-
 export function recordProviderCollectedFields(state, callId, { appointmentDate, appointmentTime, amount, currency }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
@@ -581,23 +574,6 @@ export function timeOutStagedConsult(state, callId, { consultId, reason, nowMs, 
   consult.status = CONSULT_STATUS.TIMED_OUT;
   consult.timeoutReason = reason;
   return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
-}
-
-export function noteConsultPoll(state, callId, nowMs = jetztMs()) {
-  const call = getCall(state, callId);
-  if (call) call.consultPolledAtMs = nowMs;
-}
-
-export function countNoSpeechTurn(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return 0;
-  call.noSpeechStreak = (call.noSpeechStreak || 0) + 1;
-  return call.noSpeechStreak;
-}
-
-export function clearNoSpeechStreak(state, callId) {
-  const call = getCall(state, callId);
-  if (call) call.noSpeechStreak = 0;
 }
 
 export function countOutboundCallsSince(

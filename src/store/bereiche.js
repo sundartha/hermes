@@ -1,5 +1,3 @@
-import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
-
 import {
   BOOTSTRAP_TENANT_ID,
   resolveProfileFrom,
@@ -19,32 +17,6 @@ import {
 } from "./zustand/nummern.ts";
 
 import * as ausfall from "./zustand/ausfall.ts";
-
-const TRANSKRIPT_FRIST_MS = 500;
-
-async function transkriptMitFrist(callId, ergebnis) {
-  const schreiben = Promise.resolve(ergebnis);
-  let zeitgeber;
-  let abgelaufen = false;
-  imHintergrund(
-    () => schreiben,
-    (fehler) => {
-      if (abgelaufen) console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
-    },
-  );
-  const ablauf = new Promise((aufgeloest) => {
-    zeitgeber = stelleWecker(() => {
-      abgelaufen = true;
-      console.warn("[transkript] schreiben ueber die Frist, Antwort geht ohne Bestaetigung weiter");
-      aufgeloest(undefined);
-    }, TRANSKRIPT_FRIST_MS);
-  });
-  try {
-    return await Promise.race([schreiben, ablauf]);
-  } finally {
-    loescheWecker(zeitgeber);
-  }
-}
 
 function mandantProfilBereich(speicher) {
   return {
@@ -272,10 +244,6 @@ export function speicherBereiche(speicher) {
     kuendigung: kuendigungBereich(speicher),
 
     anrufe: {
-      addTranscript: async (callId, rolle, text) => transkriptMitFrist(callId, speicher.addTranscript(callId, rolle, text)),
-      countNoSpeechTurn: async (callId) => speicher.countNoSpeechTurn(callId),
-      clearNoSpeechStreak: async (callId) => speicher.clearNoSpeechStreak(callId),
-
       numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
     },
     gespraech: {

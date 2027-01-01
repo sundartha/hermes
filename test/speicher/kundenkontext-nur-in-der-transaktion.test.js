@@ -124,12 +124,12 @@ test("kundenkontext: nach dem Anhängen und Löschen eines Transkripts hängt ke
   assert.equal(geloescht.sichtbar, 0, KEIN_KONTEXT);
 });
 
-test("kundenkontext: nach dem Zählen und Ändern eines Anrufzählers hängt kein Kundenkontext an der Verbindung", async () => {
+test("kundenkontext: nach dem Vermerk, dass der Kunde Rückfragen abholt, hängt kein Kundenkontext an der Verbindung", async () => {
   const { kunde } = await neuerKunde(w);
   const call = await anrufAnlegen(w.store, kunde);
-  const { ergebnis, sichtbar } = await danach(() => w.store.countNoSpeechTurn(call.id));
-  assert.equal(ergebnis, 1);
+  const { sichtbar } = await danach(() => w.store.noteConsultPoll(call.id));
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
+  assert.equal((await w.store.leseCall(call.id)).consultPolledAtMs, jetztMs(), "der Zeitpunkt des Abholens ist gespeichert");
 });
 
 test("kundenkontext: nach dem Vermerk der Abrechnung hängt kein Kundenkontext an der Verbindung", async () => {

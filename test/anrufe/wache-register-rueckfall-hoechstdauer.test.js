@@ -351,7 +351,7 @@ test("Wache-Register (5): findet ein Schreiber die Zeile eines hier bestätigt a
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(verschwunden.id), true);
   await zeileLoeschenAufAndererInstanz(db, verschwunden.id);
-  assert.equal(await store.recordProviderCallResult(verschwunden.id, { summary: "Zusammenfassung ohne Zeile" }), null);
+  assert.equal(await store.recordProviderCollectedFields(verschwunden.id, { amount: "49.90" }), null);
   assert.equal(store.anrufHierBewacht(verschwunden.id), false, "ein bestätigt angelegter Anruf ohne Zeile verlässt das Register");
   assert.equal(bewachteKennungen().includes(verschwunden.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "ein anderer eigener Anruf bleibt bewacht");
@@ -437,7 +437,7 @@ test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs m
   const call = eigenerAnruf();
   await store.schreibvorgaengeAbwarten();
   await zeileLoeschenAufAndererInstanz(db, call.id);
-  assert.equal(await store.recordProviderCallResult(call.id, { summary: "Zusammenfassung vor der Bestätigung" }), null);
+  assert.equal(await store.recordProviderCollectedFields(call.id, { amount: "49.90" }), null);
   assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
   assert.equal(bewachteKennungen().includes(call.id), true);
   await store.persistCall(call.id);

@@ -54,7 +54,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
-const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { oeffneFassadeAufTestdatenbank, setzeZusammenfassung } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
 const { speicher, db: datenbank } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
@@ -143,7 +143,7 @@ test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den
 
 test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text bleibt unveraendert stehen", async () => {
   mockDecision = ABGESCHNITTEN;
-  await store.recordProviderCallResult(ANBIETER_TEXT_ANRUF, { summary: "Anbieter-Text" });
+  await setzeZusammenfassung(datenbank, { tenantId: BOOTSTRAP_TENANT_ID, callId: ANBIETER_TEXT_ANRUF, summary: "Anbieter-Text" });
   const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
   await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
   mockDecision = MODELL_ANTWORT;
