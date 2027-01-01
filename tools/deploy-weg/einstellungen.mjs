@@ -19,7 +19,6 @@ const METRIK_ZUGAENGE = ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"];
 export const STAGING_BAU_SCHWELLE = 30;
 export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/telephony/**",
-  "src/routes/**",
   "src/*/routen/**",
   "src/kundenkonto/request-tenant.ts",
   "src/elevenlabs/**",

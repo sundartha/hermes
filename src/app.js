@@ -39,7 +39,7 @@ import { makeElevenLabsMeldungenRoute } from "./anrufe/routen/webhooks-elevenlab
 import { makeConsultRaised, makeOpeningWait } from "./consult/eingang.ts";
 import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./posteingang/routen/api-inbox.ts";
-import { makeBillingRoutes } from "./routes/api-billing.ts";
+import { makeBillingRoutes } from "./billing/routen/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import {
   APP_ALIAS_PATHS,
