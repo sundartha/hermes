@@ -29,20 +29,20 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
         body: JSON.stringify({ email, first_name: firstName, last_name: lastName, external_id: externalId }),
       });
       if (response.status >= HTTP_BAD_REQUEST && response.status < HTTP_SERVER_ERROR) return null;
-      if (!response.ok) throw new Error(`workos_management createUser HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`workos_management createUser HTTP ${String(response.status)}`);
       return NUTZER.parse(await response.json());
     },
 
     async userByExternalId(externalId) {
       const response = await rufe(`/external_id/${encodeURIComponent(externalId)}`);
       if (response.status === HTTP_NOT_FOUND) return null;
-      if (!response.ok) throw new Error(`workos_management userByExternalId HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`workos_management userByExternalId HTTP ${String(response.status)}`);
       return NUTZER.parse(await response.json());
     },
 
     async usersByEmail(email) {
-      const response = await rufe(`?${new URLSearchParams({ email })}`);
-      if (!response.ok) throw new Error(`workos_management usersByEmail HTTP ${response.status}`);
+      const response = await rufe(`?${new URLSearchParams({ email }).toString()}`);
+      if (!response.ok) throw new Error(`workos_management usersByEmail HTTP ${String(response.status)}`);
       return NUTZER_LISTE.parse(await response.json()).data;
     },
 
@@ -55,14 +55,14 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
       if (response.ok) return null;
       const ablehnung = response.status === HTTP_BAD_REQUEST ? ABLEHNUNG.safeParse(await response.json()).data?.code : undefined;
       const hindernis = HINDERNIS_JE_ABLEHNUNG.get(ablehnung);
-      if (!hindernis) throw new Error(`workos_management updateUserEmail HTTP ${response.status}`);
+      if (!hindernis) throw new Error(`workos_management updateUserEmail HTTP ${String(response.status)}`);
       return hindernis;
     },
 
     async userExists(subject) {
       const response = await rufe(`/${encodeURIComponent(subject)}`);
       if (response.status === HTTP_NOT_FOUND) return false;
-      if (!response.ok) throw new Error(`workos_management userExists HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`workos_management userExists HTTP ${String(response.status)}`);
       return true;
     },
 
@@ -70,7 +70,7 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
       if (!config.auth.workosManagementApiKey) throw new Error("workos_management deleteUser: kein Management-Schluessel");
       const response = await rufe(`/${encodeURIComponent(subject)}`, { method: "DELETE" });
       if (response.status === HTTP_NOT_FOUND) return;
-      if (!response.ok) throw new Error(`workos_management deleteUser HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`workos_management deleteUser HTTP ${String(response.status)}`);
     },
   };
 }

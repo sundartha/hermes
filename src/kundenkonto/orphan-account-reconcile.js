@@ -1,4 +1,4 @@
-import { umhuelleAnbieter } from "../utils/eingang.ts";
+import { fehlerText, umhuelleAnbieter } from "../utils/eingang.ts";
 
 export const ORPHAN_OUTCOME = Object.freeze({
   DROPPED: "dropped",
@@ -11,7 +11,7 @@ export const ORPHAN_OUTCOME = Object.freeze({
 function groupByTenant(rows) {
   const byTenant = new Map();
   for (const row of rows) {
-    const entry = byTenant.get(row.tenantId) || { tenantId: row.tenantId, idpSubject: row.idpSubject, accounts: [] };
+    const entry = byTenant.get(row.tenantId) ?? { tenantId: row.tenantId, idpSubject: row.idpSubject, accounts: [] };
     entry.accounts.push({ sub: row.sub, email: row.email });
     byTenant.set(row.tenantId, entry);
   }
@@ -26,7 +26,7 @@ async function classifyAccounts(tenant, workos, logger) {
       const exists = await workos.userExists(account.sub);
       (exists ? living : dead).push(account);
     } catch (err) {
-      logger.warn(`[orphan-accounts] Abfrage fehlgeschlagen tenant=${tenant.tenantId}: ${err.message}`);
+      logger.warn(`[orphan-accounts] Abfrage fehlgeschlagen tenant=${tenant.tenantId}: ${fehlerText(err)}`);
       return { lookupFailed: true, living: [], dead: [] };
     }
   }
@@ -39,9 +39,8 @@ function splitDroppable(living, dead) {
 }
 
 function nextAnchor(survivors, idpSubject) {
-  if (survivors.length === 0) return null;
-  if (survivors.some((account) => account.sub === idpSubject)) return null;
-  return survivors[survivors.length - 1];
+  if (survivors.some((account) => account.sub === idpSubject)) return undefined;
+  return survivors.at(-1);
 }
 
 async function reconcileTenant({ tenant, accounts, workos, apply, logger, report }) {
@@ -64,7 +63,7 @@ async function reconcileTenant({ tenant, accounts, workos, apply, logger, report
   report.anchors.push({
     tenantId: tenant.tenantId,
     sub: anchor.sub,
-    previous: tenant.idpSubject ?? null,
+    previous: tenant.idpSubject,
   });
   if (apply) await accounts.setIdpSubject(tenant.tenantId, anchor.sub);
 }

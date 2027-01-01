@@ -7,17 +7,17 @@ export const SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBan
 export const SELF_SERVICE_LOCKED_FIELDS = ["country"];
 
 export function lockedSelfServiceKeys(patch) {
-  return Object.keys(patch || {}).filter((k) => SELF_SERVICE_LOCKED_FIELDS.includes(k));
+  return Object.keys(patch ?? {}).filter((k) => SELF_SERVICE_LOCKED_FIELDS.includes(k));
 }
 
 export function selfServicePatch(patch, current) {
   const clean = {};
   const rejected = [];
-  for (const [key, value] of Object.entries(patch || {})) {
+  for (const [key, value] of Object.entries({ ...patch })) {
     if (SELF_SERVICE_FREE_FIELDS.includes(key)) {
       clean[key] = value;
     } else if (key === "greeting") {
-      if (ALL_GREETING_TEMPLATES.includes(value)) clean[key] = value;
+      if (ALL_GREETING_TEMPLATES.some((vorlage) => vorlage === value)) clean[key] = value;
       else rejected.push(key);
     } else if (SELF_SERVICE_RESTRICT_ONLY_FIELDS.includes(key)) {
       if (value === false) clean[key] = value;

@@ -14,11 +14,11 @@ export const CHECKOUT_RETURN = Object.freeze({
 });
 
 export function bezahlseitenPfad(auswahl) {
-  return `${BEZAHL_PFAD}?${new URLSearchParams(auswahl)}`;
+  return `${BEZAHL_PFAD}?${new URLSearchParams(auswahl).toString()}`;
 }
 
 export function rueckkehrZiel(ziel, tarif) {
-  return tarif ? `${ziel}&${new URLSearchParams({ tarif })}` : ziel;
+  return tarif ? `${ziel}&${new URLSearchParams({ tarif }).toString()}` : ziel;
 }
 
 export const LOGIN_ALIAS_PATHS = Object.freeze(["/login", "/signin", "/sign-in"]);

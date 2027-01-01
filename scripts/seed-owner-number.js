@@ -25,7 +25,7 @@ if (mitErsatz || mitRueckbau) {
   const aufgabe = mitErsatz ? sql.ersatzSpurEintragen : sql.ersatzSpurEntfernen;
   const ergebnis = await aufgabe({ e164, alteE164, tenantId: BOOTSTRAP_TENANT_ID, provider });
   if (!ergebnis.ok) {
-    console.error(`[seed-owner-number] Abbruch (${ergebnis.grund}): ${option} ${alteE164} mit ${e164} nicht moeglich, nichts geschrieben.`);
+    console.error(`[seed-owner-number] Abbruch (${ergebnis.fehler}): ${option} ${alteE164} mit ${e164} nicht moeglich, nichts geschrieben.`);
     process.exit(1);
   }
   if (mitRueckbau) {

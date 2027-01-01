@@ -109,7 +109,7 @@ async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCo
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
       : null,
   });
-  return gebucht.ok ? ok({ number }) : fehler(ABLEHNUNG_JE_GRUND[gebucht.grund]);
+  return gebucht.ok ? ok({ number }) : fehler(ABLEHNUNG_JE_GRUND[gebucht.fehler]);
 }
 
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {

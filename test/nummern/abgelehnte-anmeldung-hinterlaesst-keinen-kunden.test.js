@@ -20,9 +20,9 @@ async function meldeAn(hoechstens) {
 }
 
 test("wird die Anmeldung eines neuen Kunden abgelehnt, weil er keine Nummer haben darf, bleibt auch der Kunde nicht zurueck", async () => {
-  assert.deepEqual(await meldeAn(0), { ergebnis: { ok: false, grund: "mandant" }, kunden: [] });
+  assert.deepEqual(await meldeAn(0), { ergebnis: { ok: false, fehler: "mandant" }, kunden: [] });
 });
 
 test("gelingt die Anmeldung eines neuen Kunden, ist er danach gespeichert", async () => {
-  assert.deepEqual(await meldeAn(1), { ergebnis: { ok: true }, kunden: [{ id: NEUER_KUNDE }] });
+  assert.deepEqual(await meldeAn(1), { ergebnis: { ok: true, wert: { job: null } }, kunden: [{ id: NEUER_KUNDE }] });
 });

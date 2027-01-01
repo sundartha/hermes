@@ -14,7 +14,10 @@ interface Anweisung {
   params: string[];
 }
 interface PoolHoerer {
-  on: (ereignis: string, hoerer: (...argumente: never[]) => void) => unknown;
+  on: {
+    (ereignis: "acquire", hoerer: (client: ClientHoerer) => void): unknown;
+    (ereignis: "release", hoerer: (fehler: unknown, client: ClientHoerer) => void): unknown;
+  };
 }
 interface ClientHoerer {
   on: (ereignis: "error", hoerer: (fehler: Error) => void) => unknown;
@@ -82,14 +85,14 @@ export function clientFehlerZeile(name: string, fehler: Error): string {
 
 export function ueberwacheClients(pool: PoolHoerer, name: string): void {
   const hoerer = new Map<ClientHoerer, (fehler: Error) => void>();
-  pool.on("acquire", (client: ClientHoerer) => {
+  pool.on("acquire", (client) => {
     const meldung = (fehler: Error) => {
       console.error(clientFehlerZeile(name, fehler));
     };
     hoerer.set(client, meldung);
     client.on("error", meldung);
   });
-  pool.on("release", (_fehler: unknown, client: ClientHoerer) => {
+  pool.on("release", (_fehler, client) => {
     const meldung = hoerer.get(client);
     if (meldung) client.removeListener("error", meldung);
     hoerer.delete(client);
