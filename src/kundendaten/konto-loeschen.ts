@@ -32,7 +32,6 @@ const STAND = z.array(
     suspended_at: z.string(),
     stripe_customer_id: z.string().nullable(),
     stripe_subscription_id: z.string().nullable(),
-    idp_subject: z.string().nullable(),
   }),
 );
 const KONTEN = z.array(z.object({ sub: z.string() }));
@@ -45,12 +44,13 @@ const FREIGEGEBEN = `NOT EXISTS (SELECT 1 FROM number n WHERE n.tenant_id = t.id
   AND NOT EXISTS (SELECT 1 FROM leitung_auflegen a WHERE a.tenant_id = t.id)`;
 
 const KANDIDATEN_SQL = `SELECT t.id, t.suspended_at FROM tenant t WHERE ${BEDINGUNG} ORDER BY t.id`;
-const STAND_SQL = `SELECT t.suspended_at, t.stripe_customer_id, t.stripe_subscription_id, t.idp_subject FROM tenant t
+const STAND_SQL = `SELECT t.suspended_at, t.stripe_customer_id, t.stripe_subscription_id FROM tenant t
   WHERE t.id = $1 AND ${BEDINGUNG} AND ${FREIGEGEBEN}`;
 const SPERREN_SQL = `SELECT t.id FROM tenant t WHERE t.id = $1 AND ${BEDINGUNG} AND ${FREIGEGEBEN} AND t.suspended_at = $2 FOR UPDATE`;
-const KONTEN_SQL = `SELECT sub FROM account WHERE tenant_id = $1 ORDER BY sub`;
-const IDP_FREI_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM account WHERE sub = $2 AND tenant_id <> $1)
-  AND NOT EXISTS (SELECT 1 FROM tenant WHERE idp_subject = $2 AND id <> $1)`;
+const KONTEN_SQL = `SELECT sub FROM account WHERE tenant_id = $1
+  UNION SELECT t.idp_subject FROM tenant t WHERE t.id = $1 AND t.idp_subject <> ''
+    AND NOT EXISTS (SELECT 1 FROM account a WHERE a.sub = t.idp_subject AND a.tenant_id <> t.id)
+    AND NOT EXISTS (SELECT 1 FROM tenant anderer WHERE anderer.idp_subject = t.idp_subject AND anderer.id <> t.id)`;
 
 export function macheKontoLoeschen({ lesend, nachLaufendenSchreibern, anrufeDesKundenLoeschen, privateNummerLoeschen }: LoeschAbhaengigkeiten): KontoLoeschen {
   return {
@@ -70,14 +70,12 @@ export function macheKontoLoeschen({ lesend, nachLaufendenSchreibern, anrufeDesK
         imMandantenArbeit(client, { tenantId }, async () => {
           const zeile = STAND.parse((await client.query(STAND_SQL, [tenantId])).rows)[0];
           if (!zeile) return null;
-          const kennungen = new Set(KONTEN.parse((await client.query(KONTEN_SQL, [tenantId])).rows).map((konto) => konto.sub));
-          const idp = zeile.idp_subject;
-          if (idp && !kennungen.has(idp) && (await client.query(IDP_FREI_SQL, [tenantId, idp])).rows.length > 0) kennungen.add(idp);
+          const konten = KONTEN.parse((await client.query(KONTEN_SQL, [tenantId])).rows);
           return {
             suspendedAt: zeile.suspended_at,
             stripeCustomerId: zeile.stripe_customer_id,
             stripeSubscriptionId: zeile.stripe_subscription_id,
-            workosKennungen: [...kennungen],
+            workosKennungen: konten.map((konto) => konto.sub),
           };
         }),
       ),
