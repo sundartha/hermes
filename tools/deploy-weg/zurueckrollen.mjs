@@ -1,12 +1,10 @@
-import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { env } from "node:process";
-import { promisify } from "node:util";
 
 import { COMMIT_MUSTER, DEPLOY_ID } from "./ausgabe.mjs";
 import { produktionAbwarten, statusBeobachter } from "./deploy.mjs";
+import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
 import { abwarten, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
@@ -15,19 +13,6 @@ import { skriptMitAngabenStarten } from "./staging.mjs";
 const PROBE_PFAD = "scripts/probe-auth.sh";
 const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja" });
 const ANRUFPAUSE_PFAD = "src/routes/intern-anrufpause.js";
-const programmLesen = promisify(execFile);
-
-async function dateiAusCommit(repoDir, commit, pfad) {
-  try {
-    const { stdout } = await programmLesen("git", ["show", commit + ":" + pfad], {
-      cwd: repoDir,
-      env: { PATH: env.PATH ?? "" },
-    });
-    return stdout;
-  } catch {
-    return null;
-  }
-}
 
 export async function zielKenntAnrufpause({ commit, repoDir }) {
   return (await dateiAusCommit(repoDir, commit, ANRUFPAUSE_PFAD)) !== null;
