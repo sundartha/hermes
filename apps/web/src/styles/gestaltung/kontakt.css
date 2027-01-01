@@ -102,6 +102,16 @@
   text-decoration: none;
 }
 
+.kt-blatt .kt-hinweis {
+  margin: 1rem 0 0;
+  font: 400 1rem/1.4 var(--sans);
+}
+
+/* Nicht display: none, sonst fehlt der Statusbereich Bildschirmlesern, bis der Text kommt. */
+.kt-blatt .kt-hinweis:empty {
+  margin: 0;
+}
+
 .kt-adresse {
   display: flex;
   flex-wrap: wrap;
