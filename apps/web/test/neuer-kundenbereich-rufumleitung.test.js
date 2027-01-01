@@ -34,6 +34,7 @@ const LARGEST_PHONE = { width: 440, height: PHONE_HEIGHT };
 const SMALLEST_FONT_PX = 14;
 const SMALLEST_TAP_PX = 44;
 const UNTIL_THE_NEXT_LOOK_MS = 4000;
+const LONGER_THAN_COPIED_STAYS_MS = 2000;
 const ROUNDING_PX = 1;
 const US_NUMBER = { number: "+14155550123", numberCountry: "US" };
 const US_CODE = "**61*+14155550123**15#";
@@ -307,7 +308,7 @@ function smallPhoneTests() {
     ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, ENGLISH_PAGE],
   ]) {
     const { lang, opener, copy, copied } = page;
-    test(`${numbers} (${lang}): Der Knopf bleibt beim Tippen an seinem Platz beim Code, auch wenn „${copied}“ statt „${copy}“ darauf steht, und kopiert ist genau der angezeigte Code`, async () => {
+    test(`${numbers} (${lang}): Der Knopf bleibt beim Tippen an seinem Platz beim Code, auch wenn „${copied}“ statt „${copy}“ darauf steht. Kopiert ist genau der angezeigte Code, und kurz danach steht wieder „${copy}“ darauf`, async () => {
       const options = { ...hermesNumber, code, lang, opener, size: IPHONE_PRO, testuhr: true, beforeScripts: [CLIPBOARD_ALLOWED] };
       await withForwardingWindow(options, async (tab) => {
         const before = await tab.evaluate(buttonSeenFromCode(copy, code));
@@ -316,6 +317,9 @@ function smallPhoneTests() {
         const moved = { right: after.right - before.right, down: after.down - before.down };
         assert.ok(Math.abs(moved.right) <= ROUNDING_PX && Math.abs(moved.down) <= ROUNDING_PX, `Der Knopf ist gegenüber dem Code um ${moved.right} px nach rechts und ${moved.down} px nach unten gesprungen`);
         assert.deepEqual(await tab.evaluate("window.__kopiert"), [code], "In der Zwischenablage liegt etwas anderes als der angezeigte Code");
+
+        await uhrVorstellen(tab, LONGER_THAN_COPIED_STAYS_MS);
+        assert.ok(await tab.evaluate(inPage(`Boolean(${windowButton(copy)})`)), `${LONGER_THAN_COPIED_STAYS_MS} ms nach dem Tippen steht nicht wieder „${copy}“ auf dem Knopf`);
       });
     });
   }
