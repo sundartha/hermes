@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
+import { KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
+import { ABGLEICH_ERGEBNIS } from "./abgleich-ergebnis.ts";
 import { kaufbetraegeAus, monatCentsAus, type Kaufbetraege } from "./abo-preis.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { KUNDENZUSTAND } from "../begriffe/eingang.ts";
 import type { Ergebnis } from "../utils/eingang.ts";
-import { KUNDENZUSTAND } from "./abrechnung.ts";
 
 export const ABGLEICH_ERGEBNIS = Object.freeze({
   WEISS_NICHT: "weiss_nicht",
@@ -52,10 +52,9 @@ export const GESPEICHERTES_ABGLEICH_ERGEBNIS: z.ZodType<AbgleichErgebnis, z.ZodT
   .object({ ergebnis: AUSGANG.nullable(), stripeFehler: z.boolean(), aktivierung: AKTIVIERUNG.nullable() })
   .passthrough();
 
-export type Abgleichlage = { ergebnis: AbgleichErgebnis | null } & (
+export type Abgleichlage =
   | { offen: true; gemeldetAm: string }
-  | { offen: false; gemeldetAm: string | null }
-);
+  | { offen: false; gemeldetAm: string | null; ergebnis: AbgleichErgebnis | null };
 
 export interface StripeAbgleichSpeicher {
   melde: (kunde: string) => Promise<string>;

@@ -68,7 +68,7 @@ test("Hermes hat zu dem Stripe-Kunden kein Konto gefunden, und Stripe hat ihn ni
 test("Stripe hat einen Kunden gemeldet, den Hermes noch nie gelesen hat: Er ist offen seit genau dieser Meldung", async () => {
   const gemeldetAm = await stripeAbgleich.melde(KUNDE);
 
-  assert.deepEqual(await stripeAbgleich.lage(KUNDE), { gemeldetAm, offen: true, ergebnis: null });
+  assert.deepEqual(await stripeAbgleich.lage(KUNDE), { gemeldetAm, offen: true });
 });
 
 test("Hermes hat den Kunden nach der Meldung gelesen: Er ist nicht mehr offen, und der Zeitpunkt der Meldung bleibt stehen", async () => {

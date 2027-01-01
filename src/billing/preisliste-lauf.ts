@@ -1,5 +1,6 @@
 import type { BeschriebenePreiszeile } from "../begriffe/eingang.ts";
 import { fehlerText, imHintergrund, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
+import type { Fassung } from "./preisliste-ablage.ts";
 import { lesePreisliste } from "./preisliste-csv.ts";
 
 export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
@@ -16,13 +17,6 @@ interface Vorfall {
   aktion: string;
   zeile: string;
   nowMs: number;
-}
-
-interface Fassung {
-  link: string;
-  preiszeilen: AsyncIterable<BeschriebenePreiszeile>;
-  bisherGeprueftAtMs: number | null;
-  geprueftAtMs: number;
 }
 
 interface Abhaengigkeiten {

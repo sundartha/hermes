@@ -1,4 +1,5 @@
-import { KYC_LEVEL, TENANT_STATUS, type KundenAbo, type Profilergebnis, type Provisionsergebnis } from "../begriffe/eingang.ts";
+import { KYC_LEVEL, TENANT_STATUS, type KundenAbo } from "../begriffe/eingang.ts";
+import type { Profilergebnis, Provisionsergebnis } from "./abgleich-ergebnis.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
 import { provisionCleared } from "./provision-outcome.ts";
 
