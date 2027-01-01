@@ -2,7 +2,7 @@ import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
-import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
+import { macheSchreibstand } from "./schreibstand.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import {
   besitzLage as besitzLageVon,
@@ -23,12 +23,16 @@ import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 
+import * as anrufFelder from "./anruf-felder.ts";
+import * as anrufRueckfragen from "./anruf-rueckfragen.ts";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
-async function oeffnePgSpeicher(macheSpeicher, { runner, schreibvorgaenge, direkt }) {
-  const store = macheSpeicher(runner, { schreibvorgaenge });
+export const { schreibvorgaenge, schreibreihe, wache } = macheSchreibstand();
+
+async function oeffnePgSpeicher(makePgStore, { runner, direkt }) {
+  const store = makePgStore(runner, { schreibvorgaenge, schreibreihe, wache });
   await direkt(async (startRunner) => {
     await startRunner.withClient(abfragefristAnRolleSetzen);
     await store.init(startRunner);
@@ -51,16 +55,15 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const { macheSpeicher } = await import("./pg.js");
+  const { makePgStore } = await import("./pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
-  const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
-  const store = await oeffnePgSpeicher(macheSpeicher, { runner, schreibvorgaenge, direkt });
+  const store = await oeffnePgSpeicher(makePgStore, { runner, direkt });
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
@@ -269,47 +272,6 @@ export const {
   imArbeitsschritt,
 
   newId,
-  createCall,
-  persistCall,
-  beanspruecheAnruf,
-  beanspruecheEingehend,
-  uebernimmAnruf,
-  anrufHierBewacht,
-  leseCall,
-  leseCallUngebunden,
-  leseCallAusDatenbank,
-  attachActiveCall,
-  activeCallsForSql,
-  aktiveAnrufeAlle,
-  anrufeFuerAnsicht,
-  addTranscript,
-  purgeTranscript,
-  transkripteAufraeumen,
-  markAnswered,
-  recordAnsweredUnclearReason,
-  endCallRecord,
-  beendeAnrufEinmal,
-  setCallEndedAt,
-  beendeAnrufMitGrund,
-  markBilled,
-  recordWebhookAnchors,
-  markInboxEntry,
-  recordFailureReason,
-  recordElevenlabsConversationId,
-  recordSipCallId,
-  recordCostProfile,
-  recordCallControlId,
-  recordElCallControlId,
-  bindInboundElConversation,
-  markInboundElFallback,
-  recordActualSender,
-  recordElDetectorCounts,
-  recordBridgedAt,
-  recordProviderCollectedFields,
-  merkeBestaetigteZeitzone,
-  recordCallLookup,
-  finishCallLookup,
-  pruneOldData,
 
   trackUsage,
   usageOf,
@@ -317,7 +279,6 @@ export const {
   recordTtsCharacters,
   gebuchteSprachminuten,
   gebuchteNummernmonate,
-  offeneSprachminuten,
   minutenpaketAnlegen,
   minutenpaketZumAuftrag,
   offeneMinutenpakete,
@@ -330,13 +291,10 @@ export const {
   kundenmailFreigeben,
   kundenmailVerwerfen,
 
-  anderesAnrufMitKonversation,
-
   faelligeFristen,
   setzeHoechstdauerFrist,
   setzeGeldFrist,
   setzeAbfrageFrist,
-  fortschreibeFehlerserie,
   setzeUebergabeFrist,
   setzeVorspannFrist,
   leereVorspannFrist,
@@ -347,86 +305,24 @@ export const {
   kundeDerLeitung,
   faelligeNachfragen,
   vermerkeLeitungLebt,
-  countOutboundCallsSince,
-  aktiveAnrufeMitSchluessel,
-  anrufZumGespraech,
-  anrufFuerAnsicht,
-  zaehleAnrufeSeit,
-  exportTenantDataGelesen,
   getCalendar,
-
-  emitConsult,
-  answerConsult,
-  markConsultAskDelivered,
-  takeLateOpeningAnswer,
-  takeOpeningAnswerOrWait,
-  ackConsult,
-  timeOutStagedConsult,
-  expireOpenConsults,
-  noteConsultPoll,
 
   addActionItem,
   toggleActionItem,
   addNotification,
-  takeInboxEntries,
 
   starteZustellungsLoeschtakt,
   anrufpauseGelesen,
   anrufpauseSetzen,
   ausfallSql,
-  laufendeAnrufBeginne,
   anrufStaende,
   tagessummen,
   kundenkennzahlen,
   kundenkennzahlenFesthalten,
 } = backend;
 
-export function bewachteAnrufe() {
-  return backend.bewachteAnrufe();
-}
-
-export function numberHasActiveCall(e164) {
-  return backend.numberHasActiveCall(e164);
-}
-
 export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
-}
-
-export function anrufeDesKundenLoeschen(tenantId) {
-  return backend.anrufeDesKundenLoeschen(tenantId);
-}
-
-export function transkriptGeschlossen(callId) {
-  return backend.transkriptGeschlossen(callId);
-}
-
-export function zusammenfassungBelegen(callId) {
-  return backend.zusammenfassungBelegen(callId);
-}
-
-export function zusammenfassungVerbraucht(callId) {
-  return backend.zusammenfassungVerbraucht(callId);
-}
-
-export function zusammenfassungAbschliessen(callId, ergebnis) {
-  return backend.zusammenfassungAbschliessen(callId, ergebnis);
-}
-
-export function ergebnisBeanspruchen(call, bis) {
-  return backend.ergebnisBeanspruchen(call, bis);
-}
-
-export function ergebnisFuerMeldungBeanspruchen(call, bis) {
-  return backend.ergebnisFuerMeldungBeanspruchen(call, bis);
-}
-
-export function ergebnisVerschieben(call, faelligAt) {
-  return backend.ergebnisVerschieben(call, faelligAt);
-}
-
-export function ergebnisSchliessen(call, auswertung) {
-  return backend.ergebnisSchliessen(call, auswertung);
 }
 
 export function setzeAnrufpause(an) {
@@ -474,19 +370,30 @@ export {
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 
-export { bisZeitpunkt, geltendeFristMs } from "../db/antwortfrist.ts";
+export { bisZeitpunkt, geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { buchungVerloren } from "./nutzung-pg.js";
+export { anrufZaehlen, aufVerbindung, buchungVerloren } from "./nutzung-pg.js";
 export { makePostgresPreisliste };
 
-export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
+export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, ladeGrenzen, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
 
 export { macheTagessummen };
+
+export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
+export { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE, macheAnrufendeSql } from "./anrufe.js";
+export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
+export { neuerAnruf } from "./neuer-anruf.ts";
+export { faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+export { macheLesefrist } from "./lesefrist.ts";
+export { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
+export { einfuegen as aktionspunktEinfuegen, macheAktionspunkteSql, neuerAktionspunkt } from "./posteingang-sql.ts";
+export { mitZeitgrenze } from "./webhook-zustellung.js";
+export { anrufFelder, anrufRueckfragen };

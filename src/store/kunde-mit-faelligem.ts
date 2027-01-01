@@ -1,18 +1,19 @@
+import { z } from "zod";
+
 import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 const PORTION = 500;
+const FAELLIGE = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
 
 interface Kundenzeile {
   tenant_id: string;
 }
 
-interface Zeile extends Kundenzeile {
-  id: string;
-}
+type Zeile = z.infer<typeof FAELLIGE>[number];
 
-interface Laeufer<Gelesen = Zeile> {
+interface Laeufer<Gelesen = unknown> {
   withClient: <T>(arbeit: (client: Leser<Gelesen>) => Promise<T>) => Promise<T>;
 }
 
@@ -69,7 +70,7 @@ export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte
   let zeilen: Zeile[];
   let nach = "";
   do {
-    zeilen = await liesUeberAlleKunden(runner, portionSql, { werte: [nach, PORTION, ...werte] });
+    zeilen = FAELLIGE.parse(await liesUeberAlleKunden(runner, portionSql, { werte: [nach, PORTION, ...werte] }));
     yield zeilen;
     nach = zeilen.at(-1)?.id ?? nach;
   } while (zeilen.length === PORTION);

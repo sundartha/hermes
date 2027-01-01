@@ -281,7 +281,6 @@ const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
   speicher: [
     { datei: "src/store/pg.js", fabrik: "makePgStore" },
-    { datei: "src/store/anruf-speicher.ts", fabrik: "macheAnrufSpeicher" },
   ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },

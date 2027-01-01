@@ -9,16 +9,21 @@ import {
   EINGEHEND_PLATZ_FRIST_MS,
   LEITUNGSPLATZ_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import { ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import {
+  LEITUNGSPLATZ_ENTSCHEIDUNG,
+  PLATZART,
+  PLATZ_FRIST_SQL,
+  belegeAufVerbindung,
+  inEigenerTransaktion,
+  kundeFestlegen,
+  ladeGrenzen,
+  ohneZeitpunkt,
+  pruefeZeitpunkt,
+} from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
 import { zaehleAusgehendMitVerbindung } from "./ausgehende-zaehlen-sql.ts";
-import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.js";
-import type { NeuerAnruf } from "./neuer-anruf.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer, NeuerAnruf, Verbindung } from "./typen.ts";
 
 const GRUND = "Der Anruf muss vor dem Waehlen gespeichert sein, eine Ablehnung rollt zurueck";
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
@@ -29,7 +34,7 @@ const EINGEHEND_FEHLER = "[leitungsplaetze] Eingehend nicht gezaehlt:";
 const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
 interface Abhaengigkeiten {
-  runner: Runner<[client: Verbindung]>;
+  runner: Laeufer;
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => NeuerAnruf;
   schreibeAnrufZeile: (client: Verbindung, call: NeuerAnruf) => Promise<unknown>;

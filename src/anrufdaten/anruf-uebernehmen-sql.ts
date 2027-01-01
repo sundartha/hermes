@@ -1,8 +1,7 @@
 import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer } from "./typen.ts";
 
 const UEBERNEHMEN_SQL = `
   UPDATE call SET instanz = $1
@@ -14,7 +13,7 @@ interface Uebernahme extends Pick<GespeicherterAnruf, "tenantId"> {
 }
 
 export const macheAnrufUebernehmen =
-  (schreiber: Runner<[client: Verbindung]>) =>
+  (schreiber: Laeufer) =>
   ({ callId, tenantId, alt }: Uebernahme): Promise<boolean> =>
     schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {

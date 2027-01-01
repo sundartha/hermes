@@ -12,8 +12,6 @@ import {
   MS_PER_SECOND,
   jetztMs,
 } from "../utils/eingang.ts";
-import { ergebnisWartezeitMs } from "../config.ts";
-import { nurVomErsten } from "./anruf-schreiben.ts";
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
 const ENDE_SQL = `WITH beendet AS (
@@ -49,7 +47,7 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const ENDE_WERTE = (call, kontext, ende) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, ende.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
+const ENDE_WERTE = (call, { kontext, ende, ergebnisWartezeitMs }) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, ende.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 
 const mitBeinen = (call, zeile) => ({
   ...call,
@@ -57,13 +55,13 @@ const mitBeinen = (call, zeile) => ({
   elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
 });
 
-export function macheAnrufendeSql(schreibeAnruf) {
+export function macheAnrufendeSql({ schreibeAnruf, nurVomErsten, ergebnisWartezeitMs }) {
   const schreibeEnde = (kontext, callId, ende) =>
     schreibeAnruf({
       callId,
       sql: ENDE_SQL,
       aendern: (bestand, id) => ops.endCallRecordMitGrund(bestand, id, ende),
-      werte: (call) => ENDE_WERTE(call, kontext, ende),
+      werte: (call) => ENDE_WERTE(call, { kontext, ende, ergebnisWartezeitMs }),
       uebernehmen: mitBeinen,
     });
   return {

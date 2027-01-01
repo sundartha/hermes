@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { AUSWERTUNG, type AnrufErgebnis, type Auswertung, type GespeicherterAnruf, type Transkriptzeile, nurTelefonmenue } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import {
+  aktionspunktEinfuegen,
+  anrufFelder,
+  faelligeInPortionen,
+  imMandantenArbeit,
+  neuerAktionspunkt,
+} from "../store/eingang.js";
 import { MS_PER_SECOND, angehalteneZeit, fehlerText, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/eingang.ts";
-import { neueTranskriptzeile } from "./anruf-felder.ts";
-import { faelligeInPortionen } from "./kunde-mit-faelligem.ts";
-import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
-import type { Schreibreihe } from "./schreibreihe.ts";
+import type { Laeufer, Schreibreihe, Verbindung } from "./typen.ts";
 
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2 RETURNING role, text`;
@@ -76,10 +78,6 @@ interface Aufraeumstand {
   ueberfaellig: number;
 }
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
-}
-
 interface Schreibweg {
   schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
   leseMitVerbindung: (callId: string, client: Verbindung) => Promise<GespeicherterAnruf | null>;
@@ -92,7 +90,7 @@ interface Abhaengigkeiten extends Schreibweg {
 }
 
 interface Aufraeumweg {
-  runner: Parameters<typeof faelligeInPortionen>[0];
+  runner: Laeufer;
   schreiber: Laeufer;
 }
 
@@ -182,7 +180,7 @@ const abfragen = async (client: Verbindung, tenantId: string, [sql, werte]: [sql
 function macheTranskript({ runner, schreibeJeAnruf, lese }: Abhaengigkeiten, amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverlauf, "transkriptAnhaengen" | "transkriptSchliessen" | "transkriptGeschlossen"> {
   return {
     transkriptAnhaengen: (callId, { role, text }) => {
-      const zeile = neueTranskriptzeile({ role, text, at: jetztDatum().toISOString() });
+      const zeile = anrufFelder.neueTranskriptzeile({ role, text, at: jetztDatum().toISOString() });
       return schreibeJeAnruf(callId, async () => {
         const call = await lese(callId);
         if (!call) return undefined;

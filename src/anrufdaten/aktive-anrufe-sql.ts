@@ -1,12 +1,10 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit, kundenMitLaufendenAnrufen } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { type AnrufFinden, type Anrufschluessel, kundenMitLaufendenAnrufen } from "./anruf-finden.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { AnrufFinden, Anrufschluessel, Laeufer, Verbindung } from "./typen.ts";
 
 export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
 const EINZELN_SQL = `SELECT * FROM call WHERE id = $1 AND tenant_id = $2 AND status = 'active'`;
@@ -28,7 +26,7 @@ const ZUM_GESPRAECH = z.array(
 type Abfrage = [sql: string, werte: unknown[]];
 
 interface Abhaengigkeiten {
-  runner: Runner<[client: Verbindung]>;
+  runner: Laeufer;
   anrufFinden: Pick<AnrufFinden, "nachSchluessel" | "laufendeBeginne">;
 }
 

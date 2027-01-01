@@ -1,10 +1,8 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit, jeKundeMitFaelligem } from "../store/eingang.js";
 import { MS_PER_DAY, jetztMs } from "../utils/eingang.ts";
-import { jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer } from "./typen.ts";
 
 const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
   weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
@@ -40,6 +38,7 @@ const AUFBEWAHREN = {
 const grenze = (tage: number): string => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const GELOESCHT = z.tuple([z.object({ calls: z.number(), transcriptSegments: z.number() })]);
+const GESCHRIEBEN = z.array(z.object({ id: z.string() }));
 const ANZAHL = z.tuple([z.object({ anzahl: z.number() })]);
 
 interface GeloeschteAnrufdaten {
@@ -60,7 +59,7 @@ interface Aufgeraeumt {
   fehler: unknown[];
 }
 
-export const anrufeDesKundenLoeschen = (runner: Runner<[client: Verbindung]>, tenantId: string): Promise<GeloeschteAnrufdaten> =>
+export const anrufeDesKundenLoeschen = (runner: Laeufer, tenantId: string): Promise<GeloeschteAnrufdaten> =>
   runner.withClient((client) =>
     imMandantenArbeit(client, { tenantId }, async () => {
       const [{ calls, transcriptSegments }] = GELOESCHT.parse((await client.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows);
@@ -71,14 +70,14 @@ export const anrufeDesKundenLoeschen = (runner: Runner<[client: Verbindung]>, te
   );
 
 export async function abgelaufenesAufraeumen(
-  laeufer: Parameters<typeof jeKundeMitFaelligem<{ id: string }>>[0],
+  laeufer: { runner: Laeufer; schreiber: Laeufer },
   { retentionDays, evidenceRetentionDays }: Aufbewahrungsfristen,
 ): Promise<Aufgeraeumt> {
   const fehler: unknown[] = [];
   const raeume = async (art: keyof typeof AUFBEWAHREN, tage: number): Promise<string[]> => {
     const lauf = await jeKundeMitFaelligem(laeufer, { name: `aufbewahrung ${art}`, ...AUFBEWAHREN[art], werte: [grenze(tage)] });
     fehler.push(...lauf.fehler);
-    return lauf.zeilen.map(({ id }) => id);
+    return GESCHRIEBEN.parse(lauf.zeilen).map(({ id }) => id);
   };
   const raeumeNachFrist = async (art: keyof typeof AUFBEWAHREN): Promise<string[]> => (retentionDays > 0 ? raeume(art, retentionDays) : []);
   const actionItems = (await raeumeNachFrist("aufgaben")).length;

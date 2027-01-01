@@ -11,19 +11,20 @@ import {
   NUTZUNG_DB_FRIST_MS,
   bestaetigteZeitzoneWerte,
 } from "../begriffe/eingang.ts";
-import { ohneZeitpunkt } from "../db/antwortfrist.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import {
+  ENDE_NACHTRAG_SQL,
+  ENDE_NACHTRAG_WERTE,
+  anrufZaehlen,
+  aufVerbindung,
+  imMandantenArbeit,
+  neuerAnruf,
+  ohneZeitpunkt,
+} from "../store/eingang.js";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";
-import { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { type NeuerAnruf, neuerAnruf } from "./neuer-anruf.ts";
-import { anrufZaehlen, aufVerbindung } from "./nutzung-pg.js";
-import type { Schreibreihe } from "./schreibreihe.ts";
-import type { Runner, Schreibvorgaenge } from "./schreibvorgaenge.ts";
-import type { WacheRegister } from "./wache-register.ts";
+import type { Laeufer, NeuerAnruf, Schreibreihe, Schreibvorgaenge, Verbindung, WacheRegister } from "./typen.ts";
 
 const ANLEGEN_SQL = `INSERT INTO call
          (id, tenant_id, stream_token, twilio_sid, direction, from_e164, to_e164, goal,
@@ -98,8 +99,8 @@ async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf, {
 const eigenerAnruf = (felder: object): NeuerAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });
 
 interface Abhaengigkeiten {
-  runner: Runner<[client: Verbindung]>;
-  schreiber: Runner<[client: Verbindung]>;
+  runner: Laeufer;
+  schreiber: Laeufer;
   wache: WacheRegister;
   schreibreihe: Schreibreihe;
   schreibvorgaenge: Schreibvorgaenge;

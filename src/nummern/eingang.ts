@@ -1,10 +1,9 @@
+import { anrufdaten } from "../anrufdaten/eingang.ts";
 import type { AbgleichAbhaengigkeiten } from "../billing/eingang.ts";
 import { kundendaten } from "../kundendaten/eingang.ts";
 import {
-  bewachteAnrufe,
   eigeneKennung,
   leseVerbindung,
-  numberHasActiveCall,
   schreibVerbindung,
   withStoreLock,
 } from "../store/eingang.js";
@@ -147,7 +146,7 @@ export const nummerndaten = macheNummerndaten({
   schreibend: schreibVerbindung,
   kundendaten,
   eigeneKennung,
-  bewachteAnrufe,
-  numberHasActiveCall,
+  bewachteAnrufe: anrufdaten.bewachteAnrufe,
+  numberHasActiveCall: anrufdaten.numberHasActiveCall,
   withStoreLock,
 });
