@@ -579,3 +579,33 @@ dann 3,99 € im Monat, ab dem zweiten Monat bucht Stripe aber nur 2,99 € ab.
 
 Prozentuale Gutscheine und solche nur für die erste Rechnung brauchen die Begrenzung nicht. Mit ihr bleibt
 die Einrichtung immer voll zu zahlen, auch bei 100 %.
+
+## 19. Welcher Fassung der AGB ein Kunde zugestimmt hat
+
+Jeder Klick auf „Kaufen“ schreibt einen Eintrag in die Metadaten der Checkout-Sitzung. Im Stripe-Dashboard die
+Zahlung öffnen, dort zur Checkout-Sitzung und ihren Metadaten, oder `stripe checkout sessions retrieve cs_…`:
+
+- Name: `zustimmung_2027-01-01T12:00:00.000Z`, der Zeitpunkt in UTC.
+- Wert: `Ich stimme den AGB mit Widerrufsbelehrung zu. (AGB-Fassung 0123456789abcdef) Ich verlange ausdrücklich …`
+
+Mehrere Einträge heißen: Der Kunde hat mehrmals geklickt. Für den Kauf gilt der letzte. Ein Eintrag ohne
+„AGB-Fassung“ stammt aus der Zeit vor dieser Angabe.
+
+Den AGB-Text zu einer Kennung nennt dieser Befehl, auszuführen im Hauptordner. `SPRACHE` ist `de` oder `en`, je nach
+Sprache des Eintrags:
+
+```bash
+KENNUNG=0123456789abcdef SPRACHE=de node --input-type=module -e '
+import { execFileSync } from "node:child_process";
+import { agbKennung } from "./src/billing/agb-zustimmung.ts";
+const { KENNUNG, SPRACHE } = process.env;
+const datei = `apps/web/src/data/legal/terms.${SPRACHE}.json`;
+const git = (...angaben) => execFileSync("git", angaben, { encoding: "utf8" }).trim();
+const treffer = git("log", "--format=%h %cs", "--", datei).split("\n")
+  .filter((zeile) => agbKennung(JSON.parse(git("show", `${zeile.split(" ")[0]}:${datei}`))) === KENNUNG);
+console.log(treffer.map((zeile) => `${zeile}  git show ${zeile.split(" ")[0]}:${datei}`).join("\n") || "Keine Fassung gefunden");
+'
+```
+
+Wer die Rechnung in `agbKennung` ändert, findet frühere Kennungen mit dem neuen Code nicht mehr. Dann den Befehl auf
+einem Stand von damals ausführen.
