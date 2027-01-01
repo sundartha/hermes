@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type GespeicherterAnruf, BESTAETIGTE_ZEITZONE_PAARE } from "../begriffe/eingang.ts";
 import { anrufFelder as regeln, imMandantenArbeit } from "../store/eingang.js";
 import type { AnrufZeileAendern, Feld, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";
-import type { Bindung, Feldaenderung, Feldregel, GehalteneBindung, Schreibreihe, Verbindung, WacheRegister } from "./typen.ts";
+import type { Bindung, Feldaenderung, Feldregel, GehalteneBindung, Verbindung, WacheRegister } from "./typen.ts";
 
 const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
@@ -19,11 +19,10 @@ const ERFASSTE_FELDER: readonly Spaltenpaar[] = [
 const UEBERGABE_RUECKFALL: readonly Spaltenpaar[] = [["el_fallback_at", "elFallbackAt"]];
 
 type Gebunden = Pick<GespeicherterAnruf, "id" | "tenantId" | "elevenlabsConversationId" | "elBoundAt">;
-type Speicherstand = "gespeichert" | "anruf-fehlt" | "nicht-geschrieben" | GehalteneBindung;
+type Speicherstand = "gespeichert" | "nicht-geschrieben" | GehalteneBindung;
 
 interface Abhaengigkeiten {
   wache: WacheRegister;
-  schreibreihe: Pick<Schreibreihe, "anlegenGescheitert">;
   anrufZeileAendern: AnrufZeileAendern;
   schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
 }
@@ -51,12 +50,7 @@ interface AnrufFelder {
   bindInboundElConversation: (callId: string, wunsch: Bindungswunsch) => Bindung & { dauerhaft?: Promise<boolean> };
 }
 
-export function zeileFehlt({ wache, schreibreihe }: Pick<Abhaengigkeiten, "wache" | "schreibreihe">, callId: string): void {
-  if (schreibreihe.anlegenGescheitert(callId)) return;
-  wache.austragenWennBestaetigt(callId);
-}
-
-function macheFeldschreiber({ wache, schreibreihe, anrufZeileAendern }: Abhaengigkeiten) {
+function macheFeldschreiber({ wache, anrufZeileAendern }: Abhaengigkeiten) {
   return {
     einmal:
       <Wert>(feld: Feld, regel: Feldregel<Wert>): Schreiber<Wert> =>
@@ -65,14 +59,14 @@ function macheFeldschreiber({ wache, schreibreihe, anrufZeileAendern }: Abhaengi
         if (!wert || verworfen) return null;
         const anruf = await anrufZeileAendern({ callId, feld, anwenden: (bestand, id) => regel(bestand, id, wert) });
         if (anruf) wache.nachfuehren(anruf);
-        else zeileFehlt({ wache, schreibreihe }, callId);
+        else wache.austragenWennBestaetigt(callId);
         return anruf;
       },
     ueberschreibend:
       <Wert>(spalten: readonly Spaltenpaar[], regel: Feldregel<Wert>): Schreiber<Wert> =>
       async (callId, wert) => {
         const anruf = await anrufZeileAendern({ callId, spalten, anwenden: (bestand, id) => regel(bestand, id, wert) });
-        if (!anruf) zeileFehlt({ wache, schreibreihe }, callId);
+        if (!anruf) wache.austragenWennBestaetigt(callId);
         return anruf;
       },
   };
@@ -97,18 +91,17 @@ function konversationSpeichern(client: Verbindung, call: Gebunden): Promise<Spei
   return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
     const { rows } = await client.query(KONVERSATION_SPEICHERN_SQL, [call.tenantId, call.id, call.elevenlabsConversationId, call.elBoundAt]);
     const gehalten = KONVERSATION_ZEILEN.parse(rows)[0];
-    if (!gehalten) return "anruf-fehlt";
-    if (gehalten.geschrieben === 1) return "gespeichert";
-    if (!gehalten.id || gehalten.id === call.elevenlabsConversationId) return "nicht-geschrieben";
+    if (gehalten?.geschrieben === 1) return "gespeichert";
+    if (!gehalten?.id || gehalten.id === call.elevenlabsConversationId) return "nicht-geschrieben";
     return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
   });
 }
 
-function macheBindung({ wache, schreibreihe, schreibeMitVerbindung }: Abhaengigkeiten): AnrufFelder["bindInboundElConversation"] {
+function macheBindung({ wache, schreibeMitVerbindung }: Abhaengigkeiten): AnrufFelder["bindInboundElConversation"] {
   async function speichern(call: GespeicherterAnruf, neu: Gebunden): Promise<boolean> {
     const stand = await schreibeMitVerbindung(neu.id, (client) => konversationSpeichern(client, neu));
     if (typeof stand === "object") regeln.uebernehmeGehalteneBindung(call, stand);
-    else if (stand === "gespeichert" || (stand === "anruf-fehlt" && !schreibreihe.anlegenGescheitert(neu.id))) Object.assign(call, neu);
+    else if (stand === "gespeichert") Object.assign(call, neu);
     wache.nachfuehren(call);
     return typeof stand !== "object";
   }

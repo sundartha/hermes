@@ -11,7 +11,7 @@ import { jetztDatum } from "../utils/eingang.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.ts";
 import { macheAnrufAnlegen } from "./anruf-anlegen.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
-import { macheAnrufFelder, zeileFehlt } from "./anruf-felder-schreiben.ts";
+import { macheAnrufFelder } from "./anruf-felder-schreiben.ts";
 import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilenZuAnrufen } from "./anruf-lesen.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.ts";
 import { macheAnrufMarken, macheAnrufSchreiben, nurVomErsten } from "./anruf-schreiben.ts";
@@ -184,13 +184,13 @@ function macheSchreibwege(abhaengigkeiten: Abhaengigkeiten) {
     runner,
     schreibreihe,
     lese,
-    zeileFehlt: (callId) => { zeileFehlt({ wache, schreibreihe }, callId); },
+    zeileFehlt: wache.austragenWennBestaetigt,
   });
   return {
     lesen,
     ende: macheBeenden(macheAnrufendeSql({ schreibeAnruf, nurVomErsten, ergebnisWartezeitMs }), wache),
     marken: macheAnrufMarken({ runner, schreibreihe, lese, schreibeAnruf }),
-    felder: macheAnrufFelder({ wache, schreibreihe, anrufZeileAendern, schreibeMitVerbindung }),
+    felder: macheAnrufFelder({ wache, anrufZeileAendern, schreibeMitVerbindung }),
     rueckfragen: macheRueckfragen(anrufZeileAendern),
     verlauf: macheGespraechsverlauf({
       runner,

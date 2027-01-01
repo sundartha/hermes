@@ -6,7 +6,6 @@ const FEHLER = "[pg] Schreiben zu einem Anruf fehlgeschlagen";
 export interface Schreibreihe {
   schreibeJeAnruf: <T>(callId: string, arbeit: () => Promise<T>) => Promise<T>;
   beginne: (callId: string, arbeit: () => Promise<unknown>) => void;
-  anlegenGescheitert: (callId: string) => boolean;
   bestaetige: (callId: string) => Promise<void>;
   abwarten: (callId: string) => Promise<void>;
   merke: (callId: string, aenderung: Promise<unknown>) => void;
@@ -17,7 +16,6 @@ export function macheSchreibreihe({ merke }: Pick<Schreibvorgaenge, "merke">): S
   const laufendesAnlegen = new Map<string, Promise<unknown>>();
   const offen = new Map<string, Promise<unknown>>();
   const aenderungen = new Map<string, Promise<void>>();
-  const gescheitert = new Set<string>();
 
   function schreibeJeAnruf<T>(callId: string, arbeit: () => Promise<T>): Promise<T> {
     const anlegen = laufendesAnlegen.get(callId);
@@ -34,12 +32,7 @@ export function macheSchreibreihe({ merke }: Pick<Schreibvorgaenge, "merke">): S
   return {
     schreibeJeAnruf,
     beginne(callId, arbeit) {
-      const lauf = schreibeJeAnruf(callId, () =>
-        arbeit().catch((fehler: unknown) => {
-          gescheitert.add(callId);
-          throw fehler;
-        }),
-      );
+      const lauf = schreibeJeAnruf(callId, arbeit);
       offen.set(callId, lauf);
       laufendesAnlegen.set(callId, lauf);
       const vorbei = (): void => {
@@ -47,7 +40,6 @@ export function macheSchreibreihe({ merke }: Pick<Schreibvorgaenge, "merke">): S
       };
       lauf.then(vorbei, vorbei);
     },
-    anlegenGescheitert: (callId) => gescheitert.has(callId),
     async bestaetige(callId) {
       try {
         await offen.get(callId);
