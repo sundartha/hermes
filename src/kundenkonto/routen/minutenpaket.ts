@@ -1,6 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { MINUTENPAKET_SLUGS } from "../../begriffe/eingang.ts";
+import { MINUTENPAKET_SLUGS, type KundenStripe } from "../../begriffe/eingang.ts";
 import { minutenpaketKaufen, seitenSprache, ZAHLUNG_GESCHEITERT, type PaketDienste } from "../../billing/eingang.ts";
 import { widerrufZustimmung } from "../../i18n/eingang.ts";
 import { HTTP_CONFLICT, HTTP_PAYMENT_REQUIRED, antworteFehler, pruefeKoerper } from "../../utils/eingang.ts";
@@ -19,7 +19,7 @@ const BESTELLUNG = z.object({
 
 interface Abhaengigkeiten {
   webAuthMw: RequestHandler;
-  konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
+  konto: { tenantStripe: (tenant: string) => Promise<Pick<KundenStripe, "customerId">> };
   dienste: PaketDienste;
   audit: (aktion: string, req: Request, angaben: string) => unknown;
 }

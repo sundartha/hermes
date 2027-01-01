@@ -1,16 +1,11 @@
 import { defaultSettings } from "../leerzustaende.js";
 import { PERSONA_STYLE_IDS, hasInboundNotice } from "../../i18n/eingang.ts";
 import { newId } from "./grundlagen.js";
-import type { MandantRef } from "./grundzugriffe.ts";
 import type { Kundeneinstellungen } from "../../begriffe/eingang.ts";
 import { jetztDatum } from "../../utils/eingang.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
-
-export interface EinstellungenZustand {
-  tenants?: MandantRef[];
-}
 
 interface Neuer {
   value: unknown;

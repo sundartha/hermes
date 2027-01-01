@@ -1,5 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
+import type { KundenStripe } from "../../begriffe/eingang.ts";
 import {
   aboAuftragAusfuehren,
   aboStandFuer,
@@ -33,7 +34,7 @@ interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
   adminEmails: readonly string[];
   store: Vorschaufrage["store"];
-  konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
+  konto: { tenantStripe: (tenant: string) => Promise<Pick<KundenStripe, "customerId">> };
   billing: AboSchreiber;
   config: Vorschaufrage["config"] & { billing: { stripePublishableKey: string } };
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & Pick<Vorschaufrage, "store" | "config"> & { billing: AboSchreiber };

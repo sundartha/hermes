@@ -78,7 +78,7 @@ import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminutenOderFehler, telnyxKostenErfassen } from "../../billing/eingang.ts";
-import type { Kostenmeldung } from "../../billing/eingang.ts";
+import type { Kostenmeldung, RestminutenSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
@@ -139,8 +139,8 @@ interface Speicher extends Endespeicher {
   anrufHierBewacht: (callId: string) => boolean;
   tenantContext: (tenantId: string | undefined) => Kundenname | Promise<Kundenname>;
   tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
-  mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
-  tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
+  mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => GespeicherterKunde["stripeAboZustand"] }>;
+  tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;

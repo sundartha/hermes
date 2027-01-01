@@ -16,6 +16,7 @@ import {
   normNum,
   type GespeicherterAnruf,
   type KycStufe,
+  type Freigabevermerk,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
@@ -326,7 +327,7 @@ export function tenantNumbersForErase(
 export function setContractEndCleanupPending(
   stand: MandantZustand,
   tenantId: string,
-  { numberReleasePending }: { numberReleasePending?: boolean } = {},
+  { numberReleasePending }: Partial<Freigabevermerk> = {},
 ): Mandant | null {
   const tenant = findTenant(stand, tenantId);
   if (!tenant) return null;
@@ -337,7 +338,7 @@ export function setContractEndCleanupPending(
 export function contractEndCleanupPending(
   stand: MandantZustand,
   tenantId: string,
-): { numberReleasePending: boolean } {
+): Freigabevermerk {
   const tenant = findTenant(stand, tenantId);
   return { numberReleasePending: tenant?.numberReleasePending ?? false };
 }

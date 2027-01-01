@@ -14,7 +14,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
-import { liesRestminuten, minutenfaktor } from "../billing/eingang.ts";
+import { liesRestminuten, minutenfaktor, type RestminutenSpeicher } from "../billing/eingang.ts";
 import {
   anrufpauseGilt,
   type PausenSpeicher,
@@ -42,7 +42,7 @@ interface EigeneNummer {
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
   inactive: () => boolean;
-  aboZustand: () => string | null;
+  aboZustand: () => GespeicherterKunde["stripeAboZustand"];
   activeSubscriber: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
 }
 
@@ -51,12 +51,6 @@ interface Profil {
   maxCallsPerHour?: number | null | undefined;
   unrestricted?: unknown;
   allowedNumbers?: readonly string[] | null | undefined;
-}
-
-interface Abonnement {
-  planSlug?: string | undefined;
-  currentPeriodStart?: number | null | undefined;
-  currentPeriodEnd?: number | null | undefined;
 }
 
 export interface KundeLesung extends Pick<GespeicherterKunde, "privateNumber" | "country" | "ownerName" | "firstName"> {
@@ -71,7 +65,7 @@ interface Speicher extends PausenSpeicher {
     sinceIso: string,
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
-  tenantSubscription: (tenantId: string) => Promise<Abonnement>;
+  tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   activeCallsForSql: (tenantId: string) => Promise<readonly Pick<GespeicherterAnruf, "answeredAt" | "minutenfaktor">[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;

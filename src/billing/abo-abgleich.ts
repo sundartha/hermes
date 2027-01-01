@@ -4,7 +4,7 @@ import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { tenantGeoForCountry } from "../begriffe/eingang.ts";
+import { tenantGeoForCountry, type KundenAbo, type KundenStripe } from "../begriffe/eingang.ts";
 import { tenantHasLiveNumber } from "../store/eingang.js";
 import { tarifZuPreis } from "./subscribe.ts";
 import { vertragsdatum } from "./abo-entscheidung.ts";
@@ -31,29 +31,11 @@ type Kaufmandant = { id?: string | undefined; gelesen?: GeleseneAbos | undefined
 
 export type MandantFuerStripeKunde = (kunde: string) => Promise<Kaufmandant> | Kaufmandant;
 
-interface AboPatch {
-  zustand: string;
-  subscriptionId: string | null;
-  planSlug?: string;
-  preisKennung?: string | null;
-  currentPeriodStart?: number;
-  currentPeriodEnd?: number;
-  endetAm?: number | null;
-  cancelAtPeriodEnd?: boolean;
-}
+type AboPatch = Pick<KundenAbo, "zustand" | "subscriptionId"> & Partial<KundenAbo>;
 
 interface Gelesen {
-  abo: {
-    subscriptionId?: string | null | undefined;
-    zustand?: string | null | undefined;
-    planSlug?: string | null | undefined;
-    preisKennung?: string | null | undefined;
-    currentPeriodStart?: number | null | undefined;
-    currentPeriodEnd?: number | null | undefined;
-    endetAm?: number | null | undefined;
-    cancelAtPeriodEnd?: boolean | undefined;
-  };
-  stripe: { customerId?: string | null | undefined; paymentMethodId?: string | null | undefined };
+  abo: KundenAbo;
+  stripe: Pick<KundenStripe, "customerId" | "paymentMethodId">;
 }
 
 type Store = {
@@ -304,7 +286,7 @@ async function laeuftWieBisher(
 }
 
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
-  const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd === true || davor.endetAm != null);
+  const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd || davor.endetAm != null);
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);

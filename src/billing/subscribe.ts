@@ -1,11 +1,8 @@
-import { CATALOG_SLUGS, KUNDENZUSTAND, TENANT_STATUS } from "../begriffe/eingang.ts";
+import { CATALOG_SLUGS, KUNDENZUSTAND, TENANT_STATUS, type GespeicherterKunde, type KundenAbo } from "../begriffe/eingang.ts";
 import { spracheVon } from "../i18n/eingang.ts";
 import { csvEnv } from "../utils/eingang.ts";
 
-interface Subscription {
-  subscriptionId?: string | null | undefined;
-  zustand?: string | null | undefined;
-}
+type Subscription = Pick<KundenAbo, "subscriptionId" | "zustand">;
 
 interface SubscriptionReader {
   aboGelesen: (tenant: string) => Promise<{ abo: Subscription }>;
@@ -56,7 +53,7 @@ export async function hasActiveSubscription(store: SubscriptionReader, tenant: s
 
 export interface TarifLesung {
   abo: Subscription;
-  felder?: { status?: string };
+  felder?: Partial<Pick<GespeicherterKunde, "status">>;
 }
 
 export function tarifFehlt({ abo, felder }: TarifLesung): boolean {

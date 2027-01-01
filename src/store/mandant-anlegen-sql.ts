@@ -22,8 +22,8 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
   return {
     async anlegen(client, mandant) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
-      const werte = felder.map((feld) => mandant[feld] ?? null);
-      await client.query(sql, [mandant.id, mandant.status, ...werte]);
+      const werte: Record<string, unknown> = { ...mandant };
+      await client.query(sql, [mandant.id, mandant.status, ...felder.map((feld) => werte[feld] ?? null)]);
     },
   };
 }

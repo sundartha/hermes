@@ -1,16 +1,9 @@
-import { KYC_LEVEL, TENANT_STATUS } from "../begriffe/eingang.ts";
+import { KYC_LEVEL, TENANT_STATUS, type KundenAbo } from "../begriffe/eingang.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
 import { provisionCleared, type Provisionsergebnis } from "./provision-outcome.ts";
 
-interface Subscription {
-  planSlug?: string | null | undefined;
-  subscriptionId?: string | null | undefined;
-  currentPeriodStart?: number | null | undefined;
-  currentPeriodEnd?: number | null | undefined;
-}
-
 interface Store {
-  tenantSubscription: (tenant: string) => Promise<Subscription>;
+  tenantSubscription: (tenant: string) => Promise<Pick<KundenAbo, "planSlug">>;
   setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
   setKycLevel: (tenant: string, level: string) => Promise<unknown>;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;

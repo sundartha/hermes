@@ -4,30 +4,17 @@ import {
   KYC_ORDER,
   KUNDENZUSTAND,
   isKnownPlanSlug,
+  SUBSCRIPTION_PATCH_FIELDS,
+  type Abofeld,
+  type GespeicherterKunde,
+  type KundenAbo,
+  type KundenStripe,
   type KycStufe,
   type Standort,
 } from "../../begriffe/eingang.ts";
 import { tenantsOf } from "./grundlagen.js";
-import type { EinstellungenZustand } from "./einstellungen.ts";
-import type { MandantRef } from "./grundzugriffe.ts";
 
-export interface Mandant extends MandantRef {
-  status: string;
-  ownerName?: string;
-  firstName?: string;
-  kycLevel?: KycStufe | null;
-  suspendedAt?: string | null;
-  privateNumber?: string;
-  country?: string | null;
-  timezone?: string | null;
-  stripeCustomerId?: string | null;
-  stripePaymentMethodId?: string | null;
-  stripePaymentMethodType?: string | null;
-  stripeSubscriptionId?: string | null;
-  stripeAboZustand?: string | null;
-  numberReleasePending?: boolean;
-  [feld: string]: unknown;
-}
+export type Mandant = Pick<GespeicherterKunde, "id" | "status"> & Partial<GespeicherterKunde>;
 
 export interface Nummer {
   id: string;
@@ -36,7 +23,7 @@ export interface Nummer {
   status: string;
 }
 
-export interface MandantZustand extends EinstellungenZustand {
+export interface MandantZustand {
   tenants: Mandant[];
   numbers: Nummer[];
 }
@@ -128,7 +115,7 @@ export function setTenantStripe(
     customerId,
     paymentMethodId,
     paymentMethodType,
-  }: { customerId?: string | null; paymentMethodId?: string | null; paymentMethodType?: string | null } = {},
+  }: Partial<KundenStripe> = {},
 ): Mandant {
   const tenant = findTenant(state, tenantId);
   if (!tenant) throw new Error(`setTenantStripe: Tenant ${tenantId} nicht gefunden`);
@@ -138,10 +125,7 @@ export function setTenantStripe(
   return tenant;
 }
 
-export function tenantStripe(
-  state: MandantZustand,
-  tenantId: string,
-): { customerId: string | null; paymentMethodId: string | null; paymentMethodType: string | null } {
+export function tenantStripe(state: MandantZustand, tenantId: string): KundenStripe {
   const tenant = findTenant(state, tenantId);
   return {
     customerId: tenant?.stripeCustomerId ?? null,
@@ -150,66 +134,25 @@ export function tenantStripe(
   };
 }
 
-interface AboLesung {
-  currentPeriodStart?: number | null;
-  currentPeriodEnd?: number | null;
-  [feld: string]: unknown;
-}
-
-interface AboPatch {
-  planSlug?: string | null;
-  [feld: string]: unknown;
-}
-
-export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Object.freeze({
-  subscriptionId: "stripeSubscriptionId",
-  planSlug: "stripePlanSlug",
-  preisKennung: "stripePreisKennung",
-  currentPeriodEnd: "stripeCurrentPeriodEnd",
-  currentPeriodStart: "stripeCurrentPeriodStart",
-  cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
-  zustand: "stripeAboZustand",
-  endetAm: "stripeEndetAm",
-});
-
-const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Object.freeze({
-  subscriptionId: null,
-  planSlug: null,
-  preisKennung: null,
-  currentPeriodEnd: null,
-  currentPeriodStart: null,
-  cancelAtPeriodEnd: false,
-  zustand: null,
-  endetAm: null,
-});
-
 export function assertKnownPlanSlugIfSet(planSlug: string | null | undefined): void {
   if (planSlug != null && planSlug !== "" && !isKnownPlanSlug(planSlug)) {
     throw new Error(`setTenantSubscription: unbekannter Plan-Slug '${planSlug}' (kein Katalog-Eintrag)`);
   }
 }
 
-function applySubscriptionPatch(tenant: Mandant, patch: AboPatch): void {
-  for (const [key, field] of Object.entries(SUBSCRIPTION_PATCH_FIELDS)) {
-    if (patch[key] !== undefined) tenant[field] = patch[key];
-  }
-}
-
-export function setTenantSubscription(state: MandantZustand, tenantId: string, patch: AboPatch = {}): Mandant {
+export function tenantSubscription(state: MandantZustand, tenantId: string): KundenAbo {
   const tenant = findTenant(state, tenantId);
-  if (!tenant) throw new Error(`setTenantSubscription: Tenant ${tenantId} nicht gefunden`);
-  assertKnownPlanSlugIfSet(patch.planSlug);
-  applySubscriptionPatch(tenant, patch);
-  return tenant;
-}
-
-export function tenantSubscription(state: MandantZustand, tenantId: string): AboLesung {
-  const tenant = findTenant(state, tenantId);
-  const result: AboLesung = {};
-  for (const [key, field] of Object.entries(SUBSCRIPTION_PATCH_FIELDS)) {
-    result[key] = tenant?.[field] ?? SUBSCRIPTION_READ_DEFAULTS[key];
-  }
-  return result;
+  const lies = <F extends Abofeld>(feld: F) => tenant?.[SUBSCRIPTION_PATCH_FIELDS[feld]] ?? null;
+  return {
+    subscriptionId: lies("subscriptionId"),
+    planSlug: lies("planSlug"),
+    preisKennung: lies("preisKennung"),
+    currentPeriodEnd: lies("currentPeriodEnd"),
+    currentPeriodStart: lies("currentPeriodStart"),
+    cancelAtPeriodEnd: lies("cancelAtPeriodEnd") ?? false,
+    zustand: lies("zustand"),
+    endetAm: lies("endetAm"),
+  };
 }
 
 export function findTenantByCustomer(state: MandantZustand, customerId: Kennung): Mandant | null {

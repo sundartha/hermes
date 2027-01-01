@@ -1,26 +1,21 @@
+import type { KundenStripe } from "../begriffe/eingang.ts";
 import { CustomerMissingError } from "./errors.ts";
 import { schlafe } from "../utils/eingang.ts";
 
 interface Store {
-  aboGelesen: (tenant: string) => Promise<{ stripe: { customerId?: string | null } }>;
+  aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
   stripeKundeSetzenFallsLeer: (tenant: string, customerId: string) => Promise<string>;
-  setTenantStripe: (tenant: string, patch: TenantStripePatch) => unknown;
+  setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 
 interface Billing {
   createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string }>;
 }
 
-interface TenantStripePatch {
-  customerId?: string | null;
-  paymentMethodId?: string | null;
-  paymentMethodType?: string | null;
-}
-
 const defaultSleep = (ms: number) => schlafe(ms);
 
 export function hasCardOnFile(
-  stripe: { paymentMethodId?: string | null | undefined } | null | undefined,
+  stripe: Pick<KundenStripe, "paymentMethodId"> | null | undefined,
 ): boolean {
   return Boolean(stripe?.paymentMethodId);
 }
@@ -75,13 +70,9 @@ export async function bindPaymentMethodOnTenant(
     customerId,
     paymentMethodId,
     paymentMethodType,
-  }: {
-    customerId?: string | null | undefined;
-    paymentMethodId: string | null;
-    paymentMethodType?: string | null | undefined;
-  },
+  }: Pick<KundenStripe, "paymentMethodId"> & Partial<KundenStripe>,
 ): Promise<void> {
-  const patch: TenantStripePatch = { paymentMethodId, paymentMethodType: paymentMethodType ?? null };
+  const patch: Partial<KundenStripe> = { paymentMethodId, paymentMethodType: paymentMethodType ?? null };
   if (customerId !== undefined) patch.customerId = customerId;
   await store.setTenantStripe(tenant, patch);
 }

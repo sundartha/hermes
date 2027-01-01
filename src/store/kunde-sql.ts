@@ -3,6 +3,7 @@ import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   sanitizeProfile,
   TENANT_STATUS,
+  type AboLesung,
   type GespeicherterKunde,
   type Kundeneinstellungen,
   type Kundenkontext,
@@ -59,7 +60,7 @@ interface GelesenerKunde extends Stammdaten {
 }
 
 interface KundeMitAbo extends GelesenerKunde {
-  aboLesung: unknown;
+  aboLesung: AboLesung;
   handyFenster: HandyFenster | null;
   konten: unknown;
 }
@@ -138,7 +139,7 @@ export function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<Geles
 const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
-type AboLesungAus = (tenantId: string, zeile: Zeile | undefined) => unknown;
+type AboLesungAus = (tenantId: string, zeile: Zeile | undefined) => AboLesung;
 
 interface Optionen {
   runner: Runner;
