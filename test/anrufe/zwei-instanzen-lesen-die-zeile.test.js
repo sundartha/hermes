@@ -87,7 +87,7 @@ test("6759 H14-2: B hat den Anruf gelesen, danach stehen Zusammenfassung, erfass
 
   await setzeZusammenfassung(db, { tenantId: KUNDE, callId: call.id, summary: "Termin am Freitag vereinbart" });
   await a.recordProviderCollectedFields(call.id, { appointmentDate: "2026-12-18", appointmentTime: "10:30", amount: 45, currency: "EUR" });
-  await a.recordCalleeConfirmedTimezone(call.id, { timezone: "Europe/Vienna", origin: "callee", confirmedAt: ANGENOMMEN_AM });
+  await a.merkeBestaetigteZeitzone(call.id, { timezone: "Europe/Vienna", origin: "callee", confirmedAt: ANGENOMMEN_AM });
 
   const gelesen = await b.leseCall(call.id);
   assert.equal(gelesen.summary, "Termin am Freitag vereinbart", "B liest die neue Zusammenfassung aus der Zeile");
