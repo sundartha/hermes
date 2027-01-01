@@ -10,14 +10,12 @@ import { config } from "../config.ts";
 import { metrics } from "./metrics.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
 import { validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
-import * as store from "../store/eingang.js";
-import { speicherBereiche } from "../store/eingang.js";
+import { kundendaten } from "../kundendaten/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { precallResearchProvider, inCallSearchProvider } from "./research/registry.ts";
 import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
-const bereiche = speicherBereiche(store);
 const BRIEFING_MAX_TOKENS = 1000;
 const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
@@ -177,7 +175,7 @@ async function bookAbortedAttempt({ err, tenantId, promptChars }) {
 
 export async function fetchPrecallBriefing({ objective, ownerNotes, constraints, to, tenantId, callId }) {
   if (!briefingActive()) return null;
-  const mandant = await bereiche.mandant.tenantContext(tenantId);
+  const mandant = await kundendaten.tenantContext(tenantId);
   const provider = precallResearchProvider({
     tenantAllows: mandant.settings.allowResearch === true,
   });

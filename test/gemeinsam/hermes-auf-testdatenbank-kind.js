@@ -11,6 +11,7 @@ import { haeltGeradeAntworten, haltAnzahl, haltFreigeben, halteEreignisse, poolM
 import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { keineLesefristDurchUhrsprungAusloesen, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
+import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { leseBestand, saeeBestand } from "./testdatenbank-bestand.js";
 import { mitEigenenRollen } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
@@ -202,7 +203,7 @@ const AUFTRAEGE = Object.freeze({
     return antworten;
   },
   async speichernAnhalten() {
-    const { setKycLevel } = await import("../../src/store/eingang.js");
+    const { setKycLevel } = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
     const erreicht = new Promise((erfuellen) => {
       speicherHalt.erreicht = erfuellen;
     });

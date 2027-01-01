@@ -1,6 +1,5 @@
-import { imMandantenArbeit, type schreibVerbindung } from "../store/eingang.js";
-
-type Laeufer = typeof schreibVerbindung;
+import { imMandantenArbeit } from "../store/eingang.js";
+import type { Laeufer } from "./verbindung.ts";
 
 interface HandyVerbinden {
   handyFensterOeffnen: (tenantId: string) => Promise<void>;

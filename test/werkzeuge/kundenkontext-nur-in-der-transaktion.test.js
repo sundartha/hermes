@@ -13,7 +13,7 @@ const DATEIEN = [
   "src/store/offene-sprachminuten-sql.ts",
   "src/store/pg.js",
   "src/store/nutzung-pg.js",
-  "src/store/zustand/mandant.ts",
+  "src/store/zustand/nummern.ts",
   "src/db/migrate.js",
   "src/kundendaten/handy-verbinden.ts",
 ];

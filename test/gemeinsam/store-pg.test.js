@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
 import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store/eingang.js";
@@ -10,7 +9,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import { bisDatenbankRuhig, legeNummernAn, makePgTestStore, setzeZusammenfassung } from "../pg-helpers.js";
+import { bisDatenbankRuhig, BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, makePgTestStore, setzeZusammenfassung } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 async function profilMandanten(db) {

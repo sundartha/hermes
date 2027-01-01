@@ -279,39 +279,6 @@ export const {
   schreibvorgaengeAbwarten,
   imArbeitsschritt,
 
-  ensureTenant,
-  kunde,
-  kundeMitAbo,
-  kundeOderRueckfall,
-  tenantContext,
-  setTenantGeo,
-  tenantPrivateNumber,
-  updateSettings,
-  resolveProfile,
-  setProfile,
-  deleteProfile,
-  identitaetSetzenFallsLeer,
-  mandantZuAnmeldung,
-  mandantSperreGelesen,
-  mandantenSperren,
-  bestandsKundennummern,
-  setKycLevel,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-  aboGelesen,
-  tenantSubscription,
-  setTenantSubscription,
-  setTenantStripe,
-  stripeKundeSetzenFallsLeer,
-  findTenantByCustomer,
-  setContractEndCleanupPending,
-  contractEndCleanupPending,
-  tenantsPendingContractEndCleanup,
-
   newId,
   createCall,
   persistCall,
@@ -555,8 +522,6 @@ export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbe
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
-
-export { kaufBestaetigen } from "./mandant-sql.ts";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";

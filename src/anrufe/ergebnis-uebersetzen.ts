@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { ergebnisMitTexten, ergebnisTexte, type Kundeneinstellungen, type Kundenkontext, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
+import { ergebnisMitTexten, ergebnisTexte, type Kundeneinstellungen, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
+import { kundendaten } from "../kundendaten/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import * as store from "../store/eingang.js";
 import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
@@ -24,10 +25,6 @@ interface Anfrage<T extends UebersetzbarerAnruf> {
 type GespeicherteUebersetzungen = ReadonlyMap<string, Texte> | null;
 
 export type ErgebnisseIn = <T extends UebersetzbarerAnruf>(anfrage: Anfrage<T> & { gespeichert?: GespeicherteUebersetzungen }) => Promise<T[]>;
-
-interface Bereiche {
-  mandant: { tenantContext: (tenantId: string) => Promise<Pick<Kundenkontext, "settings">> };
-}
 
 interface Auftrag {
   tenantId: string;
@@ -131,8 +128,7 @@ export async function leseUebersetzungen(anfrage: Anfrage<UebersetzbarerAnruf>, 
 
 async function gespeicherteFuer(anfrage: Anfrage<UebersetzbarerAnruf>): Promise<GespeicherteUebersetzungen> {
   try {
-    const { mandant }: Bereiche = store.speicherBereiche(store);
-    const { settings } = await mandant.tenantContext(anfrage.tenantId);
+    const { settings } = await kundendaten.tenantContext(anfrage.tenantId);
     return await leseUebersetzungen(anfrage, settings);
   } catch (err) {
     console.warn(`[ergebnis-uebersetzen] Lesen fehlgeschlagen: ${fehlerText(err)}`);

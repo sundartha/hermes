@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -9,7 +10,7 @@ const PRIVATE_NUMMER = "+4917312345690";
 
 const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 
 let sitzung = "";

@@ -1,4 +1,4 @@
-import type { Standort } from "../../begriffe/eingang.ts";
+import type { Standort } from "../begriffe/eingang.ts";
 
 export const STAMMDATEN_SPALTEN = Object.freeze({
   ownerName: "owner_name",

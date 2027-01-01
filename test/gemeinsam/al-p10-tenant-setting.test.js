@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore } from "../pg-helpers.js";
-import { makePgStore } from "../../src/store/pg.js";
-import { einstellungenPatch } from "../../src/store/zustand/einstellungen.ts";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { einstellungenPatch } from "../../src/kundendaten/einstellungen.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
 
