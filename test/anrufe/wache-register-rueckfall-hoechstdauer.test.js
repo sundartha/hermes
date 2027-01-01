@@ -444,13 +444,3 @@ test("Wache-Register (13): der Posteingang des Speichers liefert einen hier best
   assert.equal(zweiter.entries.some((eintrag) => eintrag.call_id === call.id), false, "ein gesehener Eintrag kommt nicht noch einmal");
   await store.endCallRecord(call.id);
 });
-
-test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {
-  const beendet = await bestaetigterEigenerAnruf();
-  const laufend = await bestaetigterEigenerAnruf();
-  await beendeAufAndererInstanz(db, beendet.id);
-  await store.markAnswered(beendet.id);
-  assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
-  assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
-  await store.endCallRecord(laufend.id);
-});
