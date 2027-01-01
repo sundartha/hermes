@@ -54,7 +54,7 @@ umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 await mandantAnlegen(MANDANT);
-const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.ts");
+const { macheFruehwarnung } = await import("../../src/betrieb/routen/intern-anrufe-laufend.ts");
 
 async function eigenerAngenommenerAnruf(mandant) {
   const { id } = store.createCall({ direction: "outbound", from: mandant.nummer, to: ZIEL, goal: "Test", tenantId: mandant.id, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });

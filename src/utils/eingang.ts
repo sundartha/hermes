@@ -63,7 +63,6 @@ export { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 export { fehler, ok } from "./ergebnis.ts";
 export type { Ergebnis } from "./ergebnis.ts";
 export { fehlerKennung, fehlerText, istFristfehler } from "./fehler-text.ts";
-export { makeHealthzRoutes } from "./healthz-route.ts";
 export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
 export { hmacSignaturGueltig } from "./hmac-signatur.ts";
 export { hoechstensGleichzeitig } from "./hoechstens-gleichzeitig.ts";
@@ -89,7 +88,15 @@ export {
 } from "./http.ts";
 export { innerhalbFrist } from "./innerhalb-frist.ts";
 export { ersetzeLogGeheimnisse, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
-export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
+export {
+  SCHADEN_EVENT_LOOP,
+  SCHADEN_FEHLER,
+  SCHADEN_POOL,
+  gemeldeterSchaden,
+  macheStauPruefung,
+  meldeSchaden,
+  starteLoopWache,
+} from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";
 export { omitKeys } from "./object.ts";

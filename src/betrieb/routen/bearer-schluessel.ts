@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { auditAuthFailed, safeEqual, HTTP_UNAUTHORIZED, antworteFehler } from "../utils/eingang.ts";
+import { auditAuthFailed, safeEqual, HTTP_UNAUTHORIZED, antworteFehler } from "../../utils/eingang.ts";
 
 const BEARER_PRAEFIX = "Bearer ";
 const KEIN_ZWISCHENSPEICHER = "no-store";

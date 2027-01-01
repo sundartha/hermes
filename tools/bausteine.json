@@ -185,14 +185,7 @@
     {
       "baustein": "betrieb",
       "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen, Tagessummen, Webhook-Zustellung und Anrufpause. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
-      "quellen": [
-        "src/betrieb/",
-        "src/routes/api-deploy-info.ts",
-        "src/routes/bearer-schluessel.ts",
-        "src/routes/intern-anrufe-laufend.ts",
-        "src/routes/intern-anrufpause.ts",
-        "src/routes/intern-status.ts"
-      ],
+      "quellen": ["src/betrieb/"],
       "eingaenge": ["src/betrieb/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
@@ -212,10 +205,7 @@
     {
       "baustein": "posteingang",
       "zweck": "Posteingang und Zusammenfassungen nach dem Anruf. Den Abruf liest `src/posteingang/abruf-sql.ts`; Aufgaben und Meldungen (Tabellen `action_item` und `notification`) schreibt `src/posteingang/aufgaben-sql.ts`. Gesehen-Marke und Zusammenfassung am Anruf schreibt `src/anrufdaten`, dort liegen auch Aufbewahrung, Kundenlöschung und Export. `machePosteingangsdaten` in `src/posteingang/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/posteingang/eingang.ts`.",
-      "quellen": [
-        "src/posteingang/",
-        "src/routes/api-inbox.ts"
-      ],
+      "quellen": ["src/posteingang/"],
       "eingaenge": ["src/posteingang/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
@@ -256,8 +246,7 @@
       "baustein": "kundenkonto",
       "zweck": "Anmeldung mit Sitzungen und Login-Bremse, Konten, Mandant zur Anfrage, Rechte, Registrierung, Selbstbedienung mit Kasse, Portal, Prüfprotokoll und Geo.",
       "quellen": [
-        "src/kundenkonto/",
-        "src/routes/_validation.ts"
+        "src/kundenkonto/"
       ],
       "eingaenge": [
         "src/kundenkonto/eingang.ts"
@@ -267,7 +256,7 @@
       "fachlogik": [
         "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen|cookie-consent-log)\\.[jt]s$",
         "^src/kundenkonto/geo/resolve\\.[jt]s$",
-        "^src/routes/_validation\\.ts$"
+        "^src/kundenkonto/routen/_validation\\.ts$"
       ]
     },
     {
@@ -341,14 +330,12 @@
     "^src/utils/eingang\\.ts$",
     "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
-    "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",
-    "^src/routes/api-inbox\\.[jt]s$",
+    "^src/[^/]+/routen/[^_/][^/]*\\.[jt]s$",
     "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
     "^src/kundenkonto/eingang\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",
     "^src/kundenkonto/auth\\.[jt]s$",
-    "^src/kundenkonto/routen/[^_/][^/]*\\.[jt]s$",
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
     "^src/utils/middleware\\.[jt]s$",
@@ -356,7 +343,6 @@
     "^src/mcp/eingang\\.ts$",
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
-    "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store/eingang\\.[jt]s$",
     "^src/kundendaten/eingang\\.ts$",
     "^src/anrufdaten/eingang\\.ts$",
