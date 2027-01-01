@@ -1,16 +1,19 @@
 import { Router } from "express";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { feld } from "../fehler.ts";
+import { alsWerkzeugServer } from "../kontext.ts";
 import { registerTools } from "../mcp-tools.js";
 import { registerNoTenantStubs } from "../mcp-no-tenant.js";
 import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
 import { zaehleWerkzeugaufrufe } from "../werkzeug-zaehlung.ts";
+import { beantworteZustandslos } from "../zustandslos.ts";
 import { consultAllowedFor, consultToreFor } from "../../consult/eingang.ts";
 import { ANON_IDENTITY, makeMcpAuth, TENANT_REJECT } from "../../kundenkonto/eingang.ts";
 import {
   audit,
+  fehlerText,
   hashEmail,
   createMcpOriginGuard,
   createMcpCors,
@@ -26,9 +29,9 @@ import { isChatGptEgressIp } from "../../ui/chatgpt-egress.ts";
 const WERKZEUGNAME = z.string().min(1);
 
 export function mcpRequestLabel(body) {
-  const method = body?.method || "";
-  const toolName = method === "tools/call" ? body?.params?.name : null;
-  return WERKZEUGNAME.safeParse(toolName).success ? `${method} ${toolName}` : method;
+  const method = feld(body, "method");
+  const werkzeug = WERKZEUGNAME.safeParse(method === "tools/call" ? feld(feld(body, "params"), "name") : null);
+  return werkzeug.success ? `tools/call ${werkzeug.data}` : method ?? "";
 }
 
 function auditNoTenant(scopedTenant, req) {
@@ -50,41 +53,26 @@ function logAndResolveIdentity({ req, scopedTenant }) {
       `tenant=${scopedTenant}`,
       mcpRequestLabel(req.body),
     );
-  return req.auth ? req.auth.email || req.auth.sub || ANON_IDENTITY : null;
+  return req.auth ? [req.auth.email, req.auth.sub].find(Boolean) ?? ANON_IDENTITY : null;
 }
 
 export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }) {
   const router = Router();
-  const mcpAuth = makeMcpAuth({ ablehnungsDrossel: mcpDrosseln.ablehnung, ipSperre: mcpDrosseln.ipSperre });
+  const anmeldungPruefen = makeMcpAuth({ ablehnungsDrossel: mcpDrosseln.ablehnung, ipSperre: mcpDrosseln.ipSperre });
+
+  function mcpAuth(req, res, next) {
+    anmeldungPruefen(req, res, next).catch(next);
+  }
 
   function mandantDrossel(req, res, next) {
     const scopedTenant = requestTenant(req);
     Object.assign(res.locals, { scopedTenant });
     const { allowed, retryAfterS } = mcpDrosseln.mandant(req, { scopedTenant });
-    if (!allowed) return respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
-    next();
+    if (allowed) next();
+    else respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
   }
 
-  router.use(
-    "/mcp",
-    createMcpOriginGuard({
-      erlaubteOrigins: mcpErlaubteOrigins({
-        publicUrl: config.server.publicUrl,
-        zusaetzlicheOrigins: config.safety.mcpAllowedOrigins,
-      }),
-      enforce: config.safety.mcpOriginEnforce,
-      ablehnungsDrossel: mcpDrosseln.ablehnung,
-    }),
-  );
-
-  router.use(
-    "/mcp",
-    createMcpCors({
-      corsOrigins: mcpErlaubteOrigins({ zusaetzlicheOrigins: config.safety.mcpAllowedOrigins }),
-    }),
-  );
-
-  router.post("/mcp", mcpAuth, mandantAufloesen, mandantDrossel, ...bodyParsers, async (req, res) => {
+  async function bediene(req, res) {
     const scopedTenant = res.locals.scopedTenant;
     auditNoTenant(scopedTenant, req);
     if (rejectIfNoTenant(scopedTenant, req, res)) return;
@@ -102,30 +90,47 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
       if (uiEnabled) console.log("[mcp] client-class", chatgpt ? "chatgpt" : "andere");
       const uiHost = { enabled: uiEnabled, chatgptEgress: uiEnabled && chatgpt };
       const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
-      register(server, {
+      register(alsWerkzeugServer(server), {
         texte,
         identity,
         scopedTenant,
         consultAllowed: consultLoop,
-        consultTore: consultToreFor(profile),
+        consultTore: { ...consultToreFor(profile) },
         uiHost,
       });
       applyToolSecuritySchemes(server);
       zaehleWerkzeugaufrufe(server, { chatgpt });
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      res.on("close", () => {
-        transport.close();
-        server.close();
-      });
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
+      await beantworteZustandslos(server, req, res);
     } catch (err) {
-      console.error("[mcp]", err.message);
+      console.error("[mcp]", fehlerText(err));
       if (!res.headersSent)
         res
           .status(HTTP_SERVER_ERROR)
           .json({ jsonrpc: "2.0", error: { code: -32603, message: "internal error" }, id: null });
     }
+  }
+
+  router.use(
+    "/mcp",
+    createMcpOriginGuard({
+      erlaubteOrigins: mcpErlaubteOrigins({
+        publicUrl: config.server.publicUrl,
+        zusaetzlicheOrigins: config.safety.mcpAllowedOrigins,
+      }),
+      enforce: config.safety.mcpOriginEnforce,
+      ablehnungsDrossel: mcpDrosseln.ablehnung,
+    }),
+  );
+
+  router.use(
+    "/mcp",
+    createMcpCors({
+      corsOrigins: mcpErlaubteOrigins({ publicUrl: undefined, zusaetzlicheOrigins: config.safety.mcpAllowedOrigins }),
+    }),
+  );
+
+  router.post("/mcp", mcpAuth, mandantAufloesen, mandantDrossel, ...bodyParsers, (req, res, next) => {
+    bediene(req, res).catch(next);
   });
   router.get("/mcp", (_req, res) =>
     res.status(HTTP_METHOD_NOT_ALLOWED).json({ error: "POST only (stateless transport)" }),
