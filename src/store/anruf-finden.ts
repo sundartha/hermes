@@ -34,7 +34,7 @@ interface Beginn {
 export interface AnrufFinden {
   nachSchluessel: (schluessel: Anrufschluessel, wert: unknown) => Promise<GefundenerAnruf[]>;
   konversationenAndererAnrufe: (callId: string, kennungen: string[]) => Promise<Set<string>>;
-  nummerImAnruf: (e164: string) => Promise<boolean>;
+  nummerImAnruf: (e164: string | null) => Promise<boolean>;
   laufendeBeginne: () => Promise<Beginn[]>;
 }
 
@@ -55,7 +55,7 @@ export const kundenMitLaufendenAnrufen = async (client: Leser<unknown>): Promise
   KUNDEN.parse(await liesUeberAlleKundenMitVerbindung(client, MANDANTEN_SQL)).map(({ id }) => id);
 
 export function macheAnrufFinden(runner: Runner<[client: Verbindung]>): AnrufFinden {
-  const nachWert = async (festeAbfrage: string, wert: string): Promise<GefundenerAnruf[]> =>
+  const nachWert = async (festeAbfrage: string, wert: string | null): Promise<GefundenerAnruf[]> =>
     kannGespeichertSein(wert) ? GEFUNDENE_ANRUFE.parse(await liesUeberAlleKunden(runner, festeAbfrage, { werte: [wert] })) : [];
 
   return {
