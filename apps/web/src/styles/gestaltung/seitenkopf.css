@@ -34,8 +34,6 @@ body:has(.seitenkopf) > .kopf {
 }
 
 .titelband.seitenkopf > * {
-  width: auto;
-  max-width: none;
   margin: 0;
 }
 

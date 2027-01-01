@@ -26,6 +26,9 @@ const TELNYX_FEHLENDE_SQL = `SELECT call.id, call.tenant_id
   ORDER BY call.tenant_id, call.ended_at`;
 export const KI_FELDER = `id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen ORDER BY tenant_id, erfasst_am`;
+export const KUNDENMAIL_OFFEN = "versendet_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL";
+const NAECHSTE_KUNDENMAIL_SQL = `SELECT id::text, tenant_id FROM kundenmail
+  WHERE ${KUNDENMAIL_OFFEN} AND zustellung_ab <= $1 ORDER BY zustellung_ab, kundenmail.id LIMIT 1`;
 
 const KI_ZWECK = z.enum(["zusammenfassung", "uebersetzung", "briefing"]);
 const KI_GRUND = z.enum(["speicher", "preis", "nutzung"]);
@@ -46,6 +49,7 @@ const KI_OFFENE = z.array(
     erfasst_am: z.date(),
   }),
 );
+const KUNDENMAILS = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
 
 export type BeendeterAnruf = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
@@ -112,4 +116,9 @@ export async function telnyxKostenFehlende(lesend: Laeufer, { seitIso, bisIso }:
 
 export async function offeneKiAntworten(lesend: Laeufer): Promise<OffeneKiAntwort[]> {
   return KI_OFFENE.parse(await liesUeberAlleKunden(lesend, KI_OFFEN_SQL)).map(zuKiAntwort);
+}
+
+export async function naechsteKundenmail(lesend: Laeufer, jetzt: Date): Promise<{ id: string; tenantId: string } | undefined> {
+  const zeilen = KUNDENMAILS.parse(await liesUeberAlleKunden(lesend, NAECHSTE_KUNDENMAIL_SQL, { werte: [jetzt] }));
+  return zeilen.map(({ id, tenant_id: tenantId }) => ({ id, tenantId }))[0];
 }

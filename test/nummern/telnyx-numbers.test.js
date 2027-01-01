@@ -277,9 +277,10 @@ test("Nummernkauf: nennt Telnyx immer nur eine andere Nummer, gilt die Bestellun
   assert.deepEqual(ausgang, { bestellungOffen: true });
 });
 
-test("Nummernkauf: antwortet Telnyx auf die Bestellung mit JSON null, scheitert der Kauf und gilt nicht als offen", async () => {
+test("Nummernkauf: antwortet Telnyx auf die Bestellung mit JSON null, scheitert der Kauf mit diesem Grund und gilt nicht als offen", async () => {
   antworteAufKauf({ bestellung: "null", aufloesung: GEFUNDENE_NUMMER });
   await assert.rejects(kaufe, (fehler) => {
+    assert.match(fehler.message, /JSON null/);
     assert.equal(fehler.bestellungOffen, undefined);
     return true;
   });
@@ -318,6 +319,11 @@ test("Bestellungen zur Referenz: antwortet Telnyx mit JSON null, gibt es einen F
 test("Nummernliste von Telnyx: ist ein Eintrag null, gibt es einen Fehler statt einer lückenhaften Liste", async () => {
   antworteMit('{"data":[null],"meta":{"total_pages":1}}');
   await assert.rejects(() => prov.alleNummern());
+});
+
+test("Nummernliste von Telnyx: kommt statt der Liste eine Wartungsseite, nennt der Fehler die fehlende Liste", async () => {
+  antworteMit("<html>Wartung</html>");
+  await assert.rejects(() => prov.alleNummern(), { message: "Telnyx alleNummern: Antwort ohne Liste" });
 });
 
 test("Nummernliste von Telnyx: steht die Seitenzahl als Text da, gibt es einen Fehler statt einer halben Liste", async () => {

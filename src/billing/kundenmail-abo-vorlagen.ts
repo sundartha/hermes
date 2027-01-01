@@ -2,7 +2,7 @@ import { z } from "zod";
 import { findPlan, istHoehererTarif } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, enthaltenzeile, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
-import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
+import type { OffeneKundenmail } from "./kundenmail-ablage.ts";
 
 const ENDE_DATEN = z.object({ beendetAm: z.coerce.date() });
 

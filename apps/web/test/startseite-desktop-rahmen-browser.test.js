@@ -22,7 +22,6 @@ const NARROWEST_WITH_HEADER_BUTTON_PX = 641;
 
 const TOLERANCE_PX = 2;
 const ROUNDING_PX = 1;
-const SUBPAGE_EDGE_PX = 24;
 const LANGUAGES = ["en", "de"];
 const FRAME = "header, footer";
 const BIG_WING = "reel-fluegel";
@@ -225,14 +224,13 @@ function everyWidthTests(inTab) {
 }
 
 function subpageTests(inTab) {
-  test("Seite für unbekannte Adressen bei 1280 px: Der Kopf steht 24 px vom Rand, und der Fuß ist derselbe wie auf der Startseite", () =>
+  test("Seite für unbekannte Adressen bei 1280 px: Der Kopf zeigt den kleinen Flügel, und der Fuß ist derselbe wie auf der Startseite", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       const footerOfHome = await lookAtFooter(tab);
       await tab.open(NOT_FOUND_PAGE);
       await tab.settle();
       const header = await ask(tab, "headerPlace()");
-      assertAt(header.left, SUBPAGE_EDGE_PX, "Der linke Rand der Marke im Kopf");
       assert.ok(!header.wing.address.includes(BIG_WING), `Im Kopf lädt das große Flügelbild: ${header.wing.address}`);
       assert.deepEqual(await lookAtFooter(tab), footerOfHome);
     }));

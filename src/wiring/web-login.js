@@ -9,7 +9,6 @@ import {
   umhuelleAnbieter,
   zeitplanImProzess,
 } from "../utils/eingang.ts";
-import { kundenmailEintragen, makeKundenmailAblage } from "../store/eingang.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/eingang.ts";
 import {
@@ -21,7 +20,9 @@ import {
   runStuendlicherAbgleich,
   verarbeiteKunde,
   mountWiderruf,
+  kundenmailEintragen,
   kundenmailLauf,
+  makeKundenmailAblage,
   seitenSprache,
   kundenzustandAus,
   nacheinanderJeSchluessel,

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { MinutenJeTarif } from "../config.ts";
 import type { BestelltesPaket, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import { MS_PER_HOUR, MS_PER_SECOND, jetztDatum } from "../utils/eingang.ts";
-import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
+import type { KundenmailAuftrag } from "./kundenmail-ablage.ts";
 import { befundAus, type RechnungsBefund } from "./rechnung-ergebnis.ts";
 import { verlaengereLaufendeAnrufe } from "./restminuten-lesen.ts";
 
