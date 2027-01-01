@@ -1,6 +1,6 @@
 import { config } from "../../../config.ts";
 import { LOOKUP_MAX_FACTS } from "../lookup-guard.ts";
-import { anfrage } from "../../../utils/eingang.ts";
+import { anfrage, fehler } from "../../../utils/eingang.ts";
 
 const SEARCH_PATH = "/search";
 
@@ -35,11 +35,11 @@ export const exaSearch = {
         }),
         fristMs: timeoutMs,
       });
-      if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+      if (!res.ok) return fehler(`http_${String(res.status)}`);
       const body = await res.json();
       return { ok: true, facts: (body?.results ?? []).map(factLineOf).filter(Boolean), kostenUsd: kostenUsdOf(body) };
     } catch (err) {
-      return { ok: false, reason: err && ABBRUCH_NAMEN.includes(Reflect.get(Object(err), "name")) ? "timeout" : "error" };
+      return fehler(ABBRUCH_NAMEN.includes(Reflect.get(Object(err), "name")) ? "timeout" : "error");
     }
   },
 };
