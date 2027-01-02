@@ -8,7 +8,7 @@ import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const KARTE = "tools/bausteine.json";
-const NEUE_DATEI = "src/routes/neue-probe.js";
+const NEUE_DATEI = "src/betrieb/routen/neue-probe.js";
 const JS = /\.js$/;
 
 function roh() {
@@ -34,7 +34,7 @@ test("eine neue .js-Datei unter src/ lässt die Prüfung rot werden und sagt, in
 });
 
 test("ein Listeneintrag ohne Datei lässt die Prüfung rot werden und sagt, dass er aus der Liste zu streichen ist", () => {
-  const verwaist = "src/routes/gibt-es-nicht.js";
+  const verwaist = "src/betrieb/routen/gibt-es-nicht.js";
   const karte = { ...roh(), javascriptBestand: [...roh().javascriptBestand, verwaist] };
   const { javascript } = pruefe(karte, quelldateien());
   assert.equal(javascript.length, 1);
