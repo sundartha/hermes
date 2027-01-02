@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
@@ -40,7 +40,7 @@ const { store: pgStore } = await makePgTestStore();
 
 function ergebnisweg(abschluesse) {
   return makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store: pgStore,
     config: {
       voice: {

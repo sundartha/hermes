@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -44,7 +44,7 @@ async function pollFixtureConversation(t, fixture) {
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
@@ -99,7 +99,7 @@ test("Abbruch eines laufenden Gespraechs mit gesetztem Anbieterfehler: answeredA
   const { call, store } = seedActiveCall();
   const abgehobenUm = call.answeredAt;
   const el = makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,

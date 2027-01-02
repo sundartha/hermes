@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -107,7 +107,7 @@ async function gelesenNachGespraech(gespraech) {
   await speicher.persistCall(id);
   await speicher.recordElevenlabsConversationId(id, gespraech.conversation_id);
   const el = makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store: speicher,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,

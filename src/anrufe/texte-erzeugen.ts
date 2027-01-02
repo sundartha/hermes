@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { config } from "../config.ts";
-import { texteErzeugt } from "../store/eingang.js";
 import { spracheVon } from "../i18n/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { type ErgebnisseIn, macheErgebnisUebersetzung } from "./ergebnis-uebersetzen.ts";
+import type { TextAblage, TextOrt } from "./texte-erzeugt.ts";
 import { macheSperre, macheUebersetzer, type Sperre, spracheBekannt, type Texte, type Uebersetzer } from "./uebersetzungs-modell.ts";
 
 const TEXT_HOECHSTENS_ZEICHEN = 200;
@@ -16,12 +16,6 @@ export interface Bestand {
   schluessel: readonly string[];
   vorbefuellt?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   brauchbar?: (texte: Readonly<Record<string, string>>) => boolean;
-}
-
-interface TextOrt {
-  bestand: string;
-  sprache: string;
-  schluesselHash: string;
 }
 
 const macheTextUebersetzer = (): Uebersetzer =>
@@ -68,6 +62,7 @@ async function vomModell({ uebersetze, bestand, sprache }: Pick<Lauf, "uebersetz
 }
 
 interface Lauf {
+  ablage: TextAblage;
   uebersetze: Uebersetzer;
   sperre: Sperre;
   bestand: Bestand;
@@ -76,9 +71,9 @@ interface Lauf {
   ort: TextOrt;
 }
 
-async function erzeugen({ uebersetze, sperre, bestand, sprache, schluessel, ort }: Lauf): Promise<Texte | null> {
+async function erzeugen({ ablage, uebersetze, sperre, bestand, sprache, schluessel, ort }: Lauf): Promise<Texte | null> {
   try {
-    const vorhanden = await texteErzeugt.lesen(ort);
+    const vorhanden = await ablage.lesen(ort);
     if (vorhanden) return vorhanden;
     const texte = await vomModell({ uebersetze, bestand, sprache });
     if (!texte) {
@@ -86,7 +81,7 @@ async function erzeugen({ uebersetze, sperre, bestand, sprache, schluessel, ort 
       sperre.setzen(schluessel);
       return null;
     }
-    return await texteErzeugt.ablegen(ort, texte);
+    return await ablage.ablegen(ort, texte);
   } catch (err) {
     console.warn(`[texte-erzeugen] uebersprungen (bestand=${bestand.name}, sprache=${sprache}): ${fehlerText(err)}`);
     sperre.nachFehler(schluessel, err);
@@ -95,13 +90,14 @@ async function erzeugen({ uebersetze, sperre, bestand, sprache, schluessel, ort 
 }
 
 interface Zustand {
+  ablage: TextAblage;
   laufend: Map<string, Promise<Texte | null>>;
   sperre: Sperre;
   uebersetze: Uebersetzer;
 }
 
 async function texteFuerMit(
-  { laufend, sperre, uebersetze }: Zustand,
+  { ablage, laufend, sperre, uebersetze }: Zustand,
   bestand: Bestand,
   sprache: unknown,
 ): Promise<Texte | null> {
@@ -112,7 +108,7 @@ async function texteFuerMit(
   const vorbefuellt = geprueft(bestand, bestand.vorbefuellt?.[code]);
   if (vorbefuellt) return vorbefuellt;
   try {
-    const gespeichert = await texteErzeugt.lesen(ort);
+    const gespeichert = await ablage.lesen(ort);
     if (gespeichert) return gespeichert;
   } catch (err) {
     console.warn(`[texte-erzeugen] Lesen fehlgeschlagen: ${fehlerText(err)}`);
@@ -120,7 +116,7 @@ async function texteFuerMit(
   const schonUnterwegs = laufend.get(schluessel);
   if (schonUnterwegs) return schonUnterwegs;
   if (sperre.aktiv(schluessel)) return null;
-  const lauf = erzeugen({ uebersetze, sperre, bestand, sprache: code, schluessel, ort }).finally(() => laufend.delete(schluessel));
+  const lauf = erzeugen({ ablage, uebersetze, sperre, bestand, sprache: code, schluessel, ort }).finally(() => laufend.delete(schluessel));
   laufend.set(schluessel, lauf);
   return lauf;
 }
@@ -130,9 +126,9 @@ export interface Texterzeugung {
   ergebnisseIn: ErgebnisseIn;
 }
 
-export function erzeugeTexte(): Texterzeugung {
+export function erzeugeTexte(ablage: TextAblage): Texterzeugung {
   const sperre = macheSperre();
-  const zustand: Zustand = { laufend: new Map(), sperre, uebersetze: macheTextUebersetzer() };
+  const zustand: Zustand = { ablage, laufend: new Map(), sperre, uebersetze: macheTextUebersetzer() };
   return {
     texteFuer: (bestand, sprache) => texteFuerMit(zustand, bestand, sprache),
     ergebnisseIn: macheErgebnisUebersetzung(sperre),

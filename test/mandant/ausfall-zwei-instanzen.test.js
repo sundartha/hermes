@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -39,7 +38,7 @@ function runnerFuer(vorQuery = () => {}) {
 async function instanz(vorQuery) {
   const speicher = makePgStoreMitSperre(runnerFuer(vorQuery));
   await speicher.init();
-  return { speicher, ausfall: speicherBereiche(speicher).ausfall };
+  return { speicher, ausfall: speicher.ausfall };
 }
 
 await instanz();

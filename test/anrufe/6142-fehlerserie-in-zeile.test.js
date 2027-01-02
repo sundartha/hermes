@@ -15,7 +15,7 @@ const speicherDb = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(speicherDb);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
-const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+const { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } = await import("../../src/anrufe/eingang.ts");
 const { offeneArbeitAbwarten } = await import("../../src/utils/eingang.ts");
 
 const MANDANT_PRAEFIX = "t_fehlerserie_kunde";
@@ -56,7 +56,7 @@ async function neueInstanz(db) {
     recordUsageEventBestaetigt: async () => {},
   };
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test", resultPollMs: 5 } }),
     beendeAnruf,

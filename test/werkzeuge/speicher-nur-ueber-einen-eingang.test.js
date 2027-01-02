@@ -25,7 +25,6 @@ const LESER_UEBER_ALLE_KUNDEN = [
   RUECKFRAGE_UEBER_ALLE_KUNDEN,
   NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
-  "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
   INNENTEIL,
 ];

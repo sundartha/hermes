@@ -1,26 +1,3 @@
-function ausfallBereich(speicher) {
-  const ueberSql = (name) => async (...eingabe) => {
-    const sql = speicher.ausfallSql?.();
-    if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
-    return sql[name](...eingabe);
-  };
-  return {
-    sendeplatzReserviert: ueberSql("sendeplatzReserviert"),
-    sendeplatzReservieren: ueberSql("sendeplatzReservieren"),
-    urteilClaimen: ueberSql("urteilClaimen"),
-    alarmVersendet: ueberSql("alarmVersendet"),
-    notizClaimen: ueberSql("notizClaimen"),
-    markerSchliessen: ueberSql("markerSchliessen"),
-    holdEskalationClaimen: ueberSql("holdEskalationClaimen"),
-    selbsttestClaimen: ueberSql("selbsttestClaimen"),
-    beanspruchMarker: ueberSql("beanspruchMarker"),
-    offeneMarkerSchliessen: ueberSql("offeneMarkerSchliessen"),
-    offenerMarker: ueberSql("offenerMarker"),
-    anrufeImFenster: ueberSql("anrufeImFenster"),
-    offeneMarkerListe: ueberSql("offeneMarkerListe"),
-  };
-}
-
 function auszugFuerZustandVon(speicher) {
   return async (tenantId, limit) => speicher.anrufeFuerAnsicht(tenantId, { hoechstens: limit });
 }
@@ -62,7 +39,5 @@ export function speicherBereiche(speicher) {
 
       markInboxEntry: async (callId, qualifiziert) => speicher.markInboxEntry(callId, qualifiziert),
     },
-
-    ausfall: ausfallBereich(speicher),
   };
 }

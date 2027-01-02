@@ -788,7 +788,7 @@ test("Sprachminuten: endet ein Anruf, während der Lauf läuft, liefert ihn spä
   assert.ok(stellen > 1, "der Einschub kam an mehr als einer Stelle des Laufs");
 });
 
-const imAusfallFenster = (nowMs) => speicher.speicherBereiche(speicher).ausfall.anrufeImFenster({ nowMs, windowMs: STUNDE_MS });
+const imAusfallFenster = (nowMs) => speicher.ausfall.anrufeImFenster({ nowMs, windowMs: STUNDE_MS });
 const fensterLesen = (welt, nowMs = T) => imDienst(welt, () => imAusfallFenster(nowMs));
 const kundeUndEnde = (calls) => calls.map((call) => [call.tenantId, call.endedAt]).sort();
 

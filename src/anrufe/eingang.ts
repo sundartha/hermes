@@ -10,9 +10,12 @@ import {
   type Verbindung,
   macheFristenSql,
 } from "./fristen-sql.ts";
+import { type Ausfallmarken, macheAusfallSql } from "./ausfall-sql.ts";
 import { type LeitungAuflegenSpeicher, macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { type LeitungNachfrageSpeicher, macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { type Leitungsplaetze, macheLeitungsplaetzeSql, plaetzeUndFristenLoeschen } from "./leitungsplaetze-sql.ts";
+import type { TextAblage } from "./texte-erzeugt.ts";
+import { macheTexteErzeugtSql } from "./texte-erzeugt-sql.ts";
 import { type FaelligeVorspannfrist, macheVorspannFristenSql, type VorspannFristenSpeicher } from "./vorspann-fristen-sql.ts";
 import { macheVorspannZustandSql, type VorspannZustandAblage } from "./vorspann-zustand-sql.ts";
 
@@ -26,6 +29,7 @@ export {
 export { makeCallFinish } from "./call-finish.ts";
 export { reattachActiveCall } from "./reattach.ts";
 export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
+export { makeSpeicherTexteErzeugt } from "./texte-erzeugt.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export type { ErgebnisseIn } from "./ergebnis-uebersetzen.ts";
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
@@ -116,6 +120,8 @@ interface Anrufedaten extends LeitungAuflegenSpeicher, LeitungNachfrageSpeicher 
   anrufstartMarker: AnrufstartMarker;
   anrufstartFehler: AnrufstartFehlerAblage;
   leitungsplaetze: Leitungsplaetze;
+  ausfall: Ausfallmarken;
+  texteErzeugt: TextAblage;
   plaetzeUndFristenLoeschen: (client: Verbindung, tenantId: string) => Promise<void>;
 }
 
@@ -143,6 +149,8 @@ export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnr
     anrufstartMarker: macheAnrufstartMarkerSql(schreibend),
     anrufstartFehler: macheAnrufstartFehlerSql(schreibend),
     leitungsplaetze: macheLeitungsplaetzeSql(schreibend),
+    ausfall: macheAusfallSql({ runner: lesend, schreiber: schreibend }),
+    texteErzeugt: macheTexteErzeugtSql(lesend),
     plaetzeUndFristenLoeschen,
   };
 }

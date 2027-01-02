@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { beendeAnruf, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeFristenLauf, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
@@ -73,7 +73,7 @@ const mitKonfiguration = () =>
 
 const baueAusgehend = (store) =>
   elevenlabsOutbound().makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: mitKonfiguration(),
     beendeAnruf,

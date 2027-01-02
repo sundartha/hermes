@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, hangUpAction, makeCallLifecycle, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
@@ -58,7 +58,7 @@ function spyStore(call) {
 
 function makeOutbound(store) {
   return makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: elConfig(),
     beendeAnruf,

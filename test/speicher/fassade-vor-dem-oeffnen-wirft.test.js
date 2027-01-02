@@ -14,7 +14,7 @@ const AUFRUFE = [
   ["leitungsplaetze.belegung", "anrufedaten.leitungsplaetze.belegung()"],
   ["anrufstartMarker.lies", 'anrufedaten.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'anrufedaten.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
-  ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
+  ["ausfall.offeneMarkerListe", "anrufedaten.ausfall.offeneMarkerListe()"],
 ];
 
 const KIND_CODE = `const fassade = await import("./src/store/eingang.js");

@@ -10,8 +10,6 @@ import {
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
-
 import * as anrufFelder from "./anruf-felder.ts";
 import * as anrufRueckfragen from "./anruf-rueckfragen.ts";
 
@@ -53,8 +51,6 @@ async function createPgBackend() {
     besitzLage: () => besitzLageVon(runner, kennung),
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
-
-    texteErzeugt: makePostgresTexteErzeugt(runner),
   };
 }
 
@@ -100,8 +96,6 @@ export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBacken
 
 export const withStoreLock = macheSpeicherSperre();
 
-export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-
 export const {
   poolZustand,
   pruefeVerbindung,
@@ -114,8 +108,6 @@ export const {
   newId,
 
   getCalendar,
-
-  ausfallSql,
 } = backend;
 
 export function besitzLage() {

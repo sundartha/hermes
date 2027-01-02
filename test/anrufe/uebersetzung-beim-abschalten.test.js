@@ -54,7 +54,7 @@ async function uebersetzungWirdGespeichert(t, lage) {
   });
   await lage.store.persistCall(callId);
   const halt = await halteSpeichernAn(t, lage);
-  const abruf = lage.erzeugeTexte().ergebnisseIn({ tenantId: KUNDE, sprache: "de", anrufe: [eingehenderAnruf(callId)] });
+  const abruf = lage.erzeugeTexte(lage.store.texteErzeugt).ergebnisseIn({ tenantId: KUNDE, sprache: "de", anrufe: [eingehenderAnruf(callId)] });
   await bisAngehalten(halt, abruf);
   return { callId, halt, abruf };
 }
