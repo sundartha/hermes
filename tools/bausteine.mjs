@@ -15,11 +15,15 @@ const ORDNER_ENDE = "/";
 const VORSCHLAEGE = 3;
 const LEER = "nichts";
 const TYPESCRIPT = /\.([cm]?)ts$/;
-const JAVASCRIPT = /\.[cm]?js$/;
+const JAVASCRIPT = /\.[cm]?jsx?$/;
 const MAX_AUSGABE = 268_435_456;
 
 function javascriptPfad(datei) {
   return datei.replace(TYPESCRIPT, ".$1js");
+}
+
+function istQuelle(pfad) {
+  return QUELLE.test(pfad) && !TEST.test(pfad);
 }
 
 function run(befehl, args) {
@@ -53,8 +57,7 @@ export function karteAus(roh) {
     return bausteinAus(eintrag, schichtVon.get(eintrag.baustein));
   });
   const altlast = new Set(roh.altlast.map(({ von, nach }) => paar(von, nach)));
-  const javascriptBestand = new Set(roh.javascriptBestand ?? []);
-  return { bausteine, nachName: new Map(bausteine.map((eintrag) => [eintrag.baustein, eintrag])), altlast, javascriptBestand };
+  return { bausteine, nachName: new Map(bausteine.map((eintrag) => [eintrag.baustein, eintrag])), altlast };
 }
 
 export function zuordnung(karte, pfad) {
@@ -127,15 +130,10 @@ function richtungsBefund(karte, { von, nach }, [quelle, ziel]) {
   ];
 }
 
-function javascriptBefunde(karte, dateien) {
-  const vorhanden = new Set(dateien);
-  const neu = dateien
-    .filter((pfad) => JAVASCRIPT.test(pfad) && !karte.javascriptBestand.has(pfad))
-    .map((pfad) => `Neue .js-Datei ${pfad} nicht erlaubt: neue Dateien nur .ts. Leg sie als .ts in den Ordner des Bausteins, zu dessen Zweck sie gehört (Zweck und Ordner stehen in ${KARTE}); die Bestandsliste javascriptBestand wächst nie.`);
-  const verwaist = [...karte.javascriptBestand]
-    .filter((pfad) => !vorhanden.has(pfad))
-    .map((pfad) => `Eintrag ${pfad} steht in javascriptBestand in ${KARTE}, die Datei gibt es nicht mehr als .js: aus der Liste streichen (die Liste sinkt nur).`);
-  return [...neu, ...verwaist];
+function javascriptBefunde(dateien) {
+  return dateien
+    .filter((pfad) => JAVASCRIPT.test(pfad))
+    .map((pfad) => `In src gibt es kein JavaScript: ${pfad} nicht erlaubt. Leg sie als .ts in den Ordner des Bausteins, zu dessen Zweck sie gehört (Zweck und Ordner stehen in ${KARTE}); Tests gehören nach test/.`);
 }
 
 function altlastBefunde(karte, genutzt) {
@@ -147,7 +145,7 @@ function altlastBefunde(karte, genutzt) {
 }
 
 export function bausteinPruefung(karte, { dateien, importe, innereienImporte: tiefeImporte = importe }) {
-  const zuordnungen = dateien.flatMap((pfad) => zuordnungsBefund(karte, pfad, importe));
+  const zuordnungen = dateien.filter(istQuelle).flatMap((pfad) => zuordnungsBefund(karte, pfad, importe));
   const eingaenge = [];
   const richtung = [];
   const genutzt = new Set();
@@ -159,14 +157,13 @@ export function bausteinPruefung(karte, { dateien, importe, innereienImporte: ti
     richtung.push(...richtungsBefund(karte, kanteImGraph, beide));
   }
   const innereien = tiefeImporte.flatMap((kanteImGraph) => innereienBefund(karte, kanteImGraph));
-  return { zuordnung: zuordnungen, javascript: javascriptBefunde(karte, dateien), eingaenge: [...new Set(eingaenge)], innereien: [...new Set(innereien)], richtung: [...new Set(richtung)], altlast: altlastBefunde(karte, genutzt) };
+  return { zuordnung: zuordnungen, javascript: javascriptBefunde(dateien), eingaenge: [...new Set(eingaenge)], innereien: [...new Set(innereien)], richtung: [...new Set(richtung)], altlast: altlastBefunde(karte, genutzt) };
 }
 
 export function srcImporte(modules) {
   const alle = modules.flatMap(({ source, dependencies }) =>
     dependencies.map(({ resolved }) => ({ von: source, nach: resolved })),
   );
-  const istQuelle = (pfad) => QUELLE.test(pfad) && !TEST.test(pfad);
   return alle.filter(({ von, nach }) => istQuelle(von) && istQuelle(nach));
 }
 
@@ -177,23 +174,22 @@ export function innereienImporte(modules) {
   return alle.filter(({ von, nach }) => SRC.test(von) && !SRC_TEST_JS.test(von) && SRC.test(nach));
 }
 
-function quelldateien() {
+function srcDateien() {
   return run("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "src"])
     .stdout.split("\0")
-    .filter((pfad) => QUELLE.test(pfad) && !TEST.test(pfad) && existsSync(pfad));
+    .filter((pfad) => pfad !== "" && existsSync(pfad));
 }
 
 function zusammenfassung(roh, dateien) {
-  const bestand = `${(roh.javascriptBestand ?? []).length} .js-Dateien im Bestand (javascriptBestand in ${KARTE}, sinkt nur)`;
   const altlast = `${roh.altlast.length} Bausteinpaare mit Importen gegen die Schichtfolge eingefroren`;
-  return `${dateien} Quelldateien in ${roh.bausteine.length} Bausteinen, alle Importe zwischen Bausteinen über Eingänge und in Schichtrichtung; ${altlast} in ${KARTE}; ${bestand}`;
+  return `${dateien} Quelldateien in ${roh.bausteine.length} Bausteinen, alle Importe zwischen Bausteinen über Eingänge und in Schichtrichtung; ${altlast} in ${KARTE}`;
 }
 
 export function bausteinBefunde(modules) {
   const leer = { zuordnung: [], javascript: [], eingaenge: [], innereien: [], richtung: [], altlast: [], zusammenfassung: undefined };
   if (!existsSync(KARTE)) return leer;
   const roh = JSON.parse(readFileSync(KARTE, "utf8"));
-  const dateien = quelldateien();
+  const dateien = srcDateien();
   const ergebnis = bausteinPruefung(karteAus(roh), { dateien, importe: srcImporte(modules), innereienImporte: innereienImporte(modules) });
-  return { ...ergebnis, zusammenfassung: zusammenfassung(roh, dateien.length) };
+  return { ...ergebnis, zusammenfassung: zusammenfassung(roh, dateien.filter(istQuelle).length) };
 }

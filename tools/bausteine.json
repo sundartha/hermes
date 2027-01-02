@@ -354,6 +354,5 @@
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
     "^src/kundenkonto/geo/registry\\.[jt]s$"
-  ],
-  "javascriptBestand": []
+  ]
 }
