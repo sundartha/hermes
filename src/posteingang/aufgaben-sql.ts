@@ -15,8 +15,6 @@ const ANLEGEN_SQL = `INSERT INTO action_item (id, tenant_id, call_id, text, type
   SELECT $1, tenant_id, id, $2, $3, false, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE RETURNING id`;
 const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at, reason)
   SELECT $1, tenant_id, $2, $3, id, $4, $7 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
-const UMSCHALTEN_SQL = `UPDATE action_item SET done = NOT done WHERE tenant_id = $1 AND id = $2
-  RETURNING id, call_id AS "callId", text, type, done, created_at AS "createdAt"`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
   (SELECT id FROM notification WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2)`;
 
@@ -62,7 +60,6 @@ interface Angelegt {
 export interface Aufgabenablage {
   aufgabenLesen: (tenantId: string) => Promise<Zeile[]>;
   addActionItem: (callId: string, text: string, type?: string) => Promise<Angelegt | null>;
-  toggleActionItem: (tenantId: string, id: string) => Promise<Zeile | null>;
   addNotification: (title: string, body: string, bezug: Meldungsbezug) => Promise<void>;
   zusammenfassungAbschliessen: (callId: string, zusammenfassung: Zusammenfassung) => Promise<boolean>;
 }
@@ -108,9 +105,6 @@ export function macheAufgabenSql({ lesend, schreibend, zusammenfassungSchreiben 
         imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => AUFGABEN.parse((await client.query(MANDANT_PUNKTE_SQL, [tenantId])).rows))),
     addActionItem: (callId, text, type = "todo") =>
       amAnruf(callId, (client, anruf) => aufgabeEinfuegen(client, anruf, neuerAktionspunkt(callId, { text, type }))),
-    toggleActionItem: (tenantId, id) =>
-      schreibend.withClient((client) =>
-        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => AUFGABEN.parse((await client.query(UMSCHALTEN_SQL, [tenantId, id])).rows)[0] ?? null)),
     async addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
       if (!callId) throw new Error("Meldung braucht eine Anrufkennung");

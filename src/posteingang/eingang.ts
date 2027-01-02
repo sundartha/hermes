@@ -17,7 +17,6 @@ export function machePosteingangsdaten({ lesend, schreibend, posteingangGesehen,
   return {
     takeInboxEntries: machePosteingangAbruf({ lesend, aufgabenLesen: aufgaben.aufgabenLesen, posteingangGesehen }).abrufen,
     addActionItem: aufgaben.addActionItem,
-    toggleActionItem: aufgaben.toggleActionItem,
     addNotification: aufgaben.addNotification,
     zusammenfassungAbschliessen: aufgaben.zusammenfassungAbschliessen,
   };

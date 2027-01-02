@@ -10,7 +10,6 @@ import {
   type GespeicherterAnruf,
   type GespeicherteRueckfrage,
 } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store/eingang.js";
 
 type Rueckfrage = Pick<
   GespeicherteRueckfrage,
@@ -42,21 +41,15 @@ interface Konsultergebnis {
   abortTrace?: AbbruchSpur | null;
 }
 
-type Speicher = Record<string, unknown>;
-
-interface Bereiche {
-  rueckfrage: {
-    emitConsult: (callId: string, fragen: string[]) => Promise<Pick<Anruf, "consults"> | null | undefined>;
-    takeLateOpeningAnswer: (callId: string) => Promise<{ facts: string[] }>;
-    timeOutStagedConsult: (
-      callId: string,
-      eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
-    ) => Promise<unknown>;
-  };
-  rueckfrageAbschluss: {
-    verwaisteSchliessen: (callId: string) => Promise<unknown>;
-  };
-  gespraech: { getCall: (callId: string) => Promise<Anruf | null | undefined> };
+interface Speicher {
+  leseCall: (callId: string) => Promise<Anruf | null | undefined>;
+  emitConsult: (callId: string, fragen: string[]) => Promise<Pick<Anruf, "consults"> | null | undefined>;
+  takeLateOpeningAnswer: (callId: string) => Promise<{ facts: string[] }>;
+  timeOutStagedConsult: (
+    callId: string,
+    eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
+  ) => Promise<unknown>;
+  expireOpenConsults: (callId: string) => Promise<unknown>;
 }
 
 interface WarteOptionen {
@@ -163,11 +156,11 @@ function beurteile({ call }: Lesung, consultId: string, { ageMs, stages }: { age
   return stage && { art: "frist", ...stage, consult, ageMs };
 }
 
-function makeWarten({ bereiche, aenderungen, isDraining, tickMs }: Omit<WarteOptionen, "store" | "stages"> & { bereiche: Bereiche }) {
+function makeWarten({ store, aenderungen, isDraining, tickMs }: Omit<WarteOptionen, "stages">) {
   return async function warteAufAntwort(callId: string, gestellt: Rueckfrage, stages: Stufen): Promise<Ausgang> {
     const startedAtMs = jetztMs();
     const angenommen: Lesung = { call: { status: ANRUF_AKTIV, consults: [gestellt] } };
-    const anmeldung = aenderungen.anmelden<Lesung>(callId, async () => ({ call: await bereiche.gespraech.getCall(callId) }));
+    const anmeldung = aenderungen.anmelden<Lesung>(callId, async () => ({ call: await store.leseCall(callId) }));
     const stand = (gelesen: Lesung | null) =>
       beurteile(gelesen ?? angenommen, gestellt.id, { ageMs: jetztMs() - startedAtMs, stages });
     try {
@@ -192,11 +185,10 @@ export function makeConsultRaised({
   stages = EL_CONSULT_STAGES,
   tickMs = CONSULT_POLL_TICK_MS,
 }: WarteEingabe) {
-  const bereiche: Bereiche = speicherBereiche(store);
-  const warteAufAntwort = makeWarten({ bereiche, aenderungen, isDraining, tickMs });
+  const warteAufAntwort = makeWarten({ store, aenderungen, isDraining, tickMs });
 
   async function raise(callId: string, question: string): Promise<Rueckfrage | null> {
-    const call = await bereiche.rueckfrage.emitConsult(callId, [question]);
+    const call = await store.emitConsult(callId, [question]);
     const chain = Array.isArray(call?.consults) ? call.consults : [];
     return chain.at(-1) ?? null;
   }
@@ -206,7 +198,7 @@ export function makeConsultRaised({
     eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
   ): Promise<void> {
     try {
-      await bereiche.rueckfrage.timeOutStagedConsult(callId, eingabe);
+      await store.timeOutStagedConsult(callId, eingabe);
     } catch (fehler) {
       console.error(ABLAUF_SCHREIBEN_FEHLER, fehlerText(fehler));
     }
@@ -220,7 +212,7 @@ export function makeConsultRaised({
       case "beendet":
         return timedOut(ausgang.reason);
       case "drain":
-        await bereiche.rueckfrageAbschluss.verwaisteSchliessen(callId);
+        await store.expireOpenConsults(callId);
         return timedOut("drain");
       case "frist": {
         const { consult, reason, stageMs, ageMs } = ausgang;
@@ -231,7 +223,7 @@ export function makeConsultRaised({
   }
 
   return async function onConsultRaised({ callId, question }: { callId: string; question: unknown }): Promise<Konsultergebnis> {
-    const call = await bereiche.gespraech.getCall(callId);
+    const call = await store.leseCall(callId);
     if (!call) return rejected("kein_anruf");
     const asked = sanitizeConsultQuestion(question, call.transcript);
     if (!asked) return rejected("frage_abgelehnt");
@@ -249,8 +241,7 @@ export function makeOpeningWait({
   stages = EL_CONSULT_STAGES,
   tickMs = CONSULT_POLL_TICK_MS,
 }: WarteEingabe) {
-  const bereiche: Bereiche = speicherBereiche(store);
-  const warteAufAntwort = makeWarten({ bereiche, aenderungen, isDraining, tickMs });
+  const warteAufAntwort = makeWarten({ store, aenderungen, isDraining, tickMs });
   const nurAntwortfrist = { ...stages, deliveryDeadlineMs: Infinity, ackDeadlineMs: Infinity };
 
   return async function awaitOpening({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
@@ -258,7 +249,7 @@ export function makeOpeningWait({
     const ausgang = await warteAufAntwort(callId, gestellt, nurAntwortfrist);
     if (ausgang.art === "drain") return timedOut("drain");
     if (ausgang.art !== "beantwortet") return timedOut(ausgang.reason);
-    const { facts } = await bereiche.rueckfrage.takeLateOpeningAnswer(callId);
+    const { facts } = await store.takeLateOpeningAnswer(callId);
     return facts.length ? { kind: CONSULT_RESULT.ANSWERED, facts } : timedOut("bereits_zugestellt");
   };
 }

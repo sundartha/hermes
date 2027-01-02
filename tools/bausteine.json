@@ -363,7 +363,6 @@
     "src/process-guards.js",
     "src/server.js",
     "src/store/anrufe.js",
-    "src/store/bereiche.js",
     "src/store/eingang.js",
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",

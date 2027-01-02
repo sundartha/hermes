@@ -22,33 +22,29 @@ import {
 } from "../../utils/eingang.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
-import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
+import { publicCall, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
 import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.ts";
+import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";
 
 interface Speicher extends Kontingentspeicher {
   imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
   kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "privateNumber">>;
+  anrufeFuerAnsicht: (tenantId: string, umfang: { hoechstens: number }) => Promise<AnrufAuszug>;
+  zaehleAnrufeSeit: (tenantId: string, seitIso: string) => Promise<number>;
   exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   kundeMitAbo: (tenantId: string) => Promise<Pick<GespeicherterKunde, "ownerName"> & { settings: unknown; aboLesung: Pick<AboLesung, "abo" | "felder"> }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<GespeicherterAnruf | null>;
   nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }>;
-  leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
+  leitungsplaetze?: Pick<Leitungsplaetze, "belegteAnrufe">;
 }
 
 interface AnrufAuszug {
   calls: GespeicherterAnruf[];
   actionItems: unknown[];
   notifications: unknown[];
-}
-
-interface Bereiche {
-  zustandAnrufe: {
-    auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
-    anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
-  };
 }
 
 interface Konfiguration {
@@ -111,20 +107,19 @@ const kundenportalUrl = (config: Konfiguration): string =>
 
 interface ZustandAnfrage {
   store: Speicher;
-  bereiche: Bereiche;
   config: Konfiguration;
   tenantId: string;
   language: string | undefined;
   ergebnisSprache: string | undefined;
 }
 
-async function leseZustand({ store, bereiche, config, tenantId, language, ergebnisSprache }: ZustandAnfrage) {
+async function leseZustand({ store, config, tenantId, language, ergebnisSprache }: ZustandAnfrage) {
   const { settings, ownerName, aboLesung } = await store.kundeMitAbo(tenantId);
   const { abo } = aboLesung;
-  const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
+  const auszug = await store.anrufeFuerAnsicht(tenantId, { hoechstens: STATE_CALLS });
   const anrufe = await markiereWartende(store, auszug.calls);
   const gespeichert = ergebnisSprache ? await leseUebersetzungen({ tenantId, sprache: ergebnisSprache, anrufe }, settings) : null;
-  const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monthStart(jetztDatum()).toISOString());
+  const callsThisMonth = await store.zaehleAnrufeSeit(tenantId, monthStart(jetztDatum()).toISOString());
   const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   const agentNummer = await store.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
@@ -241,7 +236,6 @@ export function makeReadRoutes({
 }): Router {
   const { requestTenant, requireTenant } = tenant;
   const router = Router();
-  const bereiche = speicherBereiche(store);
 
   router.get(
     "/api/state",
@@ -251,7 +245,7 @@ export function makeReadRoutes({
       const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
       if (!abfrage) return;
       const { language, result_language: ergebnisSprache } = abfrage;
-      zeigeZustand({ store, bereiche, config, tenantId: requestTenant(req), language, ergebnisSprache }, ergebnisseIn, res).catch(next);
+      zeigeZustand({ store, config, tenantId: requestTenant(req), language, ergebnisSprache }, ergebnisseIn, res).catch(next);
     },
   );
 
