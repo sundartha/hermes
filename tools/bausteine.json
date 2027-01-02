@@ -370,7 +370,6 @@
     "src/store/pg.js",
     "src/store/sperre.js",
     "src/store/start-sperre.js",
-    "src/store/state-ops.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/utils/brand-icon-data.js",

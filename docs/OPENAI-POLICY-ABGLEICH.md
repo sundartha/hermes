@@ -215,7 +215,7 @@ nie gemessen.
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
-  Pruefverfahren (`src/store/state-ops.js#seedBootstrapKyc`). Ein Konto mit fremdem Namen im
+  Pruefverfahren (`src/store/pg.js#aufbauen`). Ein Konto mit fremdem Namen im
   Login-Profil liesse die KI "im Auftrag von" dieser Person anrufen.
 - Status: `teilweise`. Luecke 10 in Teil C.
 
@@ -550,7 +550,7 @@ Status: `teilweise`. Luecke 5 in Teil C.
 Grundlage fuer Datenschutzerklaerung und AGB. Alle Fristen sind **Code-Defaults**; jede ist per
 Umgebungsvariable einstellbar, der Produktionswert steht im Hosting-Dashboard und ist hier
 bewusst nicht genannt. Der Postgres-Speicher fuehrt den Loeschlauf aus
-(`src/store/pg.js#makePgStore.pruneOldData`). Der Loeschlauf laeuft
+(`src/anrufdaten/eingang.ts#pruneOldData`). Der Loeschlauf laeuft
 alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
 
 ### Datenkategorien
@@ -560,9 +560,9 @@ alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL
 | Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/kundenkonto/konten-ablage.ts#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
 | Mandant: Name des Auftraggebers, eigene Nummer, Nummer des Anrufers beim Verbinden des Handys, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `handy_anrufer` (`src/db/migrations/20261227155400_handy_verbinden.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Bestaetigen der eigenen Nummer, Abrechnung | keine Frist im Code; die Nummer des Anrufers wird zehn Minuten lang angezeigt und bleibt bis zur Bestaetigung, bis zum naechsten Verbinden oder bis zur Loeschung der Kundendaten gespeichert | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.ts#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.ts#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.ts#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/eroeffnung.ts#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.ts#pickCall`). Nummer des Anrufers beim Verbinden: nur der angemeldete Mandant selbst (`src/kundenkonto/routen/self-service-routes.ts#router.get("/api/self-service/state")`). Abrechnungs-Kennungen: Zahlungsanbieter |
-| Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.ts#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.ts#pickAgentStatus.number`) |
+| Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/anrufdaten/anrufe-loeschen-sql.ts#abgelaufenesAufraeumen`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.ts#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.ts#pickAgentStatus.number`) |
 | Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.ts#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
-| Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
+| Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/anrufdaten/anrufe-loeschen-sql.ts#ABGELAUFEN.anrufe`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
 | Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp/mcp-tools.ts#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp/mcp-tools.ts#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
 | Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, spätestens 24 Stunden nach Anrufende (`src/anrufdaten/gespraechsverlauf-sql.ts#zusammenfassungSchreiben`); Rohzeilen gibt es nur während eines laufenden Anrufs | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.ts#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), nur waehrend des laufenden Anrufs (`src/store/views.ts#publicCall`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
@@ -842,7 +842,7 @@ src/kundenkonto/routen/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "ma
 src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/auftragstexte.ts#mandateText | function mandateText(mandate
-src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
+src/anrufdaten/eingang.ts#pruneOldData | pruneOldData: verwaltung.aufbewahren,
 src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
@@ -863,7 +863,7 @@ src/db/migrations/0001_ausgang.sql#call | constraints
 src/db/migrations/0001_ausgang.sql#call | context JSONB
 src/db/migrations/0001_ausgang.sql#call | mandate JSONB
 src/config.ts#rawConfig.retentionDays | retentionDays: numEnv("RETENTION_DAYS", process.env.RETENTION_DAYS, { fallback: 30, min: 0 })
-src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
+src/anrufdaten/anrufe-loeschen-sql.ts#ABGELAUFEN.anrufe | anrufe: `status <> 'active' AND ended_at < $3 COLLATE "C"`,
 src/db/migrations/0001_ausgang.sql#transcript_segment | CREATE TABLE IF NOT EXISTS transcript_segment
 src/db/migrations/0001_ausgang.sql#call | result JSONB
 src/config.ts#rawConfig.evidenceRetentionDays | fallback: 0
@@ -921,7 +921,7 @@ src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard") | Freitext
-src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
+src/store/pg.js#aufbauen | UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL
 src/mcp/mcp-tools.ts#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.ts#pickAgentStatus.number | number: s.agent.number ?? null
 src/mcp/mcp-tools.ts#pickAgentStatus.owner | owner: s.agent.owner ?? null
@@ -944,7 +944,7 @@ src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer") | co
 src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel") | status: "cancelled"
 src/anrufe/routen/api-read.ts#router.get("/api/state") | number: activeNumberFor(s, tenantId)
 src/posteingang/abruf-sql.ts#inboxEntryView | function inboxEntryView(
-src/store/state-ops.js#pruneOldData | export function pruneOldData(s, { retentionDays, evidenceRetentionDays })
+src/anrufdaten/anrufe-loeschen-sql.ts#abgelaufenesAufraeumen | export async function abgelaufenesAufraeumen(
 src/db/migrations/0001_ausgang.sql#tenant | first_name TEXT
 src/db/migrations/0001_ausgang.sql#call | consults JSONB
 src/db/migrations/0001_ausgang.sql#number | CREATE TABLE IF NOT EXISTS number (

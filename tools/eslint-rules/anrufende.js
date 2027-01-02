@@ -8,7 +8,7 @@ export const ANRUFENDE_WOERTER = [
   ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt)$/],
 ];
 
-export const anrufendeEintraege = (speicherDateien) => [
+export const anrufendeEintraege = [
   {
     name: "anrufabschluss",
     art: "benutzung",
@@ -30,9 +30,9 @@ export const anrufendeEintraege = (speicherDateien) => [
   },
   {
     name: "anrufende-schreiber",
-    nurIn: [ABSCHLUSS, ANWEISUNG, ...speicherDateien],
+    nurIn: [ABSCHLUSS, ANWEISUNG],
     meldung:
-      "endCallRecord und setCallEndedAt nennen außerhalb von src/store/ nur src/anrufe/anrufende-sql.ts und src/anrufe/anruf-abschluss.ts; rufe beendeAnruf aus src/anrufe/anruf-abschluss.ts auf und beziehe den Speichertyp als Endespeicher von dort.",
+      "endCallRecord und setCallEndedAt nennen nur src/anrufe/anrufende-sql.ts und src/anrufe/anruf-abschluss.ts; rufe beendeAnruf aus src/anrufe/anruf-abschluss.ts auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
 ];
 

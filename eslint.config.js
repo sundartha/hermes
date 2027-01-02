@@ -53,7 +53,6 @@ const quellDateienIn = (ordner) =>
     .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
     .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
 const I18N_DATEIEN = quellDateienIn("src/i18n/");
-const SPEICHER_DATEIEN = quellDateienIn("src/store/");
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
 const WORT_NUR_IN_EINTRAEGE = [
   {
@@ -87,7 +86,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/begriffe/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
   },
-  ...anrufendeEintraege(SPEICHER_DATEIEN),
+  ...anrufendeEintraege,
   {
     name: "zustand-aktiv",
     art: "zeichenkette",
@@ -114,7 +113,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/store/eingang.js",
       "src/betrieb/kundenkennzahlen-sql.ts",
       "src/begriffe/sprache-zeit.js",
-      "src/store/state-ops.js",
       "src/kundendaten/stammdaten.ts",
     ],
     meldung:

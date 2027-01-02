@@ -39,11 +39,8 @@ import {
   START_ROUTINE,
   CATALOG_SLUGS,
   turnBudgetOverrun,
-} from "./begriffe/eingang.ts";
-import {
   hasOpenInCallConsult,
-  hasPrunedSomething,
-} from "./store/eingang.js";
+} from "./begriffe/eingang.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, runNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
@@ -60,6 +57,8 @@ const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
 const HEILUNG_WARTE_FRIST_MS = 30_000;
 const HEILUNG_WARTE_TAKT_MS = 100;
 const HEILUNG_UEBERSPRUNGEN_ZEILE = "[bootstrap-heal] uebersprungen: andere Instanz";
+
+const hasPrunedSomething = (removed) => Object.values(removed).some((count) => count > 0);
 
 async function runRetention(store, config) {
   const removed = await store.pruneOldData();
