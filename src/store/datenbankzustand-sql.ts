@@ -1,7 +1,8 @@
-import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
-import type { Leser } from "../db/ueber-alle-kunden.ts";
+import { z } from "zod";
+
 import { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
-import { toteZeilen, type Tabellenzeilen, type ToteZeilen } from "./tote-zeilen.ts";
+import { toteZeilen, type ToteZeilen } from "./tote-zeilen.ts";
+import type { Laeufer } from "./verbindung.ts";
 
 const FRIST_MS = 2000;
 const VERBINDUNG_TOT = "Datenbankzustand: Datenbank antwortet nicht, Verbindung verworfen";
@@ -17,29 +18,27 @@ const ZUSTAND_SQL = `SELECT
       WHERE relid NOT IN (SELECT oid FROM pg_class WHERE relkind = 'p')) AS tabellen
   FROM pg_stat_activity`;
 
-interface Serverwerte {
+const ZUSTAND = z.array(
+  z.object({
+    belegt: z.number(),
+    grenze: z.number(),
+    aeltesteTransaktionS: z.number(),
+    tabellen: z.array(z.object({ tabelle: z.string(), lebend: z.number(), tot: z.number() })),
+  }),
+);
+
+interface Datenbankzustand {
   belegt: number;
   grenze: number;
   aeltesteTransaktionS: number;
-}
-
-interface Zustandszeile extends Serverwerte {
-  tabellen: Tabellenzeilen[];
-}
-
-interface Datenbankzustand extends Serverwerte {
   toteZeilen: ToteZeilen[];
-}
-
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Leser<Zustandszeile>, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
 }
 
 export const macheDatenbankzustand = (runner: Laeufer) => async (): Promise<Datenbankzustand> => {
   const { rows } = await runner.withClient((client, verwerfen) =>
     innerhalbVerbindungsfrist(client.query(ZUSTAND_SQL), { fristMs: FRIST_MS, meldung: VERBINDUNG_TOT, verwerfen }),
   );
-  const [zeile] = rows;
+  const [zeile] = ZUSTAND.parse(rows);
   if (!zeile) throw new Error("Die Abfrage des Datenbankzustands lieferte keine Zeile");
   const { tabellen, ...serverwerte } = zeile;
   return { ...serverwerte, toteZeilen: toteZeilen(tabellen) };

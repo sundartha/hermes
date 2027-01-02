@@ -94,7 +94,7 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; Kunde, Konto, Profil, Einstellungen und Kalender liegen in `src/kundendaten`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Hält und speichert den Zustand, ein Eingang für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; Kunde, Konto, Profil, Einstellungen und Kalender liegen in `src/kundendaten`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
         "src/db/"
@@ -107,7 +107,7 @@
         {
           "pfad": "src/store/",
           "nurAus": ["src/store/"],
-          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store/eingang.js."
+          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über den Speicher-Eingang src/store/eingang.js."
         },
         {
           "pfad": "src/db/ueber-alle-kunden.ts",

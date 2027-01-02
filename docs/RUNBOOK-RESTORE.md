@@ -237,7 +237,7 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    - Sobald `scripts/migrate.js` als `preDeployCommand` existiert (Strategie Phase C/D),
      laeuft die Migration + DB-Erreichbarkeitspruefung **vor** Go-Live; schlaegt sie fehl,
      bricht der Deploy ab und der **alte** Service laeuft weiter (kein Halb-Zustand).
-   - Bis dahin migriert der Boot selbst (`src/store/eingang.js` Top-Level-Import).
+   - Bis dahin migriert der Boot selbst (`oeffneSpeicher` in `src/store/eingang.js`).
 6. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
 7. **Blueprint nachziehen, vorher nichts freigeben.** `render.yaml` nennt weiter `hermes-db`: Der
    naechste Sync setzt einen geleerten Wert von `DATABASE_POOLER_URL` wieder, und ist die alte
