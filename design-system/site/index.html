@@ -76,7 +76,7 @@
   .step__title { margin: 0 0 10px; font-size: 19px; font-weight: 600; color: #fff; }
   .step__text { margin: 0; font-size: 14.5px; line-height: 1.6; color: rgba(255,255,255,.74); }
 
-  .pricing { display: grid; grid-template-columns: repeat(2, minmax(0, 360px)); gap: 24px; justify-content: center; margin-top: 54px; }
+  .pricing { display: grid; grid-template-columns: repeat(3, minmax(0, 360px)); gap: 24px; justify-content: center; margin-top: 54px; }
   .plan { position: relative; background: rgba(19,51,92,.62); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 34px 30px; text-align: left; }
   .plan--featured { border-color: rgba(255,255,255,.28); box-shadow: 0 24px 60px -28px rgba(0,0,0,.6); }
   .plan__badge { position: absolute; top: 22px; right: 24px; background: #fff; color: #0a2245; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; padding: 5px 11px; border-radius: 999px; }
@@ -174,24 +174,35 @@
       <div class="pricing">
         <article class="plan">
           <h3 class="plan__name">Starter</h3>
-          <p class="plan__price">€4.99 <small>per month</small></p>
+          <p class="plan__price">€7.99 <small>per month</small></p>
           <ul class="plan__features">
-            <li class="plan__feature">30 minutes of calls per month</li>
+            <li class="plan__feature">20 minutes of calls per month</li>
             <li class="plan__feature">1 phone number</li>
-            <li class="plan__feature">Answer and summarise calls</li>
+            <li class="plan__feature">Incoming and outgoing calls</li>
             <li class="plan__feature">Call history in your area</li>
           </ul>
           <a class="btn plan__cta" href="#">Choose plan</a>
         </article>
         <article class="plan plan--featured">
           <span class="plan__badge">Popular</span>
-          <h3 class="plan__name">Business</h3>
-          <p class="plan__price">€9.99 <small>per month</small></p>
+          <h3 class="plan__name">Plus</h3>
+          <p class="plan__price">€14.99 <small>per month</small></p>
           <ul class="plan__features">
-            <li class="plan__feature">120 minutes of calls per month</li>
+            <li class="plan__feature">50 minutes of calls per month, 2.5× Starter</li>
             <li class="plan__feature">1 phone number</li>
-            <li class="plan__feature">Outgoing calls on your behalf</li>
-            <li class="plan__feature">Priority support</li>
+            <li class="plan__feature">Incoming and outgoing calls</li>
+            <li class="plan__feature">Call history in your area</li>
+          </ul>
+          <a class="btn plan__cta" href="#">Choose plan</a>
+        </article>
+        <article class="plan">
+          <h3 class="plan__name">Pro</h3>
+          <p class="plan__price">€27.99 <small>per month</small></p>
+          <ul class="plan__features">
+            <li class="plan__feature">100 minutes of calls per month, 5× Starter</li>
+            <li class="plan__feature">1 phone number</li>
+            <li class="plan__feature">Incoming and outgoing calls</li>
+            <li class="plan__feature">Call history in your area</li>
           </ul>
           <a class="btn plan__cta" href="#">Choose plan</a>
         </article>
