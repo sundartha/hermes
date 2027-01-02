@@ -19,8 +19,6 @@ import { macheLesefrist } from "./lesefrist.ts";
 
 import { macheKalenderSql } from "./kalender-sql.js";
 
-import { macheAusfallSql } from "./ausfall-sql.ts";
-
 export { BOOTSTRAP_TENANT_ID };
 export { macheSchreibstand } from "./schreibstand.ts";
 export { macheSpeicherSperre } from "./sperre.js";
@@ -39,15 +37,11 @@ export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const { anlegenAbwarten, lesefristMs } = macheLesefrist(config.store);
 
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, wache, schreibvorgaenge, schreibreihe }) {
-  const schreiber = schreibvorgaenge.laeufer(runner);
-
+export function makePgStore(runner, { prepareSchema = migrate, wache, schreibvorgaenge, schreibreihe }) {
   async function init(startRunner = runner) {
     wache.leeren();
     await startRunner.withClient((client) => mitStartFrist(client, () => aufbauen(client, prepareSchema)));
   }
-
-  const ausfallSql = macheAusfallSql({ runner, schreiber, fristMs: einstellungenFristMs });
 
   return {
     init,
@@ -58,8 +52,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
     newId: ops.newId,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
-
-    ausfallSql: () => ausfallSql,
   };
 }
 

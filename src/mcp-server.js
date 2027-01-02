@@ -2,7 +2,7 @@
 import "./process-guards.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { erzeugeTexte } from "./anrufe/eingang.ts";
+import { erzeugeTexte, makeSpeicherTexteErzeugt } from "./anrufe/eingang.ts";
 import { HERMES_SERVER_INFO, mcpServerOptions, registerTools } from "./mcp/eingang.ts";
 import { config, resolveGatewayUrl } from "./config.ts";
 
@@ -13,7 +13,7 @@ const serverOptions = mcpServerOptions({
 });
 const server = new McpServer(HERMES_SERVER_INFO, serverOptions);
 registerTools(server, {
-  texte: erzeugeTexte(),
+  texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
   uiHost: { enabled: config.tenancy.mcpUiEnabled },
 });
 const transport = new StdioServerTransport();

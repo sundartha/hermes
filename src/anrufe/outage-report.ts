@@ -6,25 +6,23 @@ import {
   bridgeStateOf,
   istOutboundElProfil,
   NUMBER_HOLD_REASON,
+  type Ausfallmarker,
   type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
+import type { Ausfallmarken } from "./ausfall-sql.ts";
 import { outageBucket, outageWindow, beurteileAusfall, alarmZeile, meldeErlaubt, OUTAGE_VERDICT } from "./outage-detection.ts";
 import type { AusfallAnruf, AusfallFenster, Zaehlweise } from "./outage-detection.ts";
 import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE, OUTBOUND_EL_OUTAGE_CODE } from "./outage-classes.ts";
 import { sendeVorfall } from "./alert-sms.ts";
 import { jetztMs } from "../utils/eingang.ts";
 
-type Speicher = unknown;
-type Audit = (event: string, actor: null, detail: string) => unknown;
-
-interface Marker {
-  code: string;
-  closedAt: string | null;
-  lastAttemptAt?: string | null;
-  reportedAt?: string | null;
+interface Speicher {
+  ausfall: Ausfallmarken;
 }
 
-interface HoldSpeicher {
+type Audit = (event: string, actor: null, detail: string) => unknown;
+
+interface HoldSpeicher extends Speicher {
   holdKandidaten: (grenze: { nowMs: number; maxAgeMs: number }) => Promise<Nummer[]>;
 }
 
@@ -48,49 +46,10 @@ export interface AlarmConfig {
   };
 }
 
-interface EinmalMarker {
-  lastAttemptAt: string;
-  reportedAt?: string | null;
-}
-
 type Handler = (kontext: Kontext & { schwellen: Schwellen }) => Promise<void>;
 
 type Schwellen = ReturnType<(typeof AUSFALL_KLASSE)[keyof typeof AUSFALL_KLASSE]["schwellen"]>;
 type Ausfallklasse = (typeof AUSFALL_KLASSE)[keyof typeof AUSFALL_KLASSE];
-
-interface Bereiche {
-  ausfall: {
-    alarmVersendet: (auftrag: { code: string; nowMs: number; channels: string[] }) => Promise<unknown>;
-    offenerMarker: (auftrag: { code: string }) => Promise<Marker | null | undefined>;
-    markerSchliessen: (auftrag: { code: string; nowMs: number }) => Promise<unknown>;
-    notizClaimen: (auftrag: { code: string; nowMs: number }) => Promise<unknown>;
-    sendeplatzReserviert: (auftrag: { bucket: string; nowMs: number }) => Promise<boolean>;
-    sendeplatzReservieren: (auftrag: {
-      bucket: string;
-      nowMs: number;
-      frei: (marker: Marker | null | undefined) => boolean;
-    }) => Promise<boolean>;
-    urteilClaimen: (auftrag: {
-      bucket: string;
-      nowMs: number;
-      windowMs: number;
-      beurteile: (eingabe: { calls: AusfallAnruf[]; marker: Marker | null | undefined }) => { urteil: string; zahlen: AusfallFenster };
-      istAlarm: (ergebnis: { urteil: string }) => boolean;
-    }) => Promise<{ urteil: string; zahlen: AusfallFenster }>;
-    offeneMarkerListe: () => Promise<Marker[]>;
-    anrufeImFenster: (fenster: { nowMs: number; windowMs: number }) => Promise<AusfallAnruf[]>;
-    selbsttestClaimen: (auftrag: {
-      bucket: string;
-      nowMs: number;
-      faellig: (marker: Marker | null | undefined) => boolean;
-    }) => Promise<boolean>;
-    holdEskalationClaimen: (auftrag: {
-      bucket: string;
-      nowMs: number;
-      frei: (marker: EinmalMarker | null | undefined) => boolean;
-    }) => Promise<boolean>;
-  };
-}
 
 interface Meldung {
   store: Speicher;
@@ -115,11 +74,6 @@ interface Sweep {
   entwarnungInArbeit?: Set<string>;
 }
 
-async function bereicheVon(store: Speicher): Promise<Bereiche> {
-  const { speicherBereiche } = await import("../store/eingang.js");
-  return speicherBereiche(store);
-}
-
 const AUDIT_ACTION = Object.freeze({
   [OUTAGE_VERDICT.FIRST]: "outage_detected",
   [OUTAGE_VERDICT.ALERT]: "outage_alert",
@@ -140,8 +94,7 @@ async function sendeUeberBetterStack({ store, config, code, zeile, nowMs }: {
     status: "alert",
     meldezeile: zeile,
   });
-  const bereiche = await bereicheVon(store);
-  await bereiche.ausfall.alarmVersendet({ code, nowMs, channels: angenommen ? ["better-stack"] : [] });
+  await store.ausfall.alarmVersendet({ code, nowMs, channels: angenommen ? ["better-stack"] : [] });
 }
 
 function ausfallZeile({ aktion, bucket, zahlen }: { aktion: string; bucket: string; zahlen: AusfallFenster }): string {
@@ -154,8 +107,7 @@ function meldeImLog({ aktion, zeile, audit }: Pick<Meldung, "aktion" | "zeile" |
 }
 
 export async function entwarne({ store, config, audit, bucket, aktion, zeile, nowMs }: Meldung): Promise<void> {
-  const bereiche = await bereicheVon(store);
-  const marker = await bereiche.ausfall.offenerMarker({ code: bucket });
+  const marker = await store.ausfall.offenerMarker({ code: bucket });
   if (!marker) return;
   meldeImLog({ aktion, zeile, audit });
   if (marker.lastAttemptAt) {
@@ -168,7 +120,7 @@ export async function entwarne({ store, config, audit, bucket, aktion, zeile, no
     });
     if (!angenommen) return;
   }
-  await bereiche.ausfall.markerSchliessen({ code: bucket, nowMs });
+  await store.ausfall.markerSchliessen({ code: bucket, nowMs });
 }
 
 async function schliesseVorfall({ bucket, zahlen, nowMs, store, config, audit }: Kontext): Promise<void> {
@@ -179,13 +131,11 @@ async function schliesseVorfall({ bucket, zahlen, nowMs, store, config, audit }:
 async function notiereErstbefund({ bucket, zahlen, nowMs, store, audit }: Kontext): Promise<void> {
   const aktion = AUDIT_ACTION[OUTAGE_VERDICT.FIRST];
   meldeImLog({ aktion, zeile: ausfallZeile({ aktion, bucket, zahlen }), audit });
-  const bereiche = await bereicheVon(store);
-  await bereiche.ausfall.notizClaimen({ code: bucket, nowMs });
+  await store.ausfall.notizClaimen({ code: bucket, nowMs });
 }
 
 export async function meldeBetreiberAlarm({ store, config, audit, bucket, aktion, zeile, nowMs }: Meldung): Promise<void> {
-  const bereiche = await bereicheVon(store);
-  if (!(await bereiche.ausfall.sendeplatzReserviert({ bucket, nowMs })))
+  if (!(await store.ausfall.sendeplatzReserviert({ bucket, nowMs })))
     throw new Error(`meldeBetreiberAlarm: Sendeplatz fuer ${bucket} nicht reserviert`);
   console.warn(`[outage] ${aktion} klasse=${bucket}`);
   audit(aktion, null, zeile);
@@ -195,12 +145,11 @@ export async function meldeBetreiberAlarm({ store, config, audit, bucket, aktion
 export async function meldeBetreiberNotiz({ store, audit, bucket, aktion, zeile, nowMs }: Omit<Meldung, "config">): Promise<void> {
   console.warn(`[outage] ${aktion} klasse=${bucket}`);
   audit(aktion, null, zeile);
-  const bereiche = await bereicheVon(store);
-  await bereiche.ausfall.notizClaimen({ code: bucket, nowMs });
+  await store.ausfall.notizClaimen({ code: bucket, nowMs });
 }
 
 function sendeplatzFrei({ marker, nowMs, config }: {
-  marker: Marker | null | undefined;
+  marker: Ausfallmarker | undefined;
   nowMs: number;
   config: AlarmConfig;
 }): boolean {
@@ -216,8 +165,7 @@ async function reserviereSendeplatz({ store, config, bucket, nowMs }: {
   bucket: string;
   nowMs: number;
 }): Promise<boolean> {
-  const bereiche = await bereicheVon(store);
-  return bereiche.ausfall.sendeplatzReservieren({
+  return store.ausfall.sendeplatzReservieren({
     bucket, nowMs, frei: (marker) => sendeplatzFrei({ marker, nowMs, config }),
   });
 }
@@ -231,18 +179,17 @@ export async function meldeVollBefund({ store, config, audit, messaging, mailer,
 }
 
 function einmaligeMeldungFrei({ marker, nowMs, retryMs }: {
-  marker: EinmalMarker | null | undefined;
+  marker: Ausfallmarker | undefined;
   nowMs: number;
   retryMs: number;
 }): boolean {
   if (!marker) return true;
-  return !marker.reportedAt && nowMs - Date.parse(marker.lastAttemptAt) >= retryMs;
+  return !marker.reportedAt && nowMs - Date.parse(String(marker.lastAttemptAt)) >= retryMs;
 }
 
 export async function meldeEinmal({ store, config, audit, messaging, mailer, bucket, aktion, zeile, nowMs }: Meldung): Promise<void> {
-  const bereiche = await bereicheVon(store);
   const retryMs = config.billing.outageAlertRetryMs;
-  const zuMelden = await bereiche.ausfall.holdEskalationClaimen({
+  const zuMelden = await store.ausfall.holdEskalationClaimen({
     bucket, nowMs, frei: (marker) => einmaligeMeldungFrei({ marker, nowMs, retryMs }),
   });
   if (!zuMelden) return;
@@ -286,9 +233,8 @@ async function claimVerdict({ store, bucket, schwellen, zaehlweise, nowMs }: {
   zaehlweise: Zaehlweise;
   nowMs: number;
 }): Promise<{ urteil: string; zahlen: AusfallFenster }> {
-  const bereiche = await bereicheVon(store);
   const { windowMs } = schwellen;
-  return bereiche.ausfall.urteilClaimen({
+  return store.ausfall.urteilClaimen({
     bucket,
     nowMs,
     windowMs,
@@ -331,8 +277,7 @@ async function urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, n
 }): Promise<boolean> {
   const { fehler } = outageWindow([call], { nowMs, windowMs: schwellen.windowMs, bucket, zaehlweise });
   if (fehler === 0) return false;
-  const bereiche = await bereicheVon(store);
-  const marker = await bereiche.ausfall.offenerMarker({ code: bucket });
+  const marker = await store.ausfall.offenerMarker({ code: bucket });
   return !!marker && !meldeErlaubt(marker, nowMs, schwellen);
 }
 
@@ -354,7 +299,7 @@ export async function reportSystematicOutage({ store, config, call, audit, messa
   }
 }
 
-function offeneAusfaelle(offeneMarker: Marker[], config: AlarmConfig): { marker: Marker; zaehlweise: Zaehlweise; schwellen: Schwellen }[] {
+function offeneAusfaelle(offeneMarker: Ausfallmarker[], config: AlarmConfig): { marker: Ausfallmarker; zaehlweise: Zaehlweise; schwellen: Schwellen }[] {
   return offeneMarker.flatMap((marker) => {
     const klasse = ausfallKlasseVonMarker(marker.code);
     return klasse === null ? [] : [{ marker, zaehlweise: klasse.zaehlweise, schwellen: klasse.schwellen(config) }];
@@ -362,11 +307,10 @@ function offeneAusfaelle(offeneMarker: Marker[], config: AlarmConfig): { marker:
 }
 
 export async function runOutageRecoverySweep({ store, config, audit, nowMs = jetztMs(), entwarnungInArbeit = new Set<string>() }: Sweep): Promise<void> {
-  const bereiche = await bereicheVon(store);
-  const ausfaelle = offeneAusfaelle(await bereiche.ausfall.offeneMarkerListe(), config);
+  const ausfaelle = offeneAusfaelle(await store.ausfall.offeneMarkerListe(), config);
   if (ausfaelle.length === 0) return;
   const groesstesFensterMs = Math.max(...ausfaelle.map(({ schwellen }) => schwellen.windowMs));
-  const calls = await bereiche.ausfall.anrufeImFenster({ nowMs, windowMs: groesstesFensterMs });
+  const calls = await store.ausfall.anrufeImFenster({ nowMs, windowMs: groesstesFensterMs });
   for (const { marker, zaehlweise, schwellen } of ausfaelle) {
     const fenster = outageWindow(calls, { nowMs, windowMs: schwellen.windowMs, bucket: marker.code, zaehlweise });
     const { urteil } = beurteileAusfall({ fenster, marker, schwellen, nowMs });
@@ -392,7 +336,7 @@ function ausfallKlasseVonMarker(code: string): Ausfallklasse | null {
   return istFehlergrundEimer(code) ? AUSFALL_KLASSE.OUTBOUND : null;
 }
 
-function selfTestFaellig(marker: Marker | null | undefined, nowMs: number, intervalMs: number): boolean {
+function selfTestFaellig(marker: Ausfallmarker | undefined, nowMs: number, intervalMs: number): boolean {
   if (intervalMs <= 0) return false;
   if (!marker?.lastAttemptAt) return true;
   return nowMs - Date.parse(marker.lastAttemptAt) >= intervalMs;
@@ -401,8 +345,7 @@ function selfTestFaellig(marker: Marker | null | undefined, nowMs: number, inter
 export async function runAlertChannelSelfTest({ store, config, audit, nowMs = jetztMs() }: Sweep): Promise<void> {
   try {
     const intervalMs = config.billing.outageAlertSelfTestIntervalMs;
-    const bereiche = await bereicheVon(store);
-    const faellig = await bereiche.ausfall.selbsttestClaimen({
+    const faellig = await store.ausfall.selbsttestClaimen({
       bucket: SELF_TEST_BUCKET,
       nowMs,
       faellig: (marker) => selfTestFaellig(marker, nowMs, intervalMs),

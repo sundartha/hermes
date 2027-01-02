@@ -1,16 +1,9 @@
-import { PLAN_CATALOG } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store/eingang.js";
+import { type Ausfallmarker, type Markerverwaltung, PLAN_CATALOG } from "../begriffe/eingang.ts";
 import { priceIdForPlan } from "./subscribe.ts";
 import { jetztMs } from "../utils/eingang.ts";
 
-interface Alert {
-  code: string;
-  closedAt: string | null;
-  lastSeenAt?: string | null;
-}
-
 interface Store {
-  withStoreLock: <Result>(fn: () => Result) => Promise<Result>;
+  ausfall: Markerverwaltung;
 }
 
 type Audit = (event: string, actor: null, detail: string) => unknown;
@@ -22,21 +15,6 @@ interface Config {
     stripeStarterPriceId: string;
     stripePlusPriceId: string;
     stripeBusinessPriceId: string;
-  };
-}
-
-interface Bereiche {
-  ausfall: {
-    beanspruchMarker: (auftrag: {
-      code: string;
-      nowMs: number;
-      istFaellig: (marker: Alert | null | undefined) => boolean;
-    }) => Promise<boolean>;
-    offeneMarkerListe: () => Promise<Alert[]>;
-    offeneMarkerSchliessen: (auftrag: {
-      istZuSchliessen: (code: string) => boolean;
-      nowMs: number;
-    }) => Promise<number>;
   };
 }
 
@@ -87,8 +65,6 @@ interface Melder {
   meldeVollBefund: (args: BefundArgs) => Promise<void>;
 }
 
-const bereicheVon: (store: Store) => Bereiche = speicherBereiche;
-
 const LOG_PREFIX = "[price-drift]";
 const BEFUND_PREFIX = "price-drift:";
 const LAUF_MARKER = "price-drift:lauf";
@@ -132,8 +108,7 @@ async function beanspruchen({
   nowMs: number;
   minIntervalMs: number;
 }): Promise<boolean> {
-  const bereiche = bereicheVon(store);
-  return bereiche.ausfall.beanspruchMarker({
+  return store.ausfall.beanspruchMarker({
     code: LAUF_MARKER,
     nowMs,
     istFaellig: (marker) => !(marker?.lastSeenAt && nowMs - Date.parse(marker.lastSeenAt) < minIntervalMs),
@@ -215,8 +190,7 @@ export async function schliesseMarker({
   istZuSchliessen: (code: string) => boolean;
   nowMs: number;
 }): Promise<number> {
-  const bereiche = bereicheVon(store);
-  return bereiche.ausfall.offeneMarkerSchliessen({ istZuSchliessen, nowMs });
+  return store.ausfall.offeneMarkerSchliessen({ istZuSchliessen, nowMs });
 }
 
 async function schliesseBehobene({
@@ -242,9 +216,8 @@ async function schliesseBehobene({
   audit(BEHOBEN_EVENT, null, `marker=${String(geschlossen)}`);
 }
 
-async function offeneUnbekanntSlots(store: Store): Promise<Alert[]> {
-  const bereiche = bereicheVon(store);
-  const offene = await bereiche.ausfall.offeneMarkerListe();
+async function offeneUnbekanntSlots(store: Store): Promise<Ausfallmarker[]> {
+  const offene = await store.ausfall.offeneMarkerListe();
   return offene.filter((alert) => istUnbekanntSlot(alert.code));
 }
 

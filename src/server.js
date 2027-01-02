@@ -201,7 +201,7 @@ const endCarrierCall = async (callId, gelesen) => {
   const auflegenWeg = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
   return auflegenWeg?.();
 };
-const texte = erzeugeTexte();
+const texte = erzeugeTexte(store.texteErzeugt);
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   store,
   texte,

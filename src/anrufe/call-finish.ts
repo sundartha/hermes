@@ -20,6 +20,7 @@ import { reportSystematicOutage } from "./outage-report.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { jetztDatum, messeAnrufEnde, messeWartezeit, MS_PER_SECOND, WARTESTRECKE } from "../utils/eingang.ts";
 import { maskiereLogText } from "../sperrdaten/eingang.ts";
+import type { Ausfallmarken } from "./ausfall-sql.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
 
@@ -58,6 +59,7 @@ interface Kundenstand {
 }
 
 interface Speicher {
+  ausfall: Ausfallmarken;
   purgeTranscript: (callId: string) => Promise<unknown>;
   transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
