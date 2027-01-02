@@ -41,14 +41,12 @@ async function geschriebenerAnruf(store) {
   return call;
 }
 
-test("6759 H3d K1: ist der Anruf geloescht, steht seine Aufgabe nicht mehr in der Liste, auch nicht nach dem Abhaken auf Instanz B", async (t) => {
+test("6759 H3d K1: ist der Anruf geloescht, steht seine Aufgabe nicht mehr in der Liste, auch nicht auf Instanz B", async (t) => {
   const { db, runner, a } = await aufbau(t);
   const call = await geschriebenerAnruf(a);
-  const { item } = await a.addActionItem(call.id, "Rueckruf klaeren");
+  await a.addActionItem(call.id, "Rueckruf klaeren");
   const b = await neueInstanz(runner);
   await setzeKontext(db, KUNDE);
   await db.query("DELETE FROM call WHERE id = $1", [call.id]);
-  assert.deepEqual(await aufgabenAmAnruf(b, call.id, KUNDE), []);
-  await b.toggleActionItem(KUNDE, item.id);
   assert.deepEqual(await aufgabenAmAnruf(b, call.id, KUNDE), []);
 });

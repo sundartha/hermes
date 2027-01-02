@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { gemeinsamerStart } from "../gemeinsam/gemeinsamer-start.js";
 import { anrufLesenDauertZuLange, anrufLesenWiederSchnell } from "../gemeinsam/lesefrist-ablaufen-lassen.js";
-import { FREMDER, KUNDE, mitRueckfragePaar } from "../gemeinsam/rueckfrage-paar.js";
+import { FRAGE, FREMDER, KUNDE, mitRueckfragePaar } from "../gemeinsam/rueckfrage-paar.js";
 import { verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { warteBis } from "../pg-helpers.js";
@@ -102,6 +103,28 @@ test("Lässt sich der Anruf während des Wartens nicht lesen, bekommt der Agent 
     } finally {
       await anrufLesenWiederSchnell(sql);
     }
+  });
+});
+
+const notierenDerAbfrage = (callId) => ({
+  tabelle: "call",
+  bei: "UPDATE",
+  wenn: `NEW.id = '${callId}' AND NEW.consult_polled_at_ms IS DISTINCT FROM OLD.consult_polled_at_ms`,
+});
+
+test("Lässt sich nicht notieren, dass der Auftraggeber nach Rückfragen fragt, bekommt er die offene Rückfrage trotzdem, und sie gilt als abgeholt", GRENZE, async (t) => {
+  const { a, b, sql } = paar;
+  await paar.mitAnruf(t, "call_kz_notieren", async (anruf) => {
+    const agent = anruf.agentFragt(a);
+    const { id } = await anruf.gestellteRueckfrage();
+    const stoerung = await stoereDatenbank(t, sql, notierenDerAbfrage(anruf.id));
+    const antwort = await anruf.abrufen(b);
+    await stoerung.beheben();
+    const { event, eventId, questions } = await antwort.json();
+    assert.deepEqual({ status: antwort.status, event, eventId, questions }, { status: 200, event: "consult", eventId: id, questions: [FRAGE] });
+    assert.match((await anruf.rueckfrage()).askDeliveredAt, ZEITPUNKT);
+    await anruf.antworte(a, id);
+    await agent;
   });
 });
 

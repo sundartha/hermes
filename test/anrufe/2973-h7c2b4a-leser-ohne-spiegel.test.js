@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -52,23 +51,20 @@ async function frageStatus(db, tenantId, callId) {
   return frage.status;
 }
 
-const abschluss = (store, callId) =>
-  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId);
-
-test("H7c2b4a-1: verwaisteSchliessen schliesst die offene Rueckfrage eines Anrufs, den nur die Datenbank kennt", async () => {
+test("H7c2b4a-1: expireOpenConsults schliesst die offene Rueckfrage eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, a, b } = await aufbau();
   const eigener = await anrufMitOffenerFrage(db, a, KUNDE);
   const fremder = await anrufMitOffenerFrage(db, a, FREMD);
-  await abschluss(b, eigener);
+  await b.expireOpenConsults(eigener);
   assert.equal(await frageStatus(db, KUNDE, eigener), "expired");
   assert.equal(await frageStatus(db, FREMD, fremder), "open");
 });
 
-test("H7c2b4a-2: verwaisteSchliessen wirft bei Lesefehler und schliesst nichts, nie als nicht gefunden", async (t) => {
+test("H7c2b4a-2: expireOpenConsults wirft bei Lesefehler und schliesst nichts, nie als nicht gefunden", async (t) => {
   const { db, a, b } = await aufbau();
   const callId = await anrufMitOffenerFrage(db, a, KUNDE);
   const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
-  await assert.rejects(abschluss(b, callId), { message: stoerung.meldung });
+  await assert.rejects(b.expireOpenConsults(callId), { message: stoerung.meldung });
   await stoerung.beheben();
   assert.equal(await frageStatus(db, KUNDE, callId), "open");
 });

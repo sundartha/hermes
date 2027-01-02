@@ -241,7 +241,7 @@ export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen } = {}) {
   const schreibstand = macheSchreibstand();
-  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, ...schreibstand, einstellungenFristMs });
+  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, ...schreibstand });
   speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
   const leseVerbindung = runner;

@@ -80,11 +80,6 @@ for (const [fall, name, quelltext] of [
     `${SPEICHER_SELBST_IMPORTIERT}export const lege = () => store.addActionItem("call_1", "Rückruf");\n`,
   ],
   [
-    "das Abhaken einer Aufgabe am selbst importierten Speicher",
-    "toggleActionItem",
-    `${SPEICHER_SELBST_IMPORTIERT}export const hake = () => store.toggleActionItem("kunde_1", "ai_1");\n`,
-  ],
-  [
     "das Anlegen einer Meldung am selbst importierten Speicher",
     "addNotification",
     `${SPEICHER_SELBST_IMPORTIERT}export const melde = () => store.addNotification("Anruf beendet", "Text", "call_1");\n`,

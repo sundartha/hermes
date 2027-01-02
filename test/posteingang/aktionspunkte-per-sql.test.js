@@ -1,13 +1,12 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn, warteBis } from "../pg-helpers.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
-const FREMDER_KUNDE = "t_fremd_aufgaben";
 const ZEITGRENZE_MS = 120_000;
 const WARTENDE_SQL = `SELECT count(DISTINCT pid)::int AS anzahl FROM pg_locks
   WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())`;
@@ -122,20 +121,6 @@ test("Instanz B liest den Aktionspunkt von Instanz A sofort, neueste zuerst, ohn
   assert.deepEqual(Object.keys(gelesen[0]).sort(), ["callId", "createdAt", "done", "id", "text", "type"]);
   assert.equal(gelesen[0].callId, callId);
   assert.equal(gelesen[0].done, false);
-});
-
-test("Ein fremder Kunde und eine unbekannte Kennung haken keine Aufgabe ab, der eigene Kunde schon", async () => {
-  const { a, b, db, callId } = await zweiInstanzen();
-  await legeMandantAn(a, FREMDER_KUNDE);
-  const { item } = await a.addActionItem(callId, "Unterlagen schicken", "todo");
-  const erledigt = async () => (await zeilen(db, callId)).map((zeile) => zeile.done);
-
-  assert.equal(await b.toggleActionItem(FREMDER_KUNDE, item.id), null);
-  assert.equal(await b.toggleActionItem(BOOTSTRAP_TENANT_ID, "ai_gibt_es_nicht"), null);
-  assert.deepEqual(await erledigt(), [false]);
-
-  assert.equal((await b.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id))?.id, item.id);
-  assert.deepEqual(await erledigt(), [true]);
 });
 
 test("Scheitert das Anlegen einer Aufgabe, kommt der Fehler an, keine Aufgabe bleibt stehen, und die naechste laesst sich anlegen", async (t) => {

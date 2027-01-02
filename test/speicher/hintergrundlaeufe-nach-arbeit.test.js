@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
+import { setzeAufgabeErledigt } from "../gemeinsam/aufgaben-am-anruf.js";
 import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
@@ -880,7 +881,7 @@ async function jetztBeendeterAnruf(welt, tenantId, art) {
 
 async function postfachAmAnruf(welt, call) {
   const { item } = await welt.store.addActionItem(call.id, "Rückruf vereinbaren", "todo");
-  await welt.store.toggleActionItem(call.tenantId, item.id);
+  await setzeAufgabeErledigt(welt.db, item.id, call.tenantId);
   await welt.store.addNotification("Anruf beendet", "Bitte ansehen", call.id);
 }
 

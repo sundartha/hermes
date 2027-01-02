@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_rueckfrage_kunde";
@@ -80,9 +79,6 @@ async function rueckfragenAufZeileSetzen(callId, rueckfragen) {
 
 const beantworte = (store, callId, eventId) =>
   store.answerConsult(callId, { eventId, facts: [ANTWORT_VON_B], nowMs: JETZT_MS, openMs: OFFEN_MS });
-
-const verwaisteSchliessen = (store, callId) =>
-  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId);
 
 async function fehlerVon(schreiben) {
   try {
@@ -176,10 +172,10 @@ const ABGELEHNTE_SCHREIBER = [
     schreibe: (store, callId) => beantworte(store, callId, "c0"),
   },
   {
-    name: "verwaisteSchliessen",
+    name: "expireOpenConsults",
     spalte: "consults",
     vorbereiten: (store, callId) => store.emitConsult(callId, ["Wie heisst der Hund?"]),
-    schreibe: (store, callId) => verwaisteSchliessen(store, callId),
+    schreibe: (store, callId) => store.expireOpenConsults(callId),
   },
 ];
 
