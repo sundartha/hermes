@@ -471,7 +471,9 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
      angeht (`connectionPool: pgbouncer`). Das startet die Datenbank neu, deshalb
      nur nach "Verbindungsverteiler einschalten" freigeben. Jede andere nicht
      freigeben, sondern klaeren.
-   - Jede Aenderung an `hermes-web`: nicht freigeben, sondern klaeren.
+   - Aenderungen an `hermes-web`: Erwartet sind nur die Regeln aus
+     "Weiterleitungen der Website einschalten". Jede andere nicht freigeben,
+     sondern klaeren.
 3. Nachsehen, ob es `~/.render/state/manual-env-vars/<Blueprint-ID>.json` gibt.
    Verlangt der Plan Werte von Hand, legt `create` diese Datei mit leeren Werten
    an, und `approve` uebernimmt leere Werte als leeren Text. Bei bestehenden
@@ -512,9 +514,10 @@ Gilt, sobald der Blueprint verbunden ist. Fuer die Produktion gilt
 3. Den Plan lesen. Bei `Hermes` ist nur erwartet, was dieser Diff zeigt, mit
    genau dem Wert aus der Datei:
    `git diff <Commit aus /healthz der Produktion> origin/master -- render.yaml`
-   Alles andere klaeren. Zeigt der Plan weniger als der Diff, ist das in Ordnung:
-   Dann steht der Wert schon bei Render. Zeigt der Plan `connectionPool` oder
-   `DATABASE_POOLER_URL`, schaltet die Freigabe den Verbindungsverteiler mit ein,
+   Bei `hermes-web` sind nur die Regeln aus "Weiterleitungen der Website
+   einschalten" erwartet. Alles andere klaeren. Zeigt der Plan weniger als
+   erwartet, ist das in Ordnung: Dann steht der Wert schon bei Render. Zeigt der
+   Plan `connectionPool` oder `DATABASE_POOLER_URL`, schaltet die Freigabe den Verbindungsverteiler mit ein,
    auch wenn es um einen anderen Wert geht: nur nach "Verbindungsverteiler
    einschalten" freigeben. Eilt der andere Wert, ihn bis dahin von Hand im
    Render-Dashboard setzen und ausliefern.
@@ -539,12 +542,16 @@ Blueprint fuer `hermes-staging`, `hermes-web-staging` und `hermes-ersatz`,
 damit eine Aenderung an Staging nie im Plan der Produktion landet. Anlegen:
 `render blueprints create --name hermes-staging --path render-staging.yaml --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
 
-Dann den Plan lesen. Erwartet sind genau zwei Aenderungen, bis der
-Verbindungsverteiler auf Staging laeuft: `connectionPool: pgbouncer` an der
-Datenbank `hermes-staging-db-last` und `DATABASE_POOLER_URL` an `hermes-staging`.
-Freigegeben werden sie nach "Verbindungsverteiler einschalten". Zeigt der Plan
-einen neuen Dienst, eine neue Datenbank oder irgendeine andere Aenderung, nicht
-freigeben, sondern klaeren: Render ordnet nach Namen zu, und eine neue Datenbank
+Dann den Plan lesen. Erwartet ist nur, was davon bei Render noch fehlt:
+
+- Verbindungsverteiler: `connectionPool: pgbouncer` an der Datenbank
+  `hermes-staging-db-last` und `DATABASE_POOLER_URL` an `hermes-staging`. Zeigt der
+  Plan eines davon, nur nach "Verbindungsverteiler einschalten" freigeben.
+- An `hermes-web-staging` die Regeln aus "Weiterleitungen der Website
+  einschalten".
+
+Zeigt der Plan einen neuen Dienst, eine neue Datenbank oder irgendeine andere
+Aenderung, nicht freigeben, sondern klaeren: Render ordnet nach Namen zu, und eine neue Datenbank
 kostet Geld. `manual-env-vars` pruefen wie in "Blueprint einmal
 verbinden", Schritt 3, `approve` erst nach geprueftem Plan, und der Plan verfaellt nach 24
 Stunden. Schritt 4 und 5 von dort gelten fuer Staging so:
@@ -560,10 +567,47 @@ Stunden. Schritt 4 und 5 von dort gelten fuer Staging so:
 - Die Gruppe im Dashboard nicht von Hand wechseln: Der Ablauf „Lasttest“ stellt
   um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl kein
   Lasttest laeuft, den Ablauf „staging“ auf `master` starten. Er stellt vor dem Bauen den Normalmodus her.
-- Vor jeder Freigabe muss der Plan bis auf die zwei Aenderungen fuer den
-  Verbindungsverteiler ohne geaenderte Werte sein. Weicht ein Wert
+- Vor jeder Freigabe muss der Plan bis auf die oben erwarteten Aenderungen ohne
+  geaenderte Werte sein. Weicht ein Wert
   ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
   Request nachziehen.
+
+### Weiterleitungen der Website einschalten
+
+Handschritt fuer Antonio, zuerst auf Staging, dann in der Produktion. Die Website
+leitet Adressen ohne Schraegstrich am Ende auf die mit Schraegstrich, zum Beispiel
+`/datenschutz` auf `/datenschutz/`. Der Merge schaltet das nicht ein.
+
+**Erwartet im Plan** an `hermes-web` und `hermes-web-staging`: neue Regeln unter
+`routes` mit `type: redirect`, die genau so in `render.yaml` oder
+`render-staging.yaml` stehen und deren Ziel die eigene Adresse mit Schraegstrich
+ist. Die Regeln `/app/*` und `/auth/*` von `hermes-web` bleiben unveraendert. Alles
+andere an den beiden Websites nicht freigeben, sondern klaeren.
+
+Es gibt zwei Wege:
+
+- **Mit Blueprint:** Staging nach "Blueprint fuer Staging", Produktion nach "Einen
+  Wert der Produktion aendern". Die Freigabe gilt fuer den ganzen Plan: Zeigt er
+  auch `connectionPool` oder `DATABASE_POOLER_URL`, startet sie die Datenbank neu.
+  Dann nur nach "Verbindungsverteiler einschalten" freigeben oder den zweiten Weg
+  nehmen.
+- **Von Hand:** Im Render-Dashboard bei der Website unter "Redirects/Rewrites" jede
+  fehlende Regel aus der Datei als "Redirect" eintragen. Das beruehrt weder
+  Datenbank noch Anrufe.
+
+Danach messen, zuerst auf Staging:
+
+- `curl -sSI https://hermes-web-staging.onrender.com/datenschutz`: 301 auf
+  `/datenschutz/`
+- `curl -sSI https://hermes-web-staging.onrender.com/datenschutz/`: 200, keine
+  Schleife
+
+Erst wenn beides stimmt, die Produktion einschalten und dasselbe auf
+`https://sundartha.com` messen. Stimmt es nicht, die neuen Regeln im
+Render-Dashboard loeschen und bis zu einem Pull Request, der sie aus der Datei
+nimmt, nichts freigeben.
+
+Quelle: https://render.com/docs/redirects-rewrites
 
 ## Verbindungsverteiler einschalten
 
@@ -601,7 +645,7 @@ und laufende Gespraeche koennen abbrechen.
    dem der Datenbank `hermes-staging-db-last` vergleichen. Sind sie verschieden,
    nicht freigeben: Dann benutzt Staging eine andere Datenbank.
 3. "Blueprint fuer Staging" gehen: beim ersten Mal anlegen, danach nur einen neuen
-   Plan holen. Freigeben, wenn der Plan nur die zwei dort genannten Aenderungen
+   Plan holen. Freigeben, wenn der Plan nur die dort erwarteten Aenderungen
    zeigt.
 4. Warten, bis die Datenbank wieder laeuft. Dann den Commit aus Schritt 1 im
    Render-Dashboard ausliefern, auch wenn der Sync schon ausgeliefert hat: Der
@@ -654,8 +698,10 @@ wieder freigegeben sind. Scheitert nach der Freigabe in Schritt 3 etwas, weiter 
    des Neustarts.
 3. "Einen Wert der Produktion aendern", Schritt 2 bis 5, gehen. An `hermes-db` darf
    der Plan nur `connectionPool` zeigen, an `Hermes` zusaetzlich
-   `DATABASE_POOLER_URL` aus dieser Datenbank. Zeigt er etwas anderes, nicht
-   freigeben und mit Schritt 6 die Anrufe wieder freigeben.
+   `DATABASE_POOLER_URL` aus dieser Datenbank, an `hermes-web` nur die Regeln aus
+   "Weiterleitungen der Website einschalten", und die erst, wenn sie auf Staging
+   gemessen sind. Zeigt er etwas anderes, nicht freigeben und mit Schritt 6 die
+   Anrufe wieder freigeben.
 4. Warten, bis die Datenbank wieder laeuft, und denselben Commit noch einmal
    ausliefern, wie auf Staging in Schritt 4.
 5. Den Befehl aus Staging, Schritt 5, in der Shell von `Hermes` ausfuehren. Nur die
