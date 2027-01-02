@@ -16,6 +16,7 @@
 //   Widerrufs-Route. Darum keine Menuepfade fremder Programme, dafuer beide Vorbehalte
 //   (laufender Anruf endet nicht, gespeicherte Daten bleiben).
 // Bewusst NICHT: Reaktionszeiten, Telefon, Formular, Preise - dafuer gibt es keinen Beleg.
+import Fliesstext from "./Fliesstext.astro";
 import { CANCEL_PAGE_PATH, LOGIN_URL } from "../../lib/routes.js";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
@@ -33,10 +34,10 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
 
 {de ? (
   <>
-<p class="doc-lead">
+<Fliesstext class="doc-lead" lang={lang}>
   Hermes wird von Sundartha angeboten. Wenn du Hilfe zu Hermes brauchst, schreib uns an{" "}
   <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
-</p>
+</Fliesstext>
 
 <div class="doc-block doc-themen">
   <div class="sheet__card">
@@ -44,10 +45,10 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">01</span>
       <span class="step__body">
         <span class="step__title">Hilfe bekommen</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Schreib an <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Geht es um einen
           bestimmten Anruf, nenne bitte Datum und Uhrzeit.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -55,7 +56,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">02</span>
       <span class="step__body">
         <span class="step__title">Deine Anrufe</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           <a href={LOGIN_URL}>Melde dich im Kundenbereich an</a>, um deine letzten Anrufe
           und, soweit vorhanden, jeweils eine Zusammenfassung zu sehen. Das Wortprotokoll
           eines Anrufs wird gelöscht, sobald die Zusammenfassung gespeichert ist,
@@ -66,7 +67,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
           wenige Minuten nach dem Ende; zusätzlich ist dort eine Aufbewahrung von einem
           Tag eingestellt. Gespräche aus der Zeit vor dieser Umstellung können dort noch
           liegen und werden auf Anfrage gelöscht — siehe unsere Datenschutzerklärung.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -74,12 +75,12 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">03</span>
       <span class="step__body">
         <span class="step__title">Hermes von ChatGPT oder Claude trennen</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Entferne den Hermes-Connector in den Connector- oder App-Einstellungen des
           KI-Assistenten, mit dem du ihn verbunden hast. Bitte beachte: Das beendet keinen
           Anruf, der gerade läuft, und löscht keine Daten, die wir gespeichert haben —
           siehe „Auskunft oder Löschung deiner Daten“ unten.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -87,7 +88,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">04</span>
       <span class="step__body">
         <span class="step__title">Auskunft oder Löschung deiner Daten</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Im Kundenbereich siehst du deine letzten Anrufe und, soweit vorhanden, ihre
           Zusammenfassungen; in unseren eigenen Systemen wird das Wortprotokoll nach dem
           Anruf höchstens 24 Stunden aufbewahrt, während der Anbieter unserer Gesprächs-Plattform
@@ -97,7 +98,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Abrechnungsunterlagen bewahren wir
           für die gesetzlichen Fristen auf. Die Einzelheiten stehen in unserer
           Datenschutzerklärung, unten verlinkt.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -105,11 +106,11 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">05</span>
       <span class="step__body">
         <span class="step__title">Vertrag kündigen</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Du kannst deinen Hermes-Vertrag im Kundenbereich oder per E-Mail kündigen.
           Unsere{" "}
           <a href={CANCEL_PAGE_PATH}>Kündigungsseite</a> erklärt beide Wege.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -117,12 +118,12 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">06</span>
       <span class="step__body">
         <span class="step__title">Rechtliches</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Unsere Rechtstexte:{" "}
           {legalLinks.map((link, index) => (
             <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
           ))}. Verbindlich ist jeweils die deutsche Fassung.
-        </span>
+        </Fliesstext>
       </span>
     </span>
   </div>
@@ -130,10 +131,10 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
   </>
 ) : (
   <>
-<p class="doc-lead">
+<Fliesstext class="doc-lead" lang={lang}>
   Hermes is provided by Sundartha. If you need help with Hermes, email us at{" "}
   <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
-</p>
+</Fliesstext>
 
 <div class="doc-block doc-themen">
   <div class="sheet__card">
@@ -141,10 +142,10 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">01</span>
       <span class="step__body">
         <span class="step__title">Get help</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. If your question is about
           a specific call, include its date and time.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -152,7 +153,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">02</span>
       <span class="step__body">
         <span class="step__title">Your calls</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           <a href={LOGIN_URL}>Sign in to your customer area</a> to see your recent calls
           and, where available, a summary of each. The transcript of a call is deleted as
           soon as its summary is saved, at the latest 24 hours after the call ends.
@@ -163,7 +164,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
           read, usually a few minutes after the call ends; in addition, a retention
           period of one day is set there. Conversations from before this change may
           still be stored there and are deleted on request — see our privacy policy.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -171,12 +172,12 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">03</span>
       <span class="step__body">
         <span class="step__title">Disconnect Hermes from ChatGPT or Claude</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Remove the Hermes connector in the connector or app settings of the AI
           assistant you connected it to. Please note: this does not end a call that is
           already in progress, and it does not delete any data we have stored — see
           “Access or delete your data” below.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -184,7 +185,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">04</span>
       <span class="step__body">
         <span class="step__title">Access or delete your data</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           In your customer area you can view your recent calls and, where available,
           their summaries; transcripts are kept in our own systems no longer than 24 hours after the call,
           while our voice platform provider stores conversations separately
@@ -193,7 +194,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Billing
           records are kept for the statutory retention periods. The details are in our
           privacy policy, linked below.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -201,10 +202,10 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">05</span>
       <span class="step__body">
         <span class="step__title">Cancel your contract</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           You can cancel your Hermes contract in your customer area or by email. Our{" "}
           <a href={CANCEL_PAGE_PATH}>cancellation page</a> explains both ways.
-        </span>
+        </Fliesstext>
       </span>
     </span>
     <span class="rule" aria-hidden="true"></span>
@@ -212,12 +213,12 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
       <span class="step__num">06</span>
       <span class="step__body">
         <span class="step__title">Legal</span>
-        <span class="step__text">
+        <Fliesstext tag="span" class="step__text" lang={lang}>
           Our legal documents:{" "}
           {legalLinks.map((link, index) => (
             <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
           ))}. The binding versions of our legal documents are in German.
-        </span>
+        </Fliesstext>
       </span>
     </span>
   </div>
