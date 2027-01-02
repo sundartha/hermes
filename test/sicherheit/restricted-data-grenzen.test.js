@@ -140,6 +140,21 @@ const MASKEN_TABELLE = [
   ["Beschriftung im Kennwort wird mit verdeckt", "password: PIN:1234", "password: [restricted-credential]"],
   ["Schlüssel nach „lautet“ und Anführungszeichen wird ganz verdeckt", `Das Passwort lautet "${PEM}`, 'Das Passwort lautet "[restricted-credential]'],
   ["Schlüssel nach Doppelpunkt und Anführungszeichen wird ganz verdeckt", `Passwort: "${PEM}`, 'Passwort: "[restricted-credential]'],
+  ["PIN in zwei Zifferngruppen wird ganz verdeckt, der Satz dahinter bleibt lesbar", "Die PIN 12 34 gilt ab morgen", "Die PIN [restricted-credential] gilt ab morgen"],
+  ["PIN in zwei Zifferngruppen am Textende wird ganz verdeckt", "PIN 12 34", "PIN [restricted-credential]"],
+  ["PIN in zwei Zifferngruppen nach Doppelpunkt wird ganz verdeckt", "PIN: 12 34", "PIN: [restricted-credential]"],
+  ["PIN aus einzelnen Ziffern mit Leerzeichen wird ganz verdeckt", "PIN: 1 2 3 4.", "PIN: [restricted-credential]"],
+  ["PIN mit Bindestrich hinter der Beschriftung wird verdeckt", "PIN-1234", "PIN-[restricted-credential]"],
+  ["PIN mit Bindestrich zwischen den Ziffern wird ganz verdeckt, der Satz dahinter bleibt lesbar", "PIN ist 12-34, danke", "PIN ist [restricted-credential] danke"],
+  ["TAN in zwei Vierergruppen wird ganz verdeckt, nicht nur die erste Gruppe", "TAN: 1234 5678", "TAN: [restricted-credential]"],
+  ["Gültigkeitsdauer in Stunden hinter PIN bleibt lesbar", "PIN 24 Stunden gültig", "PIN 24 Stunden gültig"],
+  ["Datum, ab dem eine PIN gilt, bleibt lesbar", "PIN gilt ab 01.02.2027", "PIN gilt ab 01.02.2027"],
+  ["kurze Zifferngruppen hinter dem Nachnamen Tan bleiben lesbar", "Frau Tan 12 34", "Frau Tan 12 34"],
+  ["PIN in zwei Zifferngruppen direkt vor einer Kartennummer wird verdeckt", "PIN: 12 34 378282246310005", "PIN: [restricted-credential] ****0005"],
+  ["PIN am Stück direkt vor einer Kartennummer wird verdeckt", "PIN: 1234 378282246310005", "PIN: [restricted-credential] ****0005"],
+  ["PIN vor einem Wort, an dem eine Kartennummer hängt, wird verdeckt", "PIN 5678 12ab-378282246310005", "PIN [restricted-credential] 12ab-****0005"],
+  ["Datum direkt hinter der PIN bleibt lesbar", "PIN 1234 24.12.2026", "PIN [restricted-credential] 24.12.2026"],
+  ["PIN mit angehängten Buchstaben wird ganz verdeckt", "PIN: 1234abc", "PIN: [restricted-credential]"],
 ];
 
 for (const [name, text, erwartet] of MASKEN_TABELLE) {
@@ -175,6 +190,11 @@ const FELD_TABELLE = [
   ["Auftrag wird abgelehnt: „pin number“", { objective: "the pin number is 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
   ["Auftrag wird abgelehnt: Geheimzahl", { objective: "Die Geheimzahl ist 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
   ["Auftrag wird abgelehnt: Passwort mit „lautet“", { objective: "das Passwort lautet Sommer2027" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN in zwei Zifferngruppen", { objective: "PIN 12 34" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN in zwei Zifferngruppen nach Doppelpunkt", { objective: "PIN: 12 34" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN aus einzelnen Ziffern mit Leerzeichen", { objective: "PIN: 1 2 3 4." }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN mit Bindestrich zwischen den Ziffern", { objective: "PIN ist 12-34, danke" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN mit Bindestrich hinter der Beschriftung", { objective: "PIN-1234" }, ZUGANGSDATEN_IM_AUFTRAG],
 ];
 
 for (const [name, wert, erwartet] of FELD_TABELLE) {
