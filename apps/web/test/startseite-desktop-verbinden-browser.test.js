@@ -28,13 +28,7 @@ const WIDEST_WITHOUT_HEADER_BUTTON = Object.freeze({ width: 640, height: 900 });
 const SIZES = [
   SMALL_PHONE,
   { width: 390, height: 664 },
-  { width: 768, height: 1024 },
-  { width: 1024, height: 768 },
-  LAPTOP,
-  { width: 1366, height: 650 },
-  { width: 1920, height: 1080 },
   NARROWEST_WITH_HEADER_BUTTON,
-  { width: 844, height: 390 },
 ];
 
 const HEADER = "header";

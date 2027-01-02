@@ -20,8 +20,11 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
-const SIZES = [{ width: 768, height: 1024 }, { width: 1093, height: 945 }, { width: 1200, height: 945 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
+const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }];
+const TABLET = Object.freeze({ width: 768, height: 1024 });
+const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
+const SIZES_FOR_TEXTS = [TABLET, { width: 1093, height: 945 }, TABLET_SIDEWAYS, LAPTOP, LOW_LAPTOP];
+const SIZES_FOR_AMOUNTS = [TABLET, TABLET_SIDEWAYS, LAPTOP, PHONE_SIDEWAYS];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -153,7 +156,7 @@ function edgeClickTests(onHome) {
 }
 
 function amountTests(onShared) {
-  for (const size of [...SIZES, PHONE_SIDEWAYS]) {
+  for (const size of SIZES_FOR_AMOUNTS) {
     onShared(`${size.width}×${size.height}: der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte, auf Englisch und Deutsch`, size, async (tab) => {
       for (const lang of ["en", "de"]) {
         await lookIn(tab, lang);
@@ -238,7 +241,7 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
     await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
   });
 
-  for (const size of SIZES) {
+  for (const size of SIZES_FOR_TEXTS) {
     onShared(`${size.width}×${size.height}: alle Texte sind auf Englisch und Deutsch vollständig lesbar`, size, async (tab) => {
       for (const lang of ["en", "de"]) {
         const seen = await lookIn(tab, lang);

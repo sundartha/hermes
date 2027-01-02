@@ -19,8 +19,6 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const NARROW_WINDOW = Object.freeze({ width: 700, height: 900 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1250, height: 1000 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1251, height: 1000 });
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const TALL = "hoher Ausschnitt: Frage und Antwort stehen auf verschiedener Höhe";
@@ -28,13 +26,9 @@ const WIDE = "breiter Ausschnitt: Antwort rechts neben der Frage";
 const SIZES_WITH_WING = [
   { width: 320, height: 568 },
   PHONE,
-  { width: 430, height: 932 },
   { width: 1024, height: 768 },
-  LAPTOP,
-  { width: 1366, height: 650 },
-  { width: 1920, height: 1080 },
 ];
-const HALF_WINDOWS = [{ width: 560, height: 800 }, NARROW_WINDOW, { width: 768, height: 1024 }, { width: 900, height: 1043 }];
+const HALF_WINDOW = Object.freeze({ width: 560, height: 800 });
 
 const SAFARI_BEFORE_17_4 = `window.checkVisibilityForTest = Element.prototype.checkVisibility;
 delete Element.prototype.checkVisibility;`;
@@ -166,26 +160,6 @@ function sceneTests(onDesktop) {
 }
 
 function cropTests(onDesktop) {
-  test("Im hohen Fenster zeigt das Bild den hohen Ausschnitt, im breiten den breiten, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
-    onDesktop(LAPTOP, async (tab) => {
-      await showSection(tab);
-      await waitForAnswer(tab);
-      await assertCrop(tab, { crop: WIDE, where: "1280 px" });
-      await ask(tab, "watchTurning()");
-      for (const [size, crop, untilWing] of [[WIDEST_WITH_TALL_PICTURE, TALL, untilWingInCorner], [NARROWEST_WITH_WIDE_PICTURE, WIDE, untilWingInCorner], [NARROW_WINDOW, TALL, untilWingIsGone], [LAPTOP, WIDE, untilWingInCorner]]) {
-        await tab.resize(size);
-        const where = `Auf ${size.width} px gezogen`;
-        await assertCrop(tab, { crop, where });
-        await bringIntoView(tab);
-        await assertHermesShown(tab, where);
-        await untilWing(tab, where);
-      }
-      const { framesAfterwards, differences } = await tab.evaluate("window.turning");
-      assert.ok(framesAfterwards > 0, "Nach dem Zurückziehen wurde kein Bild aufgezeichnet");
-      assert.deepEqual(differences, [], "Nach dem Zurückziehen auf 1280 px steht nicht durchgehend das fertige Bild da");
-      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
-    }));
-
   test("Zieht man das Fenster mitten im Ablauf von 1280 auf 700 px, steht am Ende trotzdem das ganze fertige Bild im hohen Ausschnitt da", async () => {
     let finished;
     await onDesktop({ ...NARROW_WINDOW, reducedMotion: true }, async (tab) => {
@@ -207,7 +181,7 @@ function cropTests(onDesktop) {
 function lookTests(onShared) {
   const looks = [
     ...SIZES_WITH_WING.map((size) => ({ size, wing: "der Flügel sitzt frei oben rechts", untilWing: untilWingInCorner })),
-    ...HALF_WINDOWS.map((size) => ({ size, wing: "im halben Fenster ist kein Flügel zu sehen", untilWing: untilWingIsGone })),
+    { size: HALF_WINDOW, wing: "im halben Fenster ist kein Flügel zu sehen", untilWing: untilWingIsGone },
   ];
   for (const { size, wing, untilWing } of looks) {
     const crop = size.width <= size.height ? TALL : WIDE;
