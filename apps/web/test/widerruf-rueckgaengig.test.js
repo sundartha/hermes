@@ -472,13 +472,13 @@ onEachPage("Wählt jemand in einem anderen Tab Englisch, bleibt die offene deuts
   });
 });
 
-onEachPage("Ohne JavaScript nennt die Seite kontakt@sundartha.com, weil der Knopf dann nichts tun kann", async (withPage, { langWithoutScripts }) => {
+onEachPage("Ohne JavaScript sagt die Seite, dass sie JavaScript braucht, und nennt kontakt@sundartha.com", async (withPage, { langWithoutScripts }) => {
   await withPage((page) => {
     assert.ok(shownContacts(page).length > 0, "ohne JavaScript steht die Kontaktadresse nicht da");
-    const texts = page.main.textContent;
-    assert.match(texts, /JavaScript/, "die Seite sagt nicht, dass sie JavaScript braucht");
+    const hint = textOf(page.window, page.main.querySelector("noscript p"));
+    assert.equal(hint, "This page needs JavaScript for that. Otherwise write to us at kontakt@sundartha.com.");
     assert.equal(page.document.documentElement.lang, langWithoutScripts);
-    assert.doesNotMatch(texts, OTHER_LANGUAGE[langWithoutScripts], "ohne JavaScript steht Text in der anderen Sprache da");
+    assert.doesNotMatch(page.text(), OTHER_LANGUAGE[langWithoutScripts], "ohne JavaScript steht Text in der anderen Sprache da");
   }, { scripts: false });
 });
 

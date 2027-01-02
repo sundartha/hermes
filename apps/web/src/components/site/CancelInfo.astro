@@ -8,6 +8,7 @@
 // Formular vom 2026-10-01 ist wieder entfernt). Der Knopf fuehrt ueber CANCEL_URL
 // direkt zur Kuendigungs-Bestaetigung im Dashboard, nach dem Login falls noetig
 // (lib/window-intent.js). Rechtsrisiko Login-Pflicht: s. PLAN-SECURITY.md PUBLIC-CANCEL.
+import Fliesstext from "./Fliesstext.astro";
 import { CANCEL_URL } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 
@@ -17,21 +18,21 @@ const en = lang === "en";
 ---
 
 {en ? (
-  <p class="doc-lead">
+  <Fliesstext class="doc-lead" lang={lang}>
     You can cancel your Hermes contract at any time — in your customer area or
     informally by email. The cancellation takes effect at the end of the current
     billing period; until then, your assistant remains available as usual.
     When the contract ends, we release your Hermes number. If your phone forwards
     calls to it, switch the forwarding off before then.
-  </p>
+  </Fliesstext>
 ) : (
-  <p class="doc-lead">
+  <Fliesstext class="doc-lead" lang={lang}>
     Du kannst deinen Hermes-Vertrag jederzeit kündigen — über deinen Kundenbereich oder
     formlos per E-Mail. Die Kündigung wirkt zum Ende des laufenden
     Abrechnungszeitraums; bis dahin bleibt dein Assistent wie gewohnt erreichbar.
     Mit dem Vertragsende geben wir deine Hermes-Nummer frei. Leitest du dein Handy
     auf sie um, schalte die Umleitung vorher aus.
-  </p>
+  </Fliesstext>
 )}
 
 <div class="doc-block doc-steps">
@@ -42,22 +43,22 @@ const en = lang === "en";
         {en ? (
           <>
             <span class="step__title">In your customer area</span>
-            <span class="step__text">
+            <Fliesstext tag="span" class="step__text" lang={lang}>
               The button takes you straight to the cancellation in your customer
               area — after signing in, if needed. After a short confirmation — showing
               the exact date on which the cancellation takes effect — your contract is
               cancelled.
-            </span>
+            </Fliesstext>
             <a class="btn-solid step__action" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL_EN}</a>
           </>
         ) : (
           <>
             <span class="step__title">Im Kundenbereich</span>
-            <span class="step__text">
+            <Fliesstext tag="span" class="step__text" lang={lang}>
               Der Knopf führt dich direkt zur Kündigung in deinem Kundenbereich —
               falls nötig, nach der Anmeldung. Nach einer kurzen Bestätigung — mit dem
               genauen Termin, zu dem die Kündigung wirkt — ist der Vertrag gekündigt.
-            </span>
+            </Fliesstext>
             <a class="btn-solid step__action" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL}</a>
           </>
         )}
@@ -70,19 +71,19 @@ const en = lang === "en";
         {en ? (
           <>
             <span class="step__title">Informally by email</span>
-            <span class="step__text">
+            <Fliesstext tag="span" class="step__text" lang={lang}>
               Alternatively, an email to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> is
               enough — no sign-in needed. We confirm the cancellation and the date on which
               it takes effect.
-            </span>
+            </Fliesstext>
           </>
         ) : (
           <>
             <span class="step__title">Formlos per E-Mail</span>
-            <span class="step__text">
+            <Fliesstext tag="span" class="step__text" lang={lang}>
               Alternativ genügt eine E-Mail an <a href={`mailto:${CONTACT}`}>{CONTACT}</a> —
               ganz ohne Anmeldung. Wir bestätigen die Kündigung und den Termin, zu dem sie wirkt.
-            </span>
+            </Fliesstext>
           </>
         )}
       </span>

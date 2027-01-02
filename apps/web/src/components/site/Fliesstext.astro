@@ -1,0 +1,12 @@
+---
+// Ein Absatz im Blocksatz: lange Wörter und Mailadressen können umbrechen, ein kurzes letztes Wort steht nicht allein.
+// Die Rechtstexte behalten für das Satzende ihre eigene Regel (RechtstextZeile.astro), damit sie umbrechen wie bisher.
+// Hier sind die Spalten schmaler, mit ihr stünde auf /kuendigen „aus.“ allein.
+// lang: Sprache des Textes. Beim Kopieren stellt scripts/wortlaut-kopieren.js den Wortlaut wieder her.
+import { ruhigerFliesstext } from "../../lib/fliesstext.js";
+
+const { tag: Element = "p", lang, ...rest } = Astro.props;
+const html = ruhigerFliesstext(await Astro.slots.render("default"), lang, rest.class === "doc-lead");
+---
+
+<Element {...rest} set:html={html} />

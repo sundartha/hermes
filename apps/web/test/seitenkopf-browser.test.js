@@ -82,10 +82,12 @@ const WITHDRAWAL_FIELDS = {
 const SENTENCE_BESIDE_BUTTON = [
   { path: "/widerruf/rueckgaengig", browserLanguage: "de-DE", button: "Widerruf rückgängig machen" },
   { path: "/widerruf/rueckgaengig", browserLanguage: "en-US", button: "Undo withdrawal" },
-  { path: UNKNOWN_ADDRESS, browserLanguage: "de-DE", button: "Zur Startseite" },
-  { path: UNKNOWN_ADDRESS, browserLanguage: "en-US", button: "To the homepage" },
 ];
 
+const UNKNOWN_ADDRESS_BUTTONS = [
+  { browserLanguage: "de-DE", button: "Zur Startseite" },
+  { browserLanguage: "en-US", button: "To the homepage" },
+];
 const WITHDRAW = { path: "/widerruf", button: "Widerruf bestätigen", sending: "Dein Widerruf wird gesendet …" };
 const UNDO = { path: "/widerruf/rueckgaengig#schluessel=41.erfunden", button: "Widerruf rückgängig machen", sending: "Deine Anfrage wird gesendet …" };
 const TYPED = ["Erika Beispiel", "Hermes Starter", "erika@example.com"];
@@ -300,6 +302,16 @@ function sizeTests(onResized, { opened, motif, heading, goldenLine }) {
 }
 
 function wideTests(onResized) {
+  for (const { browserLanguage, button: label } of UNKNOWN_ADDRESS_BUTTONS) {
+    for (const size of WIDE_SIZES) {
+      onResized(`Auf ${UNKNOWN_ADDRESS} bei ${size.width} × ${size.height}, Browser spricht ${browserLanguage}, steht „${label}“ unter den Sätzen`, { path: UNKNOWN_ADDRESS, browserLanguage, situation: QUESTION_ANSWERED, size }, async (tab) => {
+        const { blocks: [sentence], buttons } = await tab.evaluate(CONTENT_PLACES);
+        const button = buttons.find(({ text }) => text === label);
+        assert.ok(!isBeside(sentence, button) && isOnSameLine(button.left, sentence.left), `„${label}“ (${sidesOf(button)}) steht nicht unter „${sentence.text}“ (${sidesOf(sentence)})`);
+      });
+    }
+  }
+
   for (const { browserLanguage } of LANGUAGES) {
     for (const size of WIDE_SIZES) {
       const at = `bei ${size.width} × ${size.height}, Browser spricht ${browserLanguage},`;

@@ -1,6 +1,7 @@
 ---
 // Seite für unbekannte Adressen. Texte: lib/texte/unterseiten.js.
 import Unterseite from "../layouts/Unterseite.astro";
+import Saetze from "../components/site/Saetze.astro";
 import { t } from "../lib/i18n.js";
 ---
 
@@ -14,6 +15,9 @@ import { t } from "../lib/i18n.js";
   motiv="alexander"
 >
   <h1 slot="titel" data-i18n="nichtGefunden.ueberschrift">{t("nichtGefunden.ueberschrift", "en")}</h1>
-  <p class="doc-lead" data-i18n="nichtGefunden.text">{t("nichtGefunden.text", "en")}</p>
-  <p class="doc-actions"><a class="btn-solid" href="/" data-i18n="nichtGefunden.startseite">{t("nichtGefunden.startseite", "en")}</a></p>
+  <div class="doc-untereinander">
+    <Saetze class="doc-lead" schluessel="nichtGefunden.text" />
+    <Saetze schluessel="nichtGefunden.weg" />
+    <p class="doc-actions"><a class="btn-solid" href="/" data-i18n="nichtGefunden.startseite">{t("nichtGefunden.startseite", "en")}</a></p>
+  </div>
 </Unterseite>
