@@ -227,3 +227,22 @@ test("IEL-B4-14: ein eingehender Anruf bleibt aktiv, bis ElevenLabs das Gespraec
   assert.equal(call.endedAt, fertigGemeldetUm);
   assert.deepEqual(harness.gebucht, [23]);
 });
+
+test("Holt Hermes ein fertiges Gespraech erst nach der Hoechstdauer ab, endet der eingehende Anruf regulaer und bucht nur bis zur Hoechstdauer", { timeout: ZEITGRENZE_MS }, async () => {
+  const state = ops.makeDefaultState();
+  const call = seedInboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S });
+  call.maxDurationS = 600;
+  const harness = baueHarness(state);
+  const gespraech = { ...INBOUND_DONE, metadata: { ...INBOUND_DONE.metadata, call_duration_secs: 600 } };
+  const anbieter = makeAnbieter(async () => okAntwort(gespraech));
+
+  await mitAnbieter({ state, anbieter }, async () => {
+    await harness.einLauf(call.id);
+    await offeneArbeitAbwarten();
+  });
+
+  assert.deepEqual(
+    { status: call.status, grund: call.failureReason, gebuchteMinuten: harness.gebucht },
+    { status: "completed", grund: null, gebuchteMinuten: [10] },
+  );
+});
