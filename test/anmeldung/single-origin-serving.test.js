@@ -21,18 +21,28 @@ fs.writeFileSync(
   "<!doctype html><title>App-Fixture</title>",
 );
 
+for (const [ordner, titel] of [
+  ["impressum", "Impressum-Fixture"],
+  ["agb", "AGB-Fixture"],
+]) {
+  fs.mkdirSync(path.join(WEB_DIST, ordner));
+  fs.writeFileSync(path.join(WEB_DIST, ordner, "index.html"), `<!doctype html><title>${titel}</title>`);
+}
+
 let absolut;
 let relativ;
+let produktion;
 
 before(async () => {
-  [absolut, relativ] = await Promise.all([
+  [absolut, relativ, produktion] = await Promise.all([
     starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST, DASHBOARD_PASSWORD: "test-geheim" } }),
     starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: path.relative(ROOT, WEB_DIST) } }),
+    starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST, PUBLIC_URL: "https://app.sundartha.com" } }),
   ]);
 });
 
 after(async () => {
-  await Promise.all([absolut?.stop(), relativ?.stop()]);
+  await Promise.all([absolut?.stop(), relativ?.stop(), produktion?.stop()]);
   fs.rmSync(WEB_DIST, { recursive: true, force: true });
 });
 
@@ -82,5 +92,31 @@ for (const [fall, server, pfad] of [
     const res = await abrufMitFrist(`${server().localUrl}${pfad}`);
     assert.equal(res.status, 200);
     assert.match(await res.text(), /App-Fixture/);
+  });
+}
+
+for (const [methode, pfad, ziel] of [
+  ["GET", "/impressum", "https://sundartha.com/impressum/"],
+  ["HEAD", "/impressum", "https://sundartha.com/impressum/"],
+  ["GET", "/?utm_source=x", "https://sundartha.com/?utm_source=x"],
+]) {
+  test(`In der Produktion leitet ${methode} ${pfad} in einem Schritt dauerhaft auf ${ziel}, höchstens eine Stunde zwischengespeichert`, async () => {
+    const res = await abrufMitFrist(`${produktion.localUrl}${pfad}`, { method: methode, redirect: "manual" });
+    assert.deepEqual(
+      { status: res.status, ziel: res.headers.get("location"), zwischenspeicher: res.headers.get("cache-control") },
+      { status: 301, ziel, zwischenspeicher: "public, max-age=3600" },
+    );
+  });
+}
+
+for (const [fall, server, pfad, inhalt] of [
+  ["In der Produktion bleiben die AGB", () => produktion, "/agb/", /AGB-Fixture/],
+  ["In der Produktion bleibt der Kundenbereich", () => produktion, "/app/", /App-Fixture/],
+  ["Außerhalb der Produktion bleibt das Impressum", () => absolut, "/impressum/", /Impressum-Fixture/],
+]) {
+  test(`${fall} unter ${pfad} auf dem eigenen Server abrufbar`, async () => {
+    const res = await abrufMitFrist(`${server().localUrl}${pfad}`, { redirect: "manual" });
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), inhalt);
   });
 }

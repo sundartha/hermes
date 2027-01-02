@@ -13,6 +13,9 @@ VERBINDUNGSLIMIT_S=10
 KENNUNG="hermes-probe-auth"
 OPENAI_PFAD="/.well-known/openai-apps-challenge"
 OPENAI_TOKEN_GESETZT="${OPENAI_TOKEN_GESETZT:-nein}"
+STARTSEITE_PFAD="/"
+STARTSEITE_ZIEL="https://sundartha.com/"
+STARTSEITE_UMGELEITET="${STARTSEITE_UMGELEITET:-nein}"
 
 EXIT_ABWEICHUNG=1
 EXIT_ABBRUCH=2
@@ -119,8 +122,9 @@ abbruch() {
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
   echo "Aufruf: $0 <basis-url> <erwarteter-commit> [$MODUS_NACH_P7|$MODUS_IST_AUFNAHME]" >&2
-  echo "  Beispiel: OPENAI_TOKEN_GESETZT=ja $0 https://app.sundartha.com a1b2c3d $MODUS_NACH_P7" >&2
+  echo "  Beispiel: OPENAI_TOKEN_GESETZT=ja STARTSEITE_UMGELEITET=ja $0 https://app.sundartha.com a1b2c3d $MODUS_NACH_P7" >&2
   echo "  OPENAI_TOKEN_GESETZT=ja|nein (Vorgabe nein): ob die Umgebung das OpenAI-Token ausliefert, in der Produktion ja" >&2
+  echo "  STARTSEITE_UMGELEITET=ja|nein (Vorgabe nein): ob GET / mit 301 auf sundartha.com leitet, in der Produktion ja" >&2
   exit "$EXIT_ABBRUCH"
 fi
 
@@ -135,6 +139,10 @@ esac
 case "$OPENAI_TOKEN_GESETZT" in
   ja | nein) ;;
   *) abbruch "unbekannter Wert '$OPENAI_TOKEN_GESETZT' fuer OPENAI_TOKEN_GESETZT (erlaubt: ja, nein)" ;;
+esac
+case "$STARTSEITE_UMGELEITET" in
+  ja | nein) ;;
+  *) abbruch "unbekannter Wert '$STARTSEITE_UMGELEITET' fuer STARTSEITE_UMGELEITET (erlaubt: ja, nein)" ;;
 esac
 if [ "${#ERWARTETER_COMMIT}" -lt "$MIN_SHA_LAENGE" ]; then
   abbruch "Commit '$ERWARTETER_COMMIT' ist kuerzer als $MIN_SHA_LAENGE Zeichen - zu unspezifisch fuer einen Ziel-Pin"
@@ -158,6 +166,10 @@ status_von() {
 
 hat_basic_challenge() {
   grep -qiE '^www-authenticate:[[:space:]]*basic' "$KOPFZEILEN"
+}
+
+umleitungsziel() {
+  tr -d '\r' <"$KOPFZEILEN" | sed -n 's/^[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p'
 }
 
 probe_pfad() {
@@ -240,6 +252,11 @@ printf '%-11s %-6s %-46s %7s %6s %-8s %s\n' "ART" "METH" "PFAD" "ERWART" "IST" "
 while IFS='|' read -r art methode pfad erwartet antwortet grund; do
   [ -n "${art:-}" ] || continue
   if [ "$pfad" = "$OPENAI_PFAD" ] && [ "$OPENAI_TOKEN_GESETZT" = "ja" ]; then erwartet=200; fi
+  ziel=""
+  if [ "$pfad" = "$STARTSEITE_PFAD" ] && [ "$STARTSEITE_UMGELEITET" = "ja" ]; then
+    erwartet=301
+    ziel="$STARTSEITE_ZIEL"
+  fi
   url="$BASIS_URL$(probe_pfad "$pfad")"
   ist="$(status_von "$methode" "$url")"
   if [ "$ist" = "$HTTP_RATE_LIMIT" ]; then
@@ -248,6 +265,9 @@ while IFS='|' read -r art methode pfad erwartet antwortet grund; do
   if hat_basic_challenge; then challenge=1; else challenge=0; fi
 
   befund="$(bewerte_status "$art" "$erwartet" "$ist")"
+  if [ "$befund" = "OK" ] && [ -n "$ziel" ] && [ "$(umleitungsziel)" != "$ziel" ]; then
+    befund="ABWEICHUNG (Ziel ist nicht die Startseite von sundartha.com)"
+  fi
   challenge_befund="$(bewerte_challenge "$antwortet" "$challenge")"
   if [ -n "$challenge_befund" ]; then
     [ "$befund" = "OK" ] && befund="$challenge_befund" || befund="$befund + $challenge_befund"
