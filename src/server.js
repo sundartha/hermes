@@ -112,7 +112,9 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-  meldePreislisteAusfall: (fehler) => preislisteLauf.meldeAusfallBeimAnruf(fehler),
+  meldePreislisteAusfall: (fehler) => {
+    preislisteLauf.meldeAusfallBeimAnruf(fehler);
+  },
 });
 
 const metering = makeMetering({ store });
@@ -252,7 +254,9 @@ const inboundBridges = makeInboundBridges({
     umleitenOderAuflegen({ voiceControl, endCarrierCall, call, url: `${config.server.publicUrl}${rueckfallUrl}` }),
 });
 
-let anrufstartHandler = null;
+let anrufstartHandler = () => {
+  throw new Error("Anrufstart ist noch nicht verdrahtet: Der App-Aufbau hat keinen Handler gesetzt.");
+};
 const anrufstartVerdrahtung = {
   setzeHandler: (handler) => {
     anrufstartHandler = handler;
@@ -280,7 +284,7 @@ const ttsStore = createTtsStore({
 
 const directiveSynth = makeDirectiveSynth({ config, ttsStore, store: { recordTtsCharacters: zeichenzaehler.buchen } });
 
-const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
+const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ store, texte, synthese: directiveSynth.synthesizeVorspann });
 
 const vorspannAblauf = makeVorspannAblauf({
   voiceControl,

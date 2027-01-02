@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeGracefulShutdown } from "../../src/boot.js";
+import { makeGracefulShutdown } from "../../src/abschalten.ts";
 
 function fakeHttpServer() {
   return { close: (cb) => cb(), closeIdleConnections() {} };
