@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { geltendeFristMs } from "./antwortfrist.ts";
 import { verbindungVerwerfen } from "./arbeitsschritt.ts";
 import { inEigenerTransaktion } from "./im-mandanten-arbeit.ts";
@@ -13,10 +14,7 @@ const ERBENDE_EINTRAEGE_SQL = `SELECT quote_ident(pg_get_userbyid(m.member)) AS 
   FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid JOIN pg_roles a ON a.rolname = current_user
   WHERE s.rolname = $1 AND m.inherit_option AND NOT a.rolsuper AND pg_has_role(a.oid, m.member, 'USAGE')`;
 
-interface ErbenderEintrag {
-  mitglied: string;
-  vergebender: string;
-}
+const ERBENDE_EINTRAEGE = z.array(z.object({ mitglied: z.string(), vergebender: z.string() }));
 
 export interface Leser<Zeile> {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
@@ -60,14 +58,14 @@ export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage:
   return runner.withClient((client) => liesUeberAlleKundenMitVerbindung(client, festeAbfrage, angaben));
 }
 
-const reparaturBefehl = ({ mitglied, vergebender }: ErbenderEintrag) =>
+const reparaturBefehl = ({ mitglied, vergebender }: z.infer<typeof ERBENDE_EINTRAEGE>[number]) =>
   `GRANT ${SYSTEM_LESER} TO ${mitglied} WITH INHERIT FALSE, SET TRUE GRANTED BY ${vergebender};`;
 
-export async function pruefeSystemLeserNichtGeerbt(client: Leser<ErbenderEintrag>): Promise<void> {
+export async function pruefeSystemLeserNichtGeerbt(client: Leser<unknown>): Promise<void> {
   const { rows } = await client.query(ERBENDE_EINTRAEGE_SQL, [SYSTEM_LESER]);
   if (rows.length === 0) return;
   throw new Error(
     `Die Anmeldung von Hermes erbt die Rolle ${SYSTEM_LESER} und saehe ohne Wechsel alle Kunden. ` +
-      `Als Superuser ausfuehren, dann Hermes neu starten:\n${rows.map(reparaturBefehl).join("\n")}`,
+      `Als Superuser ausfuehren, dann Hermes neu starten:\n${ERBENDE_EINTRAEGE.parse(rows).map(reparaturBefehl).join("\n")}`,
   );
 }

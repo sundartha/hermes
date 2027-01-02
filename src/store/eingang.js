@@ -130,7 +130,7 @@ export {
   defaultSettings,
 
   demoCalendar,
-} from "./leerzustaende.js";
+} from "../db/migrate.js";
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 export { LEBENDE_SQL } from "./instanz-besitz.js";

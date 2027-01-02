@@ -5,7 +5,7 @@ import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
 import { machePosteingangsdaten } from "../../src/posteingang/eingang.ts";
 import { macheSchreibstand, makePgStore } from "../../src/store/pg.js";
 import { migrate } from "../../src/db/migrate.js";
-import { createPgPoolRunner } from "../../src/store/pg-runner.js";
+import { createPgPoolRunner } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { legeDatenbankAn, lokaleDatenbank } from "../ausfallproben/datenbank.mjs";
 

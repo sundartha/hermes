@@ -365,7 +365,6 @@
     "src/store/eingang.js",
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",
-    "src/store/leerzustaende.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/sperre.js",

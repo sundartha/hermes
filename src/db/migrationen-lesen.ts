@@ -1,5 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const MIGRATIONSORDNER = fileURLToPath(new URL("migrations", import.meta.url));
 
 const MIGRATIONSNAME = /^(\d{4}|\d{14})_[a-z0-9_]+\.sql$/;
 
