@@ -54,7 +54,7 @@ const LEITUNG = angaben({
   sip_hangup_cause: URSACHE,
   hangup_source: URSACHE,
 });
-const WIEDERGABE = angaben({ status: z.unknown() });
+const WIEDERGABE = angaben({ status: z.union([z.string(), z.number()]).optional().catch(undefined) });
 const STATUSMELDUNG = felder({
   CallStatus: z.unknown(),
   CallDuration: z.unknown(),
@@ -90,7 +90,7 @@ export function parseCallControlEvent(
   };
 }
 
-export function parseWiedergabeStatus(body: unknown): unknown {
+export function parseWiedergabeStatus(body: unknown): string | number | null {
   const { data } = MELDUNG.parse(body);
   return WIEDERGABE.parse(data.payload).status ?? null;
 }

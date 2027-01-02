@@ -25,6 +25,9 @@ for (const { fall, meldung, status } of [
   { fall: "payload als Text nennt keinen Status", meldung: { data: { payload: "x" } }, status: null },
   { fall: "ein Status neben statt in data zählt nicht", meldung: { payload: { status: "completed" } }, status: null },
   { fall: "eine Zahl als Status bleibt erhalten", meldung: { data: { payload: { status: 5 } } }, status: 5 },
+  { fall: "ein Objekt als Status zählt nicht", meldung: { data: { payload: { status: { wert: "completed" } } } }, status: null },
+  { fall: "eine Liste als Status zählt nicht", meldung: { data: { payload: { status: ["completed"] } } }, status: null },
+  { fall: "ein Wahrheitswert als Status zählt nicht", meldung: { data: { payload: { status: true } } }, status: null },
 ])
   test(`Wiedergabe-Meldung von Telnyx in unerwarteter Form: ${fall}`, () => {
     assert.equal(webhookEvents("telnyx").parseWiedergabeStatus(meldung), status);

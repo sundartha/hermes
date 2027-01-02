@@ -31,12 +31,12 @@ export interface LeitungAuflegen {
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
 
-export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
+export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | null | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
   let empfaenger: ((ende: Leitungsende) => Promise<void>) | undefined;
   const leaseMs = Math.max(taktMs, ANFRAGEN_JE_VERSUCH * ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
 
   async function befehl({ leitung, provider, weg }: Pick<Vermerk, "leitung" | "weg"> & { provider: string | null | undefined }) {
-    const steuerung = voiceControl(provider ?? undefined);
+    const steuerung = voiceControl(provider);
     const ergebnisse = await legeAnrufAuf(weg === "texml" ? { steuerung, beine: [], sid: leitung } : { steuerung, beine: [leitung] });
     if (ergebnisse === "kein-weg") return undefined;
     const [ergebnis] = ergebnisse;
@@ -47,7 +47,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
   async function lautAbfrageBeendet({ leitung, weg, provider, callId }: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId">): Promise<boolean> {
     if (weg !== "texml") return false;
     try {
-      const gemeldet = await voiceControl(provider ?? undefined).texmlStand(leitung);
+      const gemeldet = await voiceControl(provider).texmlStand(leitung);
       return gemeldet.stand === "beendet" || (gemeldet.stand === "unbekannt" && gemeldet.status !== undefined);
     } catch (grund) {
       console.warn(`${LOG_TAG} Stand nach dem Auflegen nicht lesbar leitung=${leitung} call=${callId}: ${text(grund)}`);

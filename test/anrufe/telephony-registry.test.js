@@ -30,6 +30,14 @@ test("Mit FAKE_ORIGINATE waehlt kein Anbieter wirklich, auch nicht ohne oder mit
   }
 });
 
+test("Ein Anruf ohne gespeicherten Anbieter (null) wird wie ein Telnyx-Anruf gesteuert und beantwortet", () => {
+  config.safety.fakeOriginate = false;
+  for (const [name, zugang] of [["voiceControl", voiceControl], ["voiceRenderer", voiceRenderer]]) {
+    assert.doesNotThrow(() => zugang(null), name);
+    assert.equal(zugang(null), zugang(PROVIDER.TELNYX), name);
+  }
+});
+
 test("unbekannter Provider -> Wurf mit Provider-Namen, ohne Secret", () => {
   config.safety.fakeOriginate = false;
   for (const [name, factory] of ANBIETER_ZUGAENGE) {

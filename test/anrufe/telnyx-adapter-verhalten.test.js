@@ -206,6 +206,21 @@ test("Auflegen per Call Control: ohne Schluessel oder ohne Leitungs-ID geht nich
   assert.deepEqual(calls, []);
 });
 
+const ohneFehler = () => "kein Fehler";
+const fehlerText = (fehler) => fehler.message;
+
+for (const fehlend of [null, undefined, ""])
+  for (const { befehl, sende, fehler } of [
+    { befehl: "Wiedergabe ohne Leitungs-ID", sende: () => voice.playbackStart(fehlend, { audioUrl: "https://audio.test/a.mp3" }), fehler: "Telnyx playbackStart: callControlId fehlt" },
+    { befehl: "Verbinden ohne Leitungs-ID", sende: () => voice.bridge(fehlend, { zielId: "cc_2" }), fehler: "Telnyx bridge: callControlId fehlt" },
+    { befehl: "Verbinden ohne Ziel", sende: () => voice.bridge("cc_1", { zielId: fehlend }), fehler: "Telnyx bridge: zielId fehlt" },
+  ])
+    test(`Call-Steuerung: ${befehl} (${JSON.stringify(fehlend)}) scheitert, und an Telnyx geht nichts hinaus`, async () => {
+      const anfragen = stubFetch();
+      const ausgang = await sende().then(ohneFehler, fehlerText);
+      assert.deepEqual({ ausgang, anfragen: anfragen.map(({ url }) => url) }, { ausgang: fehler, anfragen: [] });
+    });
+
 test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert die Leitungs-ID", async () => {
   const calls = stubFetch({ json: { data: { call_control_id: "cc_neu" } } });
   const gewaehlt = await voice.dialCallControl({
@@ -259,8 +274,8 @@ for (const { antwort, leitungsId } of [
   { antwort: '{"data":"","call_control_id":"cc"}', leitungsId: "cc" },
   { antwort: '{"data":"x","call_control_id":"cc"}', leitungsId: undefined },
   { antwort: '{"data":[],"call_control_id":"cc"}', leitungsId: undefined },
-  { antwort: '{"data":{"call_control_id":null}}', leitungsId: null },
-  { antwort: '{"data":{"call_control_id":5}}', leitungsId: 5 },
+  { antwort: '{"data":{"call_control_id":null}}', leitungsId: undefined },
+  { antwort: '{"data":{"call_control_id":5}}', leitungsId: undefined },
 ])
   test(`Wählen: antwortet Telnyx mit ${antwort}, ist die Leitungs-ID ${leitungsId}`, async () => {
     antworteMit(antwort);

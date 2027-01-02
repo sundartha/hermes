@@ -48,7 +48,7 @@ interface TexmlAuftrag {
 
 const RESSOURCE = felder({
   data: z.unknown(),
-  call_control_id: z.unknown(),
+  call_control_id: z.string().optional().catch(undefined),
   is_alive: z.unknown(),
   status: z.unknown(),
   end_time: z.unknown(),
@@ -68,9 +68,10 @@ async function parseTelnyxResource(res: Antwort): Promise<z.infer<typeof RESSOUR
 }
 
 async function postCallControlAction(
-  callControlId: string,
+  callControlId: string | null | undefined,
   { action, body, op }: { action: string; body: object; op: string },
 ): Promise<void> {
+  if (!callControlId) throw new Error(`Telnyx ${op}: callControlId fehlt`);
   const res = await anfrage(
     `${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}/${callControlId}/actions/${action}`,
     {
@@ -81,7 +82,7 @@ async function postCallControlAction(
     },
   );
   await assertTelnyxOk(res, op, ATTACH_STATUS);
-  logCallControlOk(op, res.status, Boolean(callControlId));
+  logCallControlOk(op, res.status, true);
 }
 
 function dialCallControlBody(wahl: Wahl): object {
@@ -148,7 +149,6 @@ export const telnyxVoice = {
   async endCallViaCallControl(callControlId: string): Promise<"angenommen" | "beendet" | "unbekannt"> {
     if (!config.telephony.telnyxApiKey)
       throw new Error("Telnyx endCallViaCallControl: TELNYX_API_KEY fehlt");
-    if (!callControlId) throw new Error("Telnyx endCallViaCallControl: callControlId fehlt");
     try {
       await postCallControlAction(callControlId, {
         action: HANGUP_ACTION,
@@ -197,7 +197,7 @@ export const telnyxVoice = {
     return { ...standNachEnde(ende), status };
   },
 
-  async dialCallControl(wahl: Wahl): Promise<{ callControlId: unknown }> {
+  async dialCallControl(wahl: Wahl): Promise<{ callControlId: string | undefined }> {
     const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}`, {
       method: "POST",
       headers: headers(JSON_HEADERS_TYPE),
@@ -210,7 +210,7 @@ export const telnyxVoice = {
     return { callControlId };
   },
 
-  async playbackStart(callControlId: string, { audioUrl }: { audioUrl: string }): Promise<void> {
+  async playbackStart(callControlId: string | null | undefined, { audioUrl }: { audioUrl: string }): Promise<void> {
     await postCallControlAction(callControlId, {
       action: PLAYBACK_START_ACTION,
       body: { audio_url: audioUrl },
@@ -218,7 +218,8 @@ export const telnyxVoice = {
     });
   },
 
-  async bridge(callControlId: string, { zielId }: { zielId: string | null | undefined }): Promise<void> {
+  async bridge(callControlId: string | null | undefined, { zielId }: { zielId: string | null | undefined }): Promise<void> {
+    if (callControlId && !zielId) throw new Error("Telnyx bridge: zielId fehlt");
     await postCallControlAction(callControlId, {
       action: BRIDGE_ACTION,
       body: { call_control_id: zielId },
