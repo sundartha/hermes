@@ -1,7 +1,7 @@
 import http from "node:http";
 
 import { textDerAnweisung } from "./sprachcode-der-anweisung.js";
-import { ungueltigesWerkzeugschema } from "./uebersetzung-nach-schema.js";
+import { ungueltigesWerkzeugschema, uebersetzungNachSchema } from "./uebersetzung-nach-schema.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -86,8 +86,9 @@ export function angefragteSchluessel(anfrage) {
   return funde.reduce((laengste, fund) => (fund.length > laengste.length ? fund : laengste), []);
 }
 
-function texteFuer(schluesselbestand, art, anfrageNummer) {
-  const texte = Object.fromEntries(schluesselbestand.map((schluessel) => [schluessel, uebersetzt(schluessel, anfrageNummer)]));
+function texteFuer(anfrage, art, anfrageNummer) {
+  const schluesselbestand = angefragteSchluessel(anfrage);
+  const texte = uebersetzungNachSchema(anfrage, schluesselbestand, (schluessel) => uebersetzt(schluessel, anfrageNummer));
   if (art === ANTWORT.SCHLUESSEL_FEHLT) delete texte[schluesselbestand.at(-1)];
   return texte;
 }
@@ -149,7 +150,7 @@ export async function starteUebersetzungsmodell() {
     const fehler = anfrageFehler(anfrage);
     if (fehler) return antworte(antwort, ungueltig(fehler));
     if (zustand.art === ANTWORT.FEHLER) return antworte(antwort, FEHLER);
-    const texte = texteFuer(angefragteSchluessel(anfrage), zustand.art, anfrageNummer);
+    const texte = texteFuer(anfrage, zustand.art, anfrageNummer);
     return antworte(antwort, { status: HTTP_OK, koerper: antwortKoerper(anfrage, texte) });
   };
   const server = http.createServer((anfrage, antwort) => {
