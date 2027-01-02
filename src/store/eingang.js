@@ -152,7 +152,6 @@ export { imMandantenArbeit, inEigenerTransaktion, inTransaktion, kundeFestlegen 
 export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
-export { speicherBereiche } from "./bereiche.js";
 
 export { macheAnrufendeSql } from "./anrufe.js";
 export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";

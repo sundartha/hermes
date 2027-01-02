@@ -12,7 +12,6 @@ import {
 } from "../../elevenlabs/registry.ts";
 import { kundentext } from "../../i18n/eingang.ts";
 import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
-import { speicherBereiche } from "../../store/eingang.js";
 import {
   safeEqual,
   imHintergrund,
@@ -89,6 +88,8 @@ interface Speicher {
   leseCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
+  finishCallLookup(callId: string, seq: number | null, ausgang: { ok: boolean; factCount: number; dauerMs: number }): Promise<unknown>;
+  takeOpeningAnswerOrWait(callId: string): Promise<unknown>;
 }
 
 interface Konfiguration {
@@ -236,7 +237,7 @@ async function klingelWegBedient(
   if (call.direction !== "outbound") return false;
   if (!consultAllowedForCall(call, await store.resolveProfile(call.tenantId))) return false;
   const { facts, questions, waitFor } = KLINGEL_SCHRITT.parse(
-    await speicherBereiche(store).rueckfrage.takeOpeningAnswerOrWait(call.id),
+    await store.takeOpeningAnswerOrWait(call.id),
   );
   if (!facts.length && !waitFor) return false;
   const outcome = waitFor
@@ -325,7 +326,6 @@ async function executeLookup({
   control: TurnControl;
   res: Response;
 }): Promise<unknown> {
-  const bereiche = speicherBereiche(store);
   const seq = await store.recordCallLookup(call.id, query);
   await bookLookupSearchFee({ tenantId: call.tenantId, callId: call.id });
   const startedAt = jetztMs();
@@ -333,7 +333,7 @@ async function executeLookup({
   await sucheKostenErfassen({ tenantId: call.tenantId, callId: call.id, kostenUsd: result.ok ? result.kostenUsd : null });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
   const dauerMs = jetztMs() - startedAt;
-  await bereiche.recherche.finishCallLookup(call.id, seq, {
+  await store.finishCallLookup(call.id, seq, {
     ok: result.ok === true,
     factCount: facts.length,
     dauerMs,

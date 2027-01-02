@@ -57,7 +57,7 @@ import {
   sprachangabeOf,
 } from "../../i18n/eingang.ts";
 import { CONSULT_EVENT, CONSULT_OPEN_MS, consultAllowedFor, NO_EVENT } from "../../consult/eingang.ts";
-import { newIdImZustand as newId, speicherBereiche } from "../../store/eingang.js";
+import { newIdImZustand as newId } from "../../store/eingang.js";
 import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../leitungsplaetze.ts";
 import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";
 import {
@@ -225,21 +225,14 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: Pick<AnrufstartMarker, "vermerkeAuftrag" | "nimmAusZuordnung">;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
-}
-
-interface Bereiche {
-  rueckfrage: {
-    ackConsult: (callId: string, ereignis: { eventId: unknown }) => Promise<{ outcome: string }>;
-    answerConsult: (
-      callId: string,
-      antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: unknown },
-    ) => Promise<{ outcome: string; mergedFacts: number }>;
-    emitConsult: (callId: string, fragen: string[]) => Promise<unknown>;
-    noteConsultPoll: (callId: string) => Promise<unknown>;
-  };
-  rueckfrageAbschluss: {
-    zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
-  };
+  ackConsult: (callId: string, ereignis: { eventId: unknown }) => Promise<{ outcome: string }>;
+  answerConsult: (
+    callId: string,
+    antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: unknown },
+  ) => Promise<{ outcome: string; mergedFacts: number }>;
+  emitConsult: (callId: string, fragen: string[]) => Promise<unknown>;
+  noteConsultPoll: (callId: string) => Promise<unknown>;
+  zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
 }
 
 type Wahlplaetze = Pick<Leitungsplaetze, "pruefenAusgehend" | "belegenAusgehend">;
@@ -406,7 +399,7 @@ function invalidConsultAnswerStatus(status: unknown): string | null {
 }
 
 interface KonsultAnfrage {
-  bereiche: Bereiche;
+  store: Speicher;
   audit: Protokoll;
   req: Request;
   res: Response;
@@ -414,20 +407,20 @@ interface KonsultAnfrage {
   eventId: unknown;
 }
 
-async function ackWorkingConsult({ bereiche, audit, req, res, call, eventId }: KonsultAnfrage) {
-  const { outcome } = await bereiche.rueckfrage.ackConsult(call.id, { eventId });
+async function ackWorkingConsult({ store, audit, req, res, call, eventId }: KonsultAnfrage) {
+  const { outcome } = await store.ackConsult(call.id, { eventId });
   audit("consult_acked", req, `call=${call.id} event=${String(eventId)} ergebnis=${outcome}`);
   if (outcome !== CONSULT_ANSWER.ACCEPTED) return antworteFehler(res, HTTP_CONFLICT, outcome);
   return res.json({ accepted: true, merged_facts: 0 });
 }
 
-async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers }: KonsultAnfrage & { answers: unknown }) {
+async function answerConsultFinal({ store, audit, req, res, call, eventId, answers }: KonsultAnfrage & { answers: unknown }) {
   const validated: { value: AnrufKontext | null } | { error: Eingabefehler } = validateAssistantContext({ key_facts: answers });
   if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json(eingabefehlerKoerper(validated.error));
   const fakten = validated.value?.key_facts;
   if (!Array.isArray(fakten) || !fakten.length)
     return res.status(HTTP_BAD_REQUEST).json({ error: "answers_required" });
-  const { outcome, mergedFacts } = await bereiche.rueckfrage.answerConsult(call.id, {
+  const { outcome, mergedFacts } = await store.answerConsult(call.id, {
     eventId,
     facts: fakten,
     nowMs: jetztMs(),
@@ -587,7 +580,6 @@ interface Werk extends Omit<Abhaengigkeiten, Ersetzbar> {
   erzeugeVorspann: NonNullable<Abhaengigkeiten["erzeugeVorspann"]>;
   elevenLabsHangUpAction: NonNullable<Abhaengigkeiten["elevenLabsHangUpAction"]>;
   anrufstart: typeof ANRUFSTART_UNVERDRAHTET & Anrufstart;
-  bereiche: Bereiche;
   abschlusswege: AbschlussWege;
   jeSchluessel: <T>(schluessel: string, arbeit: () => Promise<T>) => Promise<T>;
 }
@@ -606,7 +598,6 @@ function baueAnrufWerk({
     erzeugeVorspann,
     elevenLabsHangUpAction,
     anrufstart: { ...ANRUFSTART_UNVERDRAHTET, ...anrufstart },
-    bereiche: speicherBereiche(store),
     abschlusswege: { store, finishCall, terminateAndBillCall, billThunk },
     jeSchluessel: makeKeyedChainMutex(),
   };
@@ -845,12 +836,12 @@ async function reiheWartendenAnrufEin(werk: Werk, { call, ctx, res }: { call: An
   return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
 }
 
-async function emitOpeningConsult({ bereiche, audit }: Werk, { req, call, ctx }: { req: Request; call: Anruf; ctx: Kontext }) {
+async function emitOpeningConsult({ store, audit }: Werk, { req, call, ctx }: { req: Request; call: Anruf; ctx: Kontext }) {
   const { context, tenantId, kunde } = ctx;
   if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
   const questions = context?.open_questions ?? [];
   if (!questions.length) return;
-  await bereiche.rueckfrage.emitConsult(call.id, questions);
+  await store.emitConsult(call.id, questions);
   audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
 }
 
@@ -1047,7 +1038,7 @@ function makeLegeAnrufAn(werk: Werk, waehleAnruf: WaehleAnruf) {
 }
 
 async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, res: Response) {
-  const { store, bereiche, tenant, consultDelivery } = werk;
+  const { store, tenant, consultDelivery } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const tenantId = tenant.requestTenant(req);
@@ -1060,7 +1051,7 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (!consultAllowedFor(await store.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  await bereiche.rueckfrage.noteConsultPoll(call.id).catch((fehler: unknown) => {
+  await store.noteConsultPoll(call.id).catch((fehler: unknown) => {
     console.error("[consult] abfrage notieren fehlgeschlagen", `anruf=${call.id} mandant=${call.tenantId}`, fehlerText(fehler));
   });
   const event = await consultDelivery.waitForEvent({
@@ -1071,13 +1062,13 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   });
   const { eventId } = event;
   if (event.event === CONSULT_EVENT.CONSULT && eventId) {
-    await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
+    await store.zustellungSchreiben(call.id, call.tenantId, eventId);
   }
   return res.json(event);
 }
 
 async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: Response) {
-  const { store, bereiche, audit, tenant } = werk;
+  const { store, audit, tenant } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const tenantId = tenant.requireTenant(req, res);
@@ -1095,8 +1086,8 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   if (statusError) return antworteFehler(res, HTTP_BAD_REQUEST, statusError);
   const antwort =
     status === CONSULT_ANSWER_MODE.WORKING
-      ? ackWorkingConsult({ bereiche, audit, req, res, call, eventId })
-      : answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers });
+      ? ackWorkingConsult({ store, audit, req, res, call, eventId })
+      : answerConsultFinal({ store, audit, req, res, call, eventId, answers });
   return antwort;
 }
 

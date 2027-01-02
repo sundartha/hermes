@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
+import { aufgabenAmAnruf, setzeAufgabeErledigt } from "../gemeinsam/aufgaben-am-anruf.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
 import { defaultSettings, demoCalendar } from "../../src/store/eingang.js";
@@ -110,17 +110,6 @@ test("addActionItem haengt id an call.actionItemIds + persistiert", async () => 
   assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].id, item.id);
 });
 
-test("toggleActionItem kippt done und persistiert", async () => {
-  const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.persistCall(call.id);
-  const { item } = await store.addActionItem(call.id, "x");
-  assert.equal(item.done, false);
-  assert.equal((await store.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id)).done, true);
-  const reopened = await reopen(db);
-  assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].done, true);
-});
-
 test("Meldet der Anbieter das Abheben zweimal, bleibt die erste Zeit stehen", async () => {
   const { store, db } = await makePgTestStore();
   const { id } = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
@@ -220,7 +209,7 @@ test("pruneOldData: Keep-Praedikate (aktiver Anruf und frisches Item bleiben, Al
   await store.persistCall(doneOld.id);
   const { item: openItem } = await store.addActionItem(doneOld.id, "offen");
   const { item: doneItem } = await store.addActionItem(doneOld.id, "erledigt");
-  await store.toggleActionItem(BOOTSTRAP_TENANT_ID, doneItem.id);
+  await setzeAufgabeErledigt(db, doneItem.id);
   await db.query("UPDATE action_item SET created_at = $1 WHERE id = $2", [old, doneItem.id]);
   await db.query("INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ('nt_alt', $1, 'alt', '', NULL, $2)", [
     BOOTSTRAP_TENANT_ID,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeAufgabeErledigt } from "../gemeinsam/aufgaben-am-anruf.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -89,7 +90,7 @@ test("Aufbewahrung: eine offene und eine erledigte Aufgabe bleiben bis genau 30 
   await store.persistCall(call.id);
   await store.addActionItem(call.id, "Rückruf vereinbaren", "todo");
   const { item: erledigt } = await store.addActionItem(call.id, "Unterlagen senden", "todo");
-  await store.toggleActionItem(KUNDE, erledigt.id);
+  await setzeAufgabeErledigt(db, erledigt.id, KUNDE);
 
   assert.equal(await aufbewahrungslauf(store), 0, "frische Aufgaben bleiben");
   zeitVergeht(FRIST_TAGE * TAG_MS);
