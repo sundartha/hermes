@@ -25,7 +25,8 @@ interface CardCandidate extends Span {
 }
 
 interface LabeledValueRule {
-  pattern: RegExp;
+  label: RegExp;
+  valueSource: string;
   acceptsValue: (value: string) => boolean;
 }
 
@@ -264,14 +265,18 @@ function findCardSpans(originalText: string): Span[] {
   return spans;
 }
 
-function findLabeledValueSpans(text: string, { pattern, acceptsValue }: LabeledValueRule): Span[] {
-  const spans = [];
-  for (const match of text.matchAll(pattern)) {
-    const group = match.indices?.[1];
-    const value = match[1];
-    if (!group || value === undefined) throw new Error("restricted-data: Muster ohne Index-Gruppe");
-    const [start, end] = group;
-    if (acceptsValue(value)) spans.push({ start, end });
+function findLabeledValueSpans(text: string, { label, valueSource, acceptsValue }: LabeledValueRule): Span[] {
+  const spans: Span[] = [];
+  const valuePattern = new RegExp(valueSource, "uy");
+  let acceptedEnd = 0;
+  for (const match of text.matchAll(label)) {
+    const start = match.index + match[0].length;
+    if (start < acceptedEnd) continue;
+    valuePattern.lastIndex = start;
+    const value = valuePattern.exec(text)?.[0];
+    if (value === undefined || !acceptsValue(value)) continue;
+    acceptedEnd = start + value.length;
+    spans.push({ start, end: acceptedEnd });
   }
   return spans;
 }
@@ -294,14 +299,10 @@ const GOVERNMENT_ID_JOINER = "(?:\\s*[:=#]\\s*|\\s+(?:(?:is|ist|est)\\s+)?)";
 const ID_GROUP_WITH_DIGIT = "(?=[A-Za-z]*\\d)[A-Za-z\\d]+";
 const ID_GROUP = `(?:${ID_GROUP_WITH_DIGIT}|[A-Za-z](?=[ ./-]\\d))`;
 const GOVERNMENT_ID_MAX_EXTRA_GROUPS = 12;
-const GOVERNMENT_ID_PATTERN = new RegExp(
-  `${wordAlternationSource(GOVERNMENT_ID_LABELS)}${GOVERNMENT_ID_JOINER}` +
-    `(${ID_GROUP_WITH_DIGIT}(?:[ ./-]${ID_GROUP}){0,${String(GOVERNMENT_ID_MAX_EXTRA_GROUPS)}})`,
-  "dgiu",
-);
 
 const GOVERNMENT_ID_RULE = Object.freeze({
-  pattern: GOVERNMENT_ID_PATTERN,
+  label: new RegExp(`${wordAlternationSource(GOVERNMENT_ID_LABELS)}${GOVERNMENT_ID_JOINER}`, "giu"),
+  valueSource: `${ID_GROUP_WITH_DIGIT}(?:[ ./-]${ID_GROUP}){0,${String(GOVERNMENT_ID_MAX_EXTRA_GROUPS)}}`,
   acceptsValue: (value: string) => digitCount(value) >= GOVERNMENT_ID_MIN_DIGITS,
 });
 
@@ -358,27 +359,31 @@ const CREDENTIAL_LABELS = Object.freeze([
   "passwort",
   "kennwort",
   "mot de passe",
-  "pin(?:-?(?:code|nummer))?",
+  "pin(?:[- ]?(?:code|nummer|number))?",
+  "geheimzahl",
   "tan(?:-?nummer)?",
   "otp",
   "one[- ]time code",
   "einmal-?code",
 ]);
-const CREDENTIAL_JOINER = "(?:\\s*[:=]\\s*|\\s+(?:is|ist|est)\\s+)";
-const CREDENTIAL_LABEL_PATTERN = new RegExp(
-  `${wordAlternationSource(CREDENTIAL_LABELS)}${CREDENTIAL_JOINER}(\\S+)`,
-  "dgiu",
-);
+const CREDENTIAL_JOINER = "(?:\\s*[:=]\\s*|\\s+(?:(?:is|ist|est|lautet)\\s+|(?=\\d{4})))";
 const CREDENTIAL_VALUE_MIN_CHARS = 4;
-const TRAILING_SENTENCE_PUNCTUATION = /[.,;:!?)]+$/u;
+const SENTENCE_PUNCTUATION = ".,;:!?)";
+
+function withoutTrailingPunctuation(value: string): string {
+  let end = value.length;
+  while (end > 0 && SENTENCE_PUNCTUATION.includes(value.charAt(end - 1))) end--;
+  return value.slice(0, end);
+}
 
 function hasSecretShape(value: string): boolean {
-  const core = value.replace(TRAILING_SENTENCE_PUNCTUATION, "");
+  const core = withoutTrailingPunctuation(value);
   return core.length >= CREDENTIAL_VALUE_MIN_CHARS && /[^\p{L}]/u.test(core);
 }
 
 const CREDENTIAL_LABEL_RULE = Object.freeze({
-  pattern: CREDENTIAL_LABEL_PATTERN,
+  label: new RegExp(`${wordAlternationSource(CREDENTIAL_LABELS)}${CREDENTIAL_JOINER}`, "giu"),
+  valueSource: `(?:(?!${PEM_PRIVATE_KEY_HEADER.source})\\S)+`,
   acceptsValue: hasSecretShape,
 });
 
