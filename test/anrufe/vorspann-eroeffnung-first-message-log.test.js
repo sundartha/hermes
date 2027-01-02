@@ -43,8 +43,10 @@ const AN_FREMDE_NUMMER = angenommenerAnruf({
 });
 
 let srv;
+let eigene;
+let fremde;
 
-before(async () => {
+before(async (t) => {
   const inbound = spawnSeedWartenderElCall({ callId: "call_6125_inbound", bindungsToken: "0".repeat(32), answeredVorS: 2 });
   srv = await starteHermesAufTestdatenbank({
     env: elInboundInitSpawnEnv(AGENT_ID),
@@ -54,11 +56,13 @@ before(async () => {
       calls: [...inbound.calls, AN_EIGENE_NUMMER, AN_FREMDE_NUMMER],
     },
   });
+  eigene = await eroeffnungFuer(t, AN_EIGENE_NUMMER);
+  fremde = await eroeffnungFuer(t, AN_FREMDE_NUMMER);
 }, GRENZE);
 
 after(() => srv?.stop());
 
-async function eroeffnungFuer({ id, streamToken }) {
+async function eroeffnungFuer(t, { id, streamToken }) {
   const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
     method: "POST",
     headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
@@ -67,21 +71,46 @@ async function eroeffnungFuer({ id, streamToken }) {
   const text = await antwort.text();
   assert.equal(antwort.status, HTTP_OK, text);
   const { conversation_config_override: gespraech, dynamic_variables: variablen } = JSON.parse(text);
+  await srv.warteBis(t, () => srv.stdout.includes(`[el-init] antwort call=${id} `));
   return { firstMessage: gespraech.agent.first_message, variable: variablen.eroeffnung };
 }
 
-const auftragStehtNichtImProtokoll = () =>
-  assert.ok(!srv.stdout.includes("Tisch 4711"), "die Ziffern aus dem Auftrag des Kunden stehen im Protokoll des Servers");
+const protokollzeilen = (beginn, { id }) =>
+  srv.stdout.split("\n").filter((zeile) => zeile.startsWith(beginn) && zeile.includes(`call=${id} `));
 
-test("6125-A5: Ruft Hermes die bestaetigte eigene Nummer des Kunden an, spricht der Agent den Auftrag selbst als ersten Satz, und seine Ziffern stehen nicht im Protokoll", GRENZE, async () => {
-  const { firstMessage } = await eroeffnungFuer(AN_EIGENE_NUMMER);
-  assert.match(String(firstMessage), /Tisch 4711 reservieren/);
-  auftragStehtNichtImProtokoll();
+const protokollzeilenMitAuftrag = () =>
+  srv.stdout.split("\n").filter((zeile) => /Tisch|reservieren/.test(zeile));
+
+const eroeffnungszeileOhneInstanzwert = (anruf) =>
+  protokollzeilen("[el-vorspann] eroeffnung ", anruf).map((zeile) => zeile.trimEnd().replace(/ instanz=\S+$/, " instanz=<Instanz>"));
+
+test("6125-A5: Ruft Hermes die bestaetigte eigene Nummer des Kunden an, spricht der Agent den Auftrag selbst als ersten Satz, und kein Wort des Auftrags steht im Protokoll", () => {
+  assert.match(String(eigene.firstMessage), /Here's what I'm calling about: Tisch 4711 reservieren\./);
+  assert.deepEqual(protokollzeilenMitAuftrag(), []);
 });
 
-test("6125-A6: Ruft Hermes eine fremde Nummer an, kommt die Eroeffnung als Variable statt als eigener erster Satz, und die Ziffern des Auftrags stehen nicht im Protokoll", GRENZE, async () => {
-  const { firstMessage, variable } = await eroeffnungFuer(AN_FREMDE_NUMMER);
-  assert.equal(firstMessage, undefined);
-  assert.match(String(variable), /Tisch 4711 reservieren/);
-  auftragStehtNichtImProtokoll();
+test("6125-A6: Ruft Hermes eine fremde Nummer an, kommt die Eroeffnung als Variable statt als eigener erster Satz, und kein Wort des Auftrags steht im Protokoll", () => {
+  assert.equal(fremde.firstMessage, undefined);
+  assert.match(String(fremde.variable), /Tisch 4711 reservieren/);
+  assert.deepEqual(protokollzeilenMitAuftrag(), []);
+});
+
+test("11179: Zur Begruessung liest der Betreiber im Protokoll je Anruf genau Anrufkennung, Weg, Rahmen, Sprache und Zeichenzahl des Satzes", () => {
+  assert.deepEqual(
+    [AN_EIGENE_NUMMER, AN_FREMDE_NUMMER].flatMap((anruf) => protokollzeilen("[begruessung] ", anruf).map((zeile) => zeile.trimEnd())),
+    [
+      "[begruessung] call=call_6125_eigene weg=agent rahmen=eigen sprache=ar zeichen=54",
+      "[begruessung] call=call_6125_fremde weg=agent rahmen=dritt sprache=de zeichen=23",
+    ],
+  );
+});
+
+test("11179: Zur Eroeffnung liest der Betreiber im Protokoll je Anruf genau die Laenge des an ElevenLabs gegebenen Textes, die Anrufkennung und die Instanz", () => {
+  assert.deepEqual(
+    [AN_EIGENE_NUMMER, AN_FREMDE_NUMMER].flatMap(eroeffnungszeileOhneInstanzwert),
+    [
+      `[el-vorspann] eroeffnung laenge=${eigene.firstMessage.length} call=call_6125_eigene instanz=<Instanz>`,
+      `[el-vorspann] eroeffnung laenge=${fremde.variable.length} call=call_6125_fremde instanz=<Instanz>`,
+    ],
+  );
 });

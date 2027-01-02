@@ -14,9 +14,6 @@ export const NICHT_ABGESPIELT_URSACHE = Object.freeze({
   KEIN_ENDE_EREIGNIS: "kein_ende_ereignis",
 });
 
-const ZIFFER = /\d/g;
-const ANFANG_LAENGE = 40;
-
 const KEIN_WERT = "-";
 let kennung = KEIN_WERT;
 
@@ -39,13 +36,11 @@ export function meldeVorspannRueckfall({ callId, grund, ursache = "" }: { callId
 }
 
 export function meldeVorspannEroeffnung({ callId, text }: { callId: string; text: string }): void {
-  const anfang = JSON.stringify(text.replace(ZIFFER, "#").slice(0, ANFANG_LAENGE));
-  console.log(mitInstanz(`${LOG_TAG} eroeffnung laenge=${String(text.length)} anfang=${anfang} call=${callId}`));
+  console.log(mitInstanz(`${LOG_TAG} eroeffnung laenge=${String(text.length)} call=${callId}`));
 }
 
 export function meldeBegruessung({ callId, weg, rahmen, sprache, satz }: { callId: string; weg: string; rahmen: string; sprache: string; satz: string }): void {
-  const text = JSON.stringify(satz.replace(ZIFFER, "#"));
-  console.log(`[begruessung] call=${callId} weg=${weg} rahmen=${rahmen} sprache=${sprache} zeichen=${String(satz.length)} text=${text}`);
+  console.log(`[begruessung] call=${callId} weg=${weg} rahmen=${rahmen} sprache=${sprache} zeichen=${String(satz.length)}`);
 }
 
 export function meldeVorspannMessung({ callId, messung, bezug, ms }: { callId: string; messung: string; bezug: string; ms: number }): void {
