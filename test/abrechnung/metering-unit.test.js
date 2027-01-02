@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeMetering } from "../../src/billing/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../gemeinsam/anrufzustand.js";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 
 const TENANT_A = "tenant_a";

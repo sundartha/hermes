@@ -97,8 +97,8 @@ test("Kriterium 3 Hoechstdauer ohne ausdrueckliche Frist: faellig genau ab Abheb
   assert.equal(eintrag.versuche, 1);
 });
 
-test("Kriterium 3 Hoechstdauer ohne max_duration_s: faellig genau ab Abheben + ELEVENLABS_HOECHSTDAUER_S, kurz vorher nicht", async () => {
-  const dauerMs = speicher.ELEVENLABS_HOECHSTDAUER_S * MS_JE_S;
+test("Kriterium 3 Hoechstdauer ohne max_duration_s: faellig genau ab Abheben + 7200 s, kurz vorher nicht", async () => {
+  const dauerMs = 7200 * MS_JE_S;
   const jetzt = (await datenbankJetzt());
   const nochNicht = await abgehobenUm(jetzt - dauerMs + VORHER_MS, B);
   const abgehoben = jetzt - dauerMs - NACHHER_MS;
@@ -106,7 +106,7 @@ test("Kriterium 3 Hoechstdauer ohne max_duration_s: faellig genau ab Abheben + E
   const runde = await holen("hoechstdauer");
   assert.equal(runde(nochNicht), undefined);
   const eintrag = runde(faellig);
-  assert.ok(eintrag, "Hoechstdauer ohne max_duration_s muss nach ELEVENLABS_HOECHSTDAUER_S faellig sein");
+  assert.ok(eintrag, "Hoechstdauer ohne max_duration_s muss nach 7200 s faellig sein");
   assert.equal(eintrag.faelligAt, iso(abgehoben + dauerMs));
   assert.equal(eintrag.tenantId, B);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../gemeinsam/anrufzustand.js";
 import { requestNumber } from "../../src/nummern/nummernkauf-regeln.ts";
 import { findNumber } from "../../src/begriffe/eingang.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";

@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as question from "../../src/consult/question.ts";
-import { hasOpenInCallConsult } from "../../src/store/eingang.js";
-import * as ops from "../../src/store/state-ops.js";
+import { hasOpenInCallConsult, isInCallConsult } from "../../src/begriffe/rueckfrage.ts";
 
 test("AL-P14-13: Anfuehrungszeichen und die zitierte Spanne werden entfernt", () => {
   const cleaned = question.sanitizeConsultQuestion(
@@ -41,11 +40,11 @@ test("AL-P14-16: leere und nicht-String-Fragen werden abgelehnt", () => {
 test("AL-P14-23: isInCallConsult unterscheidet Consult #0 von der Rueckfrage im Gespraech", () => {
   const answeredAt = "2026-07-31T10:00:05.000Z";
   const call = { answeredAt };
-  assert.equal(ops.isInCallConsult(call, { askedAt: "2026-07-31T10:00:00.000Z" }), false);
-  assert.equal(ops.isInCallConsult(call, { askedAt: answeredAt }), true);
-  assert.equal(ops.isInCallConsult(call, { askedAt: "2026-07-31T10:00:30.000Z" }), true);
+  assert.equal(isInCallConsult(call, { askedAt: "2026-07-31T10:00:00.000Z" }), false);
+  assert.equal(isInCallConsult(call, { askedAt: answeredAt }), true);
+  assert.equal(isInCallConsult(call, { askedAt: "2026-07-31T10:00:30.000Z" }), true);
   assert.equal(
-    ops.isInCallConsult({ answeredAt: null }, { askedAt: "2026-07-31T10:00:30.000Z" }),
+    isInCallConsult({ answeredAt: null }, { askedAt: "2026-07-31T10:00:30.000Z" }),
     false,
   );
 });

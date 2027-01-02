@@ -24,7 +24,7 @@ import {
   INIT_ANTWORT,
   makeElevenLabsInitWebhookRoutes,
 } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { templatePlaceholderNames } from ".././helpers/el-vorlage-variablen.mjs";
 import {

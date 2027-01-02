@@ -10,7 +10,7 @@ import {
   makeInboundBridges,
   umleitenOderAuflegen,
 } from "../../src/anrufe/eingang.ts";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { captureConsole, seedCall, seedState, storeOpsFacade } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";

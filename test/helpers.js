@@ -26,10 +26,10 @@ import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
 import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
 import { ausgabeSammeln, bereitOderBeendet, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
+import { openingLineHash } from "../src/begriffe/ausgehender-anruf.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
-import { makeDefaultState } from "../src/store/state-ops.js";
 import { defaultSettings } from "../src/store/eingang.js";
-import * as stateOps from "../src/store/state-ops.js";
+import * as anrufzustand from "./gemeinsam/anrufzustand.js";
 import {
   SIP_PASSWORD_MIN_LENGTH,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
@@ -346,7 +346,7 @@ export function seedState({
 
 function ensureOwnerNumber(seed, ownerNumber = OWNER_TEST_NUMBER) {
   if (ownerNumber === null) return seed;
-  const state = seed || makeDefaultState();
+  const state = seed || anrufzustand.makeDefaultState();
   const numbers = Array.isArray(state.numbers) ? [...state.numbers] : [];
   const hasOwnerActive = numbers.some(
     (n) => n.tenantId === BOOTSTRAP_TENANT_ID && n.status === "active",
@@ -384,7 +384,7 @@ function ensureOwnerIdentity(tenants) {
 }
 
 export function begruessungszeile(zeile) {
-  return { openingLine: zeile, openingLineSha256: stateOps.openingLineHash(zeile) };
+  return { openingLine: zeile, openingLineSha256: openingLineHash(zeile) };
 }
 
 export function seedCall(overrides = {}) {
@@ -474,29 +474,26 @@ export function storeOpsFacade(state) {
   return {
     ...facadeAufgaben(),
     load: () => state,
-    leseCall: async (id) => stateOps.getCall(state, id),
-    leseCallUngebunden: async (id) => stateOps.getCall(state, id),
-    anrufHierBewacht: (id) => stateOps.getCall(state, id)?.status === "active",
+    leseCall: async (id) => anrufzustand.getCall(state, id),
+    leseCallUngebunden: async (id) => anrufzustand.getCall(state, id),
+    anrufHierBewacht: (id) => anrufzustand.getCall(state, id)?.status === "active",
     fortschreibeFehlerserie: async ({ callId, permanent }) => {
-      const call = stateOps.getCall(state, callId);
+      const call = anrufzustand.getCall(state, callId);
       call.permanentFehlerSerie = permanent ? (call.permanentFehlerSerie ?? 0) + 1 : 0;
       return call.permanentFehlerSerie;
     },
-    addTranscript: (id, rolle, text) => stateOps.addTranscript(state, id, rolle, text),
-    recordProviderCollectedFields: (id, felder) => stateOps.recordProviderCollectedFields(state, id, felder),
-    merkeBestaetigteZeitzone: (id, zone) => stateOps.merkeBestaetigteZeitzone(state, id, zone),
+    addTranscript: (id, rolle, text) => anrufzustand.addTranscript(state, id, { role: rolle, text }),
+    recordProviderCollectedFields: (id, felder) => anrufzustand.recordProviderCollectedFields(state, id, felder),
+    merkeBestaetigteZeitzone: (id, zone) => anrufzustand.merkeBestaetigteZeitzone(state, id, zone),
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
-    recordFromRegistrationSource: (id, quelle) =>
-      stateOps.recordFromRegistrationSource(state, id, quelle),
-    recordActualSender: (id, herkunft) => stateOps.recordActualSender(state, id, herkunft),
-    trueUpAnsweredAt: (id, iso) => stateOps.trueUpAnsweredAt(state, id, iso),
-    recordAnsweredUnclearReason: (id, grund) => stateOps.recordAnsweredUnclearReason(state, id, grund),
-    recordFailureReason: (id, grund) => stateOps.recordFailureReason(state, id, grund),
-    setCallEndedAt: (id, status, iso) => stateOps.setCallEndedAt(state, id, status, iso),
-    endCallRecord: (id, status) => stateOps.endCallRecord(state, id, status).call,
+    recordActualSender: (id, herkunft) => anrufzustand.recordActualSender(state, id, herkunft),
+    recordAnsweredUnclearReason: (id, grund) => anrufzustand.recordAnsweredUnclearReason(state, id, grund),
+    recordFailureReason: (id, grund) => anrufzustand.recordFailureReason(state, id, grund),
+    setCallEndedAt: (id, status, iso) => anrufzustand.setCallEndedAt(state, id, { status, endedAt: iso }),
+    endCallRecord: (id, status) => anrufzustand.endCallRecord(state, id, status).call,
     beendeAnrufEinmal: async (id, ende) => {
-      const { call, changed } = stateOps.endCallRecordMitGrund(state, id, ende);
+      const { call, changed } = anrufzustand.endCallRecordMitGrund(state, id, ende);
       return changed ? call : null;
     },
   };

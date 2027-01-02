@@ -6,7 +6,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../gemeinsam/anrufzustand.js";
 import { KYC_LEVEL, tenantActiveSubscriber } from "../../src/begriffe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

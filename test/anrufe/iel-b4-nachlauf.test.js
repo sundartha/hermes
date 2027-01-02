@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { POLL_TIMEOUT_REASON } from "../../src/begriffe/failure-reason.ts";
 import {

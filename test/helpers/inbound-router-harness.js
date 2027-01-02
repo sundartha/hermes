@@ -1,5 +1,5 @@
 import express from "express";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { kundeAusZustand } from "../helpers.js";
@@ -25,7 +25,7 @@ function makeHarnessStore(state) {
     markAnswered: (callId) => ops.markAnswered(state, callId),
     tenantContext: (tenantId) => kundenkontextAusZustand(state, tenantId),
     tenantPrivateNumber: (tenantId) => kundeAusZustand(state, tenantId).privateNumber,
-    addTranscript: (callId, role, text) => ops.addTranscript(state, callId, role, text),
+    addTranscript: (callId, role, text) => ops.addTranscript(state, callId, { role, text }),
     leseCall: async (id) => ops.getCall(state, id),
     leseCallUngebunden: async (id) => ops.getCall(state, id),
     anrufHierBewacht: (id) => ops.getCall(state, id)?.status === "active",

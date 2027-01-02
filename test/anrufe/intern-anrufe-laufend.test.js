@@ -7,8 +7,6 @@ import {
   laufendeAnrufe,
   makeInternAnrufeLaufendRoutes,
 } from "../../src/betrieb/routen/intern-anrufe-laufend.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { classifyCallTime } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
@@ -31,7 +29,6 @@ const FESTE_UHR_MS = Date.parse("2026-10-04T12:00:00.000Z");
 const ERWARTET_LAUFEND = 2;
 const ABGELEHNT = Object.freeze({ error: "unauthorized" });
 const KEIN_ZWISCHENSPEICHER = "no-store";
-const FASSADEN_TEIL = Object.freeze({ classifyCallTime, ELEVENLABS_HOECHSTDAUER_S });
 
 function vor(abstandMs, bezugMs) {
   return new Date(bezugMs - abstandMs).toISOString();
@@ -59,7 +56,7 @@ function anrufe(bezugMs) {
 }
 
 function speicherMit(calls) {
-  return { ...FASSADEN_TEIL, load: () => ({ calls }), aktiveAnrufeAlle: async () => calls };
+  return { load: () => ({ calls }), aktiveAnrufeAlle: async () => calls };
 }
 
 function routeMit(deployToken, calls = []) {

@@ -19,7 +19,7 @@ import {
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { LOCALES, SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
@@ -373,7 +373,7 @@ function seedFehlersatzCall(state) {
   const call = seedWartend(state);
   ops.markInboundElFallback(state, call.id, isoAt(FAKE_NOW_MS));
   ops.recordFailureReason(state, call.id, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
-  ops.addTranscript(state, call.id, "agent", LOCALES.de.inboundNotice);
+  ops.addTranscript(state, call.id, { role: "agent", text: LOCALES.de.inboundNotice });
   ops.endCallRecord(state, call.id, "completed");
   return call;
 }

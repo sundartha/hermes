@@ -17,7 +17,7 @@ let beleg, ops, findNumber, NUMBER_STATUS, BOOTSTRAP, pfad;
 before(async () => {
   beleg = await import("../../src/nummern/eingang.ts");
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
-  ops = await import("../../src/store/state-ops.js");
+  ops = await import("../gemeinsam/anrufzustand.js");
   ({ findNumber } = await import("../../src/begriffe/eingang.ts"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));

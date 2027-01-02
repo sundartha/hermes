@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState, createCall } from "../../src/store/state-ops.js";
+import { makeDefaultState, createCall } from "./anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 test("createCall: ein Anruf ohne genannten Anbieter läuft über Telnyx", () => {

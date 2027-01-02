@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../gemeinsam/anrufzustand.js";
 import { numberBusyReason, tenantNumbersForErase } from "../../src/nummern/nummern-regeln.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";

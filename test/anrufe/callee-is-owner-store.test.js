@@ -10,7 +10,7 @@ let createCall, makePgStore;
 
 before(async () => {
   await import("../../src/config.ts");
-  ({ createCall } = await import("../../src/store/state-ops.js"));
+  ({ createCall } = await import("../gemeinsam/anrufzustand.js"));
   ({ makePgStore } = await import("../pg-helpers.js"));
 });
 

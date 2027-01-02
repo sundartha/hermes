@@ -102,7 +102,7 @@ test("Wird ein Anruf gelöscht, während Hermes ihn wegen der Höchstdauer beend
   const id = "call_geloescht_beim_beenden";
   const { store, sql } = await instanzMitAbgelaufenemAnruf(id);
   const call = await store.attachActiveCall(id);
-  const ueberfaellig = () => fruehwarnung({ ...store, classifyCallTime }, EINE_STUNDE_SPAETER_MS).anrufeUeberHoechstdauer;
+  const ueberfaellig = () => fruehwarnung(store, EINE_STUNDE_SPAETER_MS).anrufeUeberHoechstdauer;
   assert.equal(ueberfaellig(), 1, "Vorbedingung: der bewachte Anruf ist über der Höchstdauer");
   const loeschung = await andereInstanzSchreibtZuerst(t, sql, { ...lesenDesAnrufs(id), schreibt: `DELETE FROM call WHERE id = '${id}'` });
 
