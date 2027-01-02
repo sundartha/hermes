@@ -34,12 +34,9 @@ interface AbbruchSpur {
   ackedAfterMs: number | null;
 }
 
-interface Konsultergebnis {
-  kind: string;
-  facts: string[];
-  reason?: string;
-  abortTrace?: AbbruchSpur | null;
-}
+type Konsultergebnis =
+  | { kind: string; facts: string[]; reason?: string; abortTrace?: null }
+  | { kind: string; facts: string[]; reason: string; abortTrace: AbbruchSpur };
 
 interface Speicher {
   leseCall: (callId: string) => Promise<Anruf | null | undefined>;
@@ -87,7 +84,7 @@ const EL_CONSULT_STAGES = Object.freeze({
 const ABLAUF_SCHREIBEN_FEHLER = "[consult-raised] Ablauf der Rueckfrage schreiben fehlgeschlagen:";
 
 const rejected = (reason: string): Konsultergebnis => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
-const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsultergebnis => ({
+const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null) => ({
   kind: CONSULT_RESULT.TIMEOUT,
   facts: [],
   reason,

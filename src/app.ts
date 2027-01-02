@@ -1,5 +1,5 @@
 import path from "path";
-import express from "express";
+import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import {
   securityHeaders,
@@ -18,6 +18,7 @@ import {
   HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   jetztMs,
+  type Zeitplaner,
 } from "./utils/eingang.ts";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
 import { ELEVENLABS_MELDUNGEN_PATH, OEFFENTLICHER_TARIFKATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
@@ -58,18 +59,134 @@ import {
 import { makeDeployInfoRoutes } from "./betrieb/routen/api-deploy-info.ts";
 import { makeHealthzRoutes } from "./betrieb/routen/healthz.ts";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
+import type { Abrechnungsverfolgung } from "./anrufe/call-termination.ts";
 import { makeInternAnrufeLaufendRoutes } from "./betrieb/routen/intern-anrufe-laufend.ts";
 import { makeInternAnrufpauseRoutes } from "./betrieb/routen/intern-anrufpause.ts";
 import { makeInternStatusRoutes } from "./betrieb/routen/intern-status.ts";
 import { makeMcpRoutes } from "./mcp/routen/mcp.ts";
 import { bearerAbgewiesen } from "./betrieb/routen/bearer-schluessel.ts";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.ts";
-import { wireWebLogin } from "./wiring/web-login.ts";
-import { guardedBoot } from "./config.ts";
+import { wireWebLogin, type WebLogin, type WebLoginTeile } from "./wiring/web-login.ts";
+import { guardedBoot, type config as hermesKonfiguration } from "./config.ts";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.ts";
 import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
+
+type Erstes<F extends (...args: never[]) => unknown> = Parameters<F>[0];
+type Konfiguration = typeof hermesKonfiguration;
+type Anrufrouten = Erstes<typeof makeCallRoutes>;
+type Leserouten = Erstes<typeof makeReadRoutes>;
+type Posteingangsrouten = Erstes<typeof makeInboxRoutes>;
+type Anmelderouten = Erstes<typeof makeOnboardRoutes>;
+type Mcprouten = Erstes<typeof makeMcpRoutes>;
+type Proberouten = Erstes<typeof makeInternProbeMcpRoutes>;
+type Sprachrouten = Erstes<typeof makeVoiceRoutes>;
+type Werkzeugrouten = Erstes<typeof makeElevenLabsWebhookRoutes>;
+type Initrouten = Erstes<typeof makeElevenLabsInitWebhookRoutes>;
+type Meldungsroute = Erstes<typeof makeElevenLabsMeldungenRoute>;
+type Statusrouten = Erstes<typeof makeInternStatusRoutes>;
+type Rueckfragen = Erstes<typeof makeConsultRaised>;
+type Anrufstart = NonNullable<Anrufrouten["anrufstart"]>;
+type HealthzOptionen = Omit<Erstes<typeof makeHealthzRoutes>, "config" | "poolZustand">;
+
+interface AppTeil {
+  app: Express;
+}
+
+interface McpVorstufe {
+  mcpDrosseln: Mcprouten["mcpDrosseln"];
+  mcpBodyParsers: RequestHandler[];
+}
+
+interface GlobaleMiddleware extends AppTeil {
+  config: Pick<Konfiguration, "safety" | "voice"> & { telemetry?: Pick<Konfiguration["telemetry"], "telemetryInstanceId"> };
+  telemetrie?: Erstes<typeof anfrageMessung> | undefined;
+  abschaltweiche?: RequestHandler | undefined;
+}
+
+interface InterneRouten extends AppTeil {
+  config: Konfiguration;
+  store: Erstes<typeof makeInternAnrufeLaufendRoutes>["store"] &
+    Erstes<typeof makeInternAnrufpauseRoutes>["store"] &
+    Statusrouten["store"] &
+    Proberouten["store"];
+  texte: Proberouten["texte"];
+  healthzOptionen?: HealthzOptionen | undefined;
+}
+
+interface OeffentlicheRouten extends AppTeil {
+  config: Erstes<typeof makeHealthzRoutes>["config"] & {
+    server: Pick<Konfiguration["server"], "openaiAppsChallengeToken" | "webDistDir">;
+  };
+  store: Pick<Erstes<typeof makeHealthzRoutes>, "poolZustand">;
+  minutenverbrauch: Erstes<typeof makeMinutenverbrauchRoutes>;
+  healthzOptionen?: HealthzOptionen | undefined;
+}
+
+interface ApiTeile {
+  config: Konfiguration;
+  store: Anrufrouten["store"] & { leitungsplaetze: Anrufrouten["leitungsplaetze"] } & Leserouten["store"] &
+    Posteingangsrouten["store"] &
+    Erstes<typeof makeBillingRoutes>["store"] &
+    Anmelderouten["store"] &
+    Mcprouten["store"];
+  audit: Anrufrouten["audit"] & Leserouten["audit"] & Posteingangsrouten["audit"] & Anmelderouten["audit"];
+  callFinish: Pick<Anrufrouten, "finishCall">;
+  lifecycle: Anrufrouten["arm"];
+  provisioning: Anmelderouten["provisioning"] & { reiheAnrufstartEin: NonNullable<Anrufstart["einreihen"]> };
+  outboundGates: Anrufrouten["outboundGates"];
+  callQuotaDenial: NonNullable<Anrufrouten["callQuotaDenial"]>;
+  requestTenant: Mcprouten["requestTenant"];
+  requireTenant: Erstes<typeof makeFeedbackRoutes>["tenant"]["requireTenant"];
+  mandantAufloesen: RequestHandler;
+  mandantZuAnmeldung: Anmelderouten["mandantZuAnmeldung"];
+  consultDelivery: Anrufrouten["consultDelivery"];
+  elevenLabsOutbound?:
+    | {
+        anrufBeauftragung: Anrufrouten["anrufBeauftragung"];
+        endActiveCall: Anrufrouten["endActiveCall"];
+        macheAnrufstartAuftrag: Anrufstart["macheAuftrag"];
+        initInhaltFor: Initrouten["outboundInitInhalt"];
+      }
+    | undefined;
+  anrufstartVerdrahtung?: Anrufstart["verdrahtung"];
+  abschaltweiche?: { middleware: RequestHandler; laeuft: () => boolean } | undefined;
+  vorspannErzeuger: NonNullable<Anrufrouten["erzeugeVorspann"]>;
+  vorspannAblauf: Anrufrouten["vorspannAblauf"];
+  auflegen: Anrufrouten["auflegen"];
+  texte: Mcprouten["texte"] & Pick<Leserouten, "ergebnisseIn"> & Pick<Posteingangsrouten, "ergebnisseIn">;
+  abrechnungsverfolgung: Abrechnungsverfolgung;
+}
+
+interface AppErgebnis extends AppTeil {
+  accounts: WebLogin["accounts"] | undefined;
+  auditStore: WebLogin["auditStore"] | undefined;
+  zeitplaeneAnmelden: WebLogin["zeitplaeneAnmelden"] | undefined;
+}
+
+interface WebLoginAbhaengigkeiten extends Pick<WebLoginTeile, "config" | "store" | "audit" | "createPortalRunner" | "messaging"> {
+  provisioning: (Zeitplaner | { plane?: undefined }) & {
+    triggerTenantProvisioning: WebLoginTeile["provision"];
+    reiheStripeKundeEin: WebLoginTeile["reiheStripeKundeEin"];
+  };
+  stripeKundeVerdrahtung?: { setzeHandler: (handler: WebLogin["verarbeiteStripeKunde"]) => unknown } | undefined;
+}
+
+type Abhaengigkeiten = ApiTeile &
+  WebLoginAbhaengigkeiten &
+  Omit<Meldungsroute, "bodyParser"> &
+  Pick<InterneRouten, "store" | "healthzOptionen"> &
+  Pick<OeffentlicheRouten, "store" | "minutenverbrauch"> &
+  Pick<GlobaleMiddleware, "telemetrie"> &
+  Pick<Sprachrouten, "store" | "audit" | "lifecycle" | "ttsStore" | "directiveSynth" | "voiceRender" | "inboundBridges" | "vorspannAblauf"> & {
+    store: Werkzeugrouten["store"] & Initrouten["store"] & Rueckfragen["store"];
+    inboundBridges: Initrouten["bridges"];
+    vorspannAblauf: { gesagterText: Initrouten["vorspannText"] };
+    anrufAenderungen: Rueckfragen["aenderungen"];
+    consultDelivery: { isDraining: () => boolean };
+    durableAuditFor: Werkzeugrouten["auditFor"];
+  };
 
 const BODY_LIMIT = "100kb";
 const ELEVENLABS_MELDUNG_LIMIT = "5mb";
@@ -78,8 +195,8 @@ const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
 const WEBHOOKS_PATH_PREFIX = "/webhooks/";
 const OHNE_GRENZE_JE_ADRESSE = [VOICE_PATH_PREFIX, WEBHOOKS_PATH_PREFIX];
-const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
-const hatEigenenParser = (req) => isMcpPost(req) || (req.method === "POST" && req.path === ELEVENLABS_MELDUNGEN_PATH);
+const isMcpPost = (req: Request) => req.method === "POST" && req.path === "/mcp";
+const hatEigenenParser = (req: Request) => isMcpPost(req) || (req.method === "POST" && req.path === ELEVENLABS_MELDUNGEN_PATH);
 const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
@@ -87,12 +204,12 @@ export const SECURITY_CONTACT = `mailto:${KONTAKT_ADRESSE}`;
 export const SECURITY_TXT_EXPIRES = "2027-09-01T00:00:00.000Z";
 export const SECURITY_TXT_BODY =
   `Contact: ${SECURITY_CONTACT}\n` + `Expires: ${SECURITY_TXT_EXPIRES}\n` + `Preferred-Languages: de, en\n`;
-const captureRawBody = (req, _res, buf) => {
+const captureRawBody = (req: Request, _res: unknown, buf: Buffer) => {
   if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
     Object.assign(req, { rawBody: buf });
 };
 
-const nenneInstanz = (instanz) => (_req, res, next) => {
+const nenneInstanz = (instanz: string | undefined): RequestHandler => (_req, res, next) => {
   res.set(INSTANZ_KOPF, instanz);
   next();
 };
@@ -102,9 +219,9 @@ const ABGELEHNTER_KOERPER = z.object({
   status: z.number().gte(HTTP_BAD_REQUEST).lt(HTTP_SERVER_ERROR),
   type: FEHLERART.nullish().catch(null),
 });
-const abgelehnterKoerper = (err) => ABGELEHNTER_KOERPER.safeParse(err).data;
+const abgelehnterKoerper = (err: unknown) => ABGELEHNTER_KOERPER.safeParse(err).data;
 
-function respondToParserError(err, res, next) {
+function respondToParserError(err: unknown, res: Response, next: NextFunction): void {
   if (!err) {
     next();
     return;
@@ -117,20 +234,20 @@ function respondToParserError(err, res, next) {
   res.status(ablehnung.status).json({ error: ablehnung.type?.replaceAll(".", "_") ?? "bad_request" });
 }
 
-function logRejectedVoiceBody(err, req) {
+function logRejectedVoiceBody(err: unknown, req: Request): void {
   const ablehnung = abgelehnterKoerper(err);
   if (!ablehnung || !req.path.startsWith(VOICE_PATH_PREFIX)) return;
   console.log(`[voice] body_abgelehnt status=${String(ablehnung.status)} typ=${ablehnung.type ?? "unbekannt"}`);
 }
 
-const withParserErrors = (parser) => (req, res, next) => {
-  parser(req, res, (err) => {
+const withParserErrors = (parser: RequestHandler): RequestHandler => (req, res, next) => {
+  parser(req, res, (err?: unknown) => {
     logRejectedVoiceBody(err, req);
     respondToParserError(err, res, next);
   });
 };
 
-const ausserMitEigenemParser = (parser) => (req, res, next) => {
+const ausserMitEigenemParser = (parser: RequestHandler): RequestHandler => (req, res, next) => {
   if (hatEigenenParser(req)) {
     next();
     return;
@@ -138,7 +255,7 @@ const ausserMitEigenemParser = (parser) => (req, res, next) => {
   parser(req, res, next);
 };
 
-function makeInitTokenSchranke(config) {
+function makeInitTokenSchranke(config: GlobaleMiddleware["config"]) {
   const zaehler = makeFixedWindowCounter({
     windowMs: RATE_WINDOW_MS,
     limit: INIT_FEHLVERSUCHE_PRO_MIN,
@@ -152,7 +269,7 @@ export function installGlobalMiddleware({
   config,
   telemetrie = KEINE_TELEMETRIE,
   abschaltweiche = OFFENE_WEICHE,
-}) {
+}: GlobaleMiddleware): McpVorstufe {
   app.use(uebernehmeBesucherAdresse);
   app.use(anfrageKennungMiddleware);
   app.use(securityHeaders);
@@ -191,14 +308,14 @@ export function installGlobalMiddleware({
   return { mcpDrosseln, mcpBodyParsers: [urlencodedParser, jsonParser] };
 }
 
-function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} }) {
+function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} }: InterneRouten): void {
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
   app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
   app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }));
 }
 
-export function registerPublicRoutes({ app, config, store, minutenverbrauch, healthzOptionen = {} }) {
+export function registerPublicRoutes({ app, config, store, minutenverbrauch, healthzOptionen = {} }: OeffentlicheRouten): void {
   app.use(makeHealthzRoutes({ config, poolZustand: store.poolZustand, ...healthzOptionen }));
 
   app.get(SECURITY_TXT_PATH, (_req, res) => res.type("text/plain").send(SECURITY_TXT_BODY));
@@ -225,8 +342,8 @@ export function registerPublicRoutes({ app, config, store, minutenverbrauch, hea
   }
 }
 
-export function registerPathRedirects({ app }) {
-  const umleitungAuf = (ziel) => (_req, res) => {
+export function registerPathRedirects({ app }: AppTeil): void {
+  const umleitungAuf = (ziel: string): RequestHandler => (_req, res) => {
     res.redirect(HTTP_FOUND, ziel);
   };
   for (const pfad of LOGIN_ALIAS_PATHS) app.get(pfad, umleitungAuf(LOGIN_PATH));
@@ -241,15 +358,15 @@ const IMMUTABLE_CACHE_CONTROL = `public, max-age=${String(ONE_YEAR_SECONDS)}, im
 const UNTIL_NEXT_DEPLOY_CACHE_CONTROL = `public, max-age=0, s-maxage=${String(ONE_YEAR_SECONDS)}`;
 const HTML_CACHE_CONTROL = "no-cache";
 
-function cacheControlForStaticFile(filePath, astroDirPrefix) {
+function cacheControlForStaticFile(filePath: string, astroDirPrefix: string): string {
   if (filePath.endsWith(HTML_SUFFIX)) return HTML_CACHE_CONTROL;
   if (filePath.startsWith(astroDirPrefix)) return IMMUTABLE_CACHE_CONTROL;
   return UNTIL_NEXT_DEPLOY_CACHE_CONTROL;
 }
 
-export function registerStaticServing({ app, config }) {
+export function registerStaticServing({ app, config }: AppTeil & { config: { server: Pick<Konfiguration["server"], "webDistDir" | "publicDir"> } }): void {
   const astroDirPrefix = path.join(config.server.webDistDir, ASTRO_ASSET_DIR) + path.sep;
-  const setHeaders = (res, filePath) => {
+  const setHeaders = (res: Response, filePath: string) => {
     res.set("Cache-Control", cacheControlForStaticFile(filePath, astroDirPrefix));
     if (filePath.endsWith(FONT_SUFFIX)) res.set("Access-Control-Allow-Origin", "*");
   };
@@ -267,7 +384,7 @@ export function registerStaticServing({ app, config }) {
   app.use(express.static(config.server.publicDir, { setHeaders }));
 }
 
-export function registerApiRoutes({ app, deps, operatorAuth }) {
+export function registerApiRoutes({ app, deps, operatorAuth }: AppTeil & { deps: ApiTeile & McpVorstufe; operatorAuth: WebLogin | null }): void {
   const {
     config,
     store,
@@ -372,13 +489,13 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   );
 }
 
-function pruefePflichtabhaengigkeiten(deps) {
+function pruefePflichtabhaengigkeiten(deps: Partial<Pick<Abhaengigkeiten, "texte" | "abrechnungsverfolgung">>): Abrechnungsverfolgung {
   if (!deps.texte) throw new Error("buildApp: deps.texte (Texterzeugung aus start) fehlt");
   if (!deps.abrechnungsverfolgung) throw new Error("buildApp: deps.abrechnungsverfolgung (aus start) fehlt");
   return deps.abrechnungsverfolgung;
 }
 
-function nummernFuerWebLogin(config) {
+function nummernFuerWebLogin(config: Konfiguration): NonNullable<WebLoginTeile["nummern"]> {
   return {
     freigabe: nummernFreigabe,
     abgleich: runNummernAbgleich,
@@ -386,9 +503,9 @@ function nummernFuerWebLogin(config) {
   };
 }
 
-async function baueWebLogin(app, deps) {
+async function baueWebLogin(app: Express, deps: WebLoginAbhaengigkeiten): Promise<WebLogin | null> {
   const { config, store, audit, provisioning, createPortalRunner, messaging, stripeKundeVerdrahtung } = deps;
-  const webLogin = { auth: null };
+  const webLogin: { auth: WebLogin | null } = { auth: null };
   if (config.auth.sessionSecret) {
     await guardedBoot("Web-Login/Portal", async () => {
       const auth = await wireWebLogin({
@@ -414,12 +531,12 @@ async function baueWebLogin(app, deps) {
   return webLogin.auth;
 }
 
-function elevenLabsMeldungen({ config, startGescheitert, gespraechGemeldet }) {
+function elevenLabsMeldungen({ config, startGescheitert, gespraechGemeldet }: Omit<Meldungsroute, "bodyParser">) {
   const bodyParser = withParserErrors(express.raw({ type: () => true, limit: ELEVENLABS_MELDUNG_LIMIT }));
   return makeElevenLabsMeldungenRoute({ config, bodyParser, startGescheitert, gespraechGemeldet });
 }
 
-export async function buildApp(deps) {
+export async function buildApp(deps: Abhaengigkeiten): Promise<AppErgebnis> {
   const {
     config,
     store,

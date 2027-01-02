@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { registerPublicRoutes } from "../../src/app.js";
+import { registerPublicRoutes } from "../../src/app.ts";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";

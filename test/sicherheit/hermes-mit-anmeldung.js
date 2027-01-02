@@ -50,7 +50,7 @@ export async function startHermesMitAnmeldung(context) {
   const dataDir = mkdtempSync(join(tmpdir(), "hermes-anmeldung-"));
   const config = await configured(dataDir);
   const { store, runner } = await makePgTestStore();
-  const { buildApp } = await import("../../src/app.js");
+  const { buildApp } = await import("../../src/app.ts");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
   Object.assign(config.store, pgSpeicherKonfiguration(config.store.databaseUrl));

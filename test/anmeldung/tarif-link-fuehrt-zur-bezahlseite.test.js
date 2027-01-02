@@ -25,7 +25,7 @@ const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, { oeffneFassad
   { VOICE_TARIFF_DEFAULT_CENTS: "6" },
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.ts"),
-  () => import("../../src/app.js"),
+  () => import("../../src/app.ts"),
   () => import("../pg-helpers.js"),
 );
 Object.assign(config.billing, {

@@ -25,7 +25,7 @@ const [
   },
   () => import("../../src/config.ts"),
   () => import("../../src/kundenkonto/eingang.ts"),
-  () => import("../../src/app.js"),
+  () => import("../../src/app.ts"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),
 );

@@ -100,7 +100,7 @@ type Speicher = Erstes<typeof mountWiderruf>["store"] &
     identitaetSetzenFallsLeer: (...angaben: Parameters<Kaufteile["applyTenantIdentity"]>) => Promise<unknown>;
   };
 
-interface WebLoginTeile {
+export interface WebLoginTeile {
   app: Express;
   config: Konfiguration;
   store: Speicher;
@@ -117,7 +117,7 @@ interface WebLoginTeile {
   reiheStripeKundeEin: StripeDienste["reiheStripeKundeEin"] & OffeneKunden["reiheEin"];
 }
 
-interface WebLogin {
+export interface WebLogin {
   webAuthMw: RequestHandler;
   adminMw: RequestHandler;
   accounts: Konten;

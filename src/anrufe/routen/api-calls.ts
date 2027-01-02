@@ -77,7 +77,7 @@ import type { Anspruchsspeicher } from "../ende-anspruch.ts";
 import { auflegenNachEnde } from "../call-termination.ts";
 import type { AnrufstartMarker } from "../anrufstart-marker-sql.ts";
 import type { LeitungAuflegen } from "../leitung-auflegen.ts";
-import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
+import type { BeendeUndRechneAb, HangUp, VoiceControl, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
   nachlaufPolitikFuer,
@@ -249,8 +249,8 @@ type AuftragsVerbindung = Omit<
 
 interface Anrufstart {
   einreihen?: (callId: string) => Promise<boolean>;
-  macheAuftrag?: ((verbindung: AuftragsVerbindung) => unknown) | null;
-  verdrahtung?: { setzeHandler: (handler: unknown) => unknown } | null;
+  macheAuftrag?: ((verbindung: AuftragsVerbindung) => unknown) | null | undefined;
+  verdrahtung?: { setzeHandler: (handler: unknown) => unknown } | null | undefined;
   uhr?: { jetztMs: () => number; warte: (ms: number) => Promise<void> };
   abschaltend?: (() => boolean) | undefined;
 }
@@ -271,9 +271,9 @@ interface Abhaengigkeiten {
   };
   anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
-  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | null | undefined) => (() => Promise<unknown>) | null;
-  elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
-  endActiveCall: (callId: string) => Promise<unknown>;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | null | undefined) => HangUp;
+  elevenLabsHangUpAction?: (endActiveCall: Abhaengigkeiten["endActiveCall"], call: Anruf) => HangUp;
+  endActiveCall: ((callId: string) => Promise<unknown>) | undefined;
   billThunk: typeof billThunk;
   finishCall: Parameters<typeof billThunk>[0];
   arm: {
@@ -295,12 +295,6 @@ interface Abhaengigkeiten {
   };
   internalIdentity: (req: Request) => string | null | undefined;
   OWNER_ID: string;
-}
-
-interface VoiceControl {
-  originateCall: (anfrage: object) => Promise<{ sid: string }>;
-  endCall: (providerCallSid: string) => Promise<unknown>;
-  endCallViaCallControl: (callControlId: string) => Promise<unknown>;
 }
 
 type Protokoll = (aktion: string, req: Request, detail: string) => unknown;

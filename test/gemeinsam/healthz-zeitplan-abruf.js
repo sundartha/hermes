@@ -1,6 +1,6 @@
 import express from "express";
 
-import { registerPublicRoutes } from "../../src/app.js";
+import { registerPublicRoutes } from "../../src/app.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 

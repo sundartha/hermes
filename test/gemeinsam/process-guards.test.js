@@ -6,7 +6,7 @@ import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { ROOT } from "../helpers.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { registerPublicRoutes } from "../../src/app.js";
+import { registerPublicRoutes } from "../../src/app.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 
 const HTTP_OK = 200;

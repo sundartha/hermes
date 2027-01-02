@@ -209,7 +209,7 @@ async function healthzVonIp(baseUrl, ip) {
   return res.status;
 }
 
-test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem, und weder IP noch Token stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEX-A7-9: am echten Server (app.ts) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem, und weder IP noch Token stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSpawnServer({ RATE_LIMIT_PER_MIN: String(GLOBALES_TESTLIMIT) }, async ({ srv, baseUrl }) => {
     const gueltige = await wiederholtePosts(baseUrl, { anzahl: GUELTIGE_ANFRAGEN_UEBER_LIMIT, token: SPAWN_INIT_TOKEN, ip: IP_X });
     assert.deepEqual(statusFolge(gueltige), gleicheStatus(GUELTIGE_ANFRAGEN_UEBER_LIMIT, HTTP_NOT_FOUND));

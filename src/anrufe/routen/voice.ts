@@ -193,7 +193,7 @@ interface VoiceDeps {
   store: Speicher;
   config: Konfiguration;
   lifecycle: Lebenszyklus;
-  webhookEvents: (provider: string | null | undefined) => Ereignisse;
+  webhookEvents: (provider: string | undefined) => Ereignisse;
   inboundBridges: Bruecken;
   directiveSynth: Synthese;
   render: Render;

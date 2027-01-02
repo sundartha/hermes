@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { installGlobalMiddleware } from "../../src/app.js";
+import { installGlobalMiddleware } from "../../src/app.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
