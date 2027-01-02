@@ -13,13 +13,14 @@ function schemaDerTexte({ tool_choice: wahl, tools }) {
 
 const unuebersetztWieBeimEchtenModell = (texte) => texte;
 
-const verlangtTextAlsUebersetzung = ({ properties }) => properties.translation?.type === "string";
+const verlangtText = (schema) => schema?.type === "string";
 
 export function uebersetzungNachSchema(anfrage, texte, uebersetze) {
-  const { type: form, items: eintrag } = schemaDerTexte(anfrage);
-  if (form === "array" && eintrag.type !== "object") return unuebersetztWieBeimEchtenModell(texte);
-  if (form === "array") {
-    return texte.map((text) => ({ original: text, translation: verlangtTextAlsUebersetzung(eintrag) ? uebersetze(text) : null }));
+  const { type: form, items: eintrag, additionalProperties: wert } = schemaDerTexte(anfrage);
+  const uebersetztWennTextVerlangt = (schema, text) => (verlangtText(schema) ? uebersetze(text) : null);
+  if (form === "object") return Object.fromEntries(texte.map((text) => [text, uebersetztWennTextVerlangt(wert, text)]));
+  if (form === "array" && eintrag.type === "object") {
+    return texte.map((text) => ({ original: text, translation: uebersetztWennTextVerlangt(eintrag.properties.translation, text) }));
   }
-  return Object.fromEntries(texte.map((text) => [text, uebersetze(text)]));
+  return unuebersetztWieBeimEchtenModell(texte);
 }
