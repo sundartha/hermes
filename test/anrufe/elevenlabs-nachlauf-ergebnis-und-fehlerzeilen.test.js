@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import {
@@ -253,7 +253,7 @@ test("Ein beendeter Anruf wird nicht mehr beim Anbieter abgefragt", { timeout: Z
 
 function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
   return elevenlabsOutbound().makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config,
     beendeAnruf,
@@ -280,7 +280,7 @@ test("Der Vorspann spricht die Eroeffnung mit dem Namen des Auftraggebers", asyn
     return { ok: false };
   };
 
-  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(), synthese })(pinCallMitZeile()));
+  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(makeSpeicherTexteErzeugt()), synthese })(pinCallMitZeile()));
 
   assert.equal(gesprochen.length, 1);
   assert.match(gesprochen[0], /Pin Testowner/);

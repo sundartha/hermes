@@ -20,7 +20,7 @@ const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
 await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
-const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+const { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } = await import("../../src/anrufe/eingang.ts");
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 
 const HTTP_OK = 200;
@@ -50,7 +50,7 @@ async function angenommenerAnruf(kunde, { vorspannGespielt = false } = {}) {
   const anruf = { id, gespraechId, abgehobenUm: (await store.leseCall(id)).answeredAt, abgerechnet: false, abrechnung };
   anruf.lies = () => store.leseCall(id);
   anruf.el = elevenlabsOutbound().makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store: { ...store, releaseOutboundReserve: async () => {}, recordUsageEventBestaetigt: async () => {} },
     config: withConfigNamespaces({ elevenLabsOutbound: { ...KONTO, agentId: AGENT_ID }, telnyxElevenLabs: { voiceId: "standard" } }),
     beendeAnruf,

@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { makeMetering } from "../../src/billing/eingang.ts";
 import { makeAuditStore, makeDurableAudit } from "../../src/kundenkonto/eingang.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
@@ -16,7 +15,7 @@ const TENANT = "t_nk";
 async function aufbau() {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, TENANT, { status: "active", firstName: "Kunde", ownerName: "Kunde Nk" });
-  return { store, db, bereiche: speicherBereiche(store) };
+  return { db, ausfall: store.ausfall };
 }
 
 async function markerVon(db) {
@@ -31,11 +30,11 @@ async function markerVon(db) {
 }
 
 test("ausfall: beanspruchMarker laesst den offenen Marker unveraendert, wenn nicht faellig", async () => {
-  const { db, bereiche } = await aufbau();
-  await bereiche.ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
-  const offen = await bereiche.ausfall.offenerMarker({ code: CODE });
+  const { db, ausfall } = await aufbau();
+  await ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
+  const offen = await ausfall.offenerMarker({ code: CODE });
   const gesehen = [];
-  const ergebnis = await bereiche.ausfall.beanspruchMarker({
+  const ergebnis = await ausfall.beanspruchMarker({
     code: CODE,
     nowMs: JETZT_MS,
     istFaellig: (marker) => {
@@ -50,11 +49,11 @@ test("ausfall: beanspruchMarker laesst den offenen Marker unveraendert, wenn nic
 });
 
 test("ausfall: beanspruchMarker uebergibt keinen geschlossenen Marker als offen", async () => {
-  const { db, bereiche } = await aufbau();
-  await bereiche.ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
+  const { db, ausfall } = await aufbau();
+  await ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
   await db.query(`UPDATE outage_alert SET closed_at = $2 WHERE code = $1`, [CODE, "2026-11-14T07:30:00.000Z"]);
   const gesehen = [];
-  await bereiche.ausfall.beanspruchMarker({
+  await ausfall.beanspruchMarker({
     code: CODE,
     nowMs: JETZT_MS,
     istFaellig: (marker) => {
@@ -67,9 +66,9 @@ test("ausfall: beanspruchMarker uebergibt keinen geschlossenen Marker als offen"
 
 test("ausfall: ein Wurf in der Pruefung wird zur Ablehnung, ohne eine Zeile zu schreiben", async (t) => {
   t.mock.method(console, "error", () => {});
-  const { db, bereiche } = await aufbau();
+  const { db, ausfall } = await aufbau();
   await assert.rejects(
-    bereiche.ausfall.beanspruchMarker({
+    ausfall.beanspruchMarker({
       code: CODE,
       nowMs: JETZT_MS,
       istFaellig: () => {

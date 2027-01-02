@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -48,7 +48,7 @@ function seedActiveCall({ maxDurationS, laufzeitSekunden }) {
 
 function makeOutbound(store, extra) {
   return makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: elConfig(),
     beendeAnruf,

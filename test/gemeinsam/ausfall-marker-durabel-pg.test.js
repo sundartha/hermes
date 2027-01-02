@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beurteileAusfall, OUTAGE_VERDICT } from "../../src/anrufe/outage-detection.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const BUCKET = "not-placed:invite-403";
@@ -29,10 +28,10 @@ async function reopen(db) {
 
 test("N2: KEIN ZWEITER ALARM NACH DEM AUFWACHEN (die eigentliche PM-23-Aussage)", async () => {
   const { store, db } = await makePgTestStore();
-  await speicherBereiche(store).ausfall.alarmVersendet({ code: BUCKET, nowMs: T0_MS, channels: ["mail"] });
+  await store.ausfall.alarmVersendet({ code: BUCKET, nowMs: T0_MS, channels: ["mail"] });
 
   const reopened = await reopen(db);
-  const marker = await speicherBereiche(reopened).ausfall.offenerMarker({ code: BUCKET });
+  const marker = await reopened.ausfall.offenerMarker({ code: BUCKET });
   const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
   const kurzDanach = beurteileAusfall({ fenster, marker, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
   assert.equal(kurzDanach.urteil, OUTAGE_VERDICT.NONE, "Entprellung hat den Neustart ueberlebt");

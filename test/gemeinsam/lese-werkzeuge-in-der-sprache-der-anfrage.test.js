@@ -232,6 +232,13 @@ async function pruefeFranzoesischUeberStdio({ client, modell, stderr }) {
   assert.equal(status.structuredContent?.permissions, BERECHTIGUNG_OHNE_FREIGABEN_FR, "der Berechtigungssatz steht ueber stdio in fr");
 }
 
+async function pruefeZweiteAbfrageUeberStdio({ client, modell }) {
+  const erste = await rufe(client, "get_agent_number", { language: "es" });
+  const beschriftungen = pruefeBeschriftungen(erste, modell, "erste Abfrage auf es ueber stdio");
+  const zweite = await ohneUebersetzung(modell, () => rufe(client, "get_agent_number", { language: "es" }));
+  assert.deepEqual(zweite._meta?.[BESCHRIFTUNGEN], beschriftungen, "die zweite Abfrage zeigt dieselben spanischen Beschriftungen");
+}
+
 test("Lese-Werkzeuge ueber stdio: language ist Pflicht, und Status und Nummer folgen der Sprache der Anfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitStdioClient(async (umgebung) => {
     const { client, modell } = umgebung;
@@ -240,5 +247,6 @@ test("Lese-Werkzeuge ueber stdio: language ist Pflicht, und Status und Nummer fo
     );
     await t.test("ohne language wird der Aufruf abgelehnt, ohne Uebersetzung", () => pruefeAblehnungUeberStdio(client, modell));
     await t.test("auf fr angefragt zeigen Status und Nummer fr", () => pruefeFranzoesischUeberStdio(umgebung));
+    await t.test("wer ein zweites Mal auf es fragt, bekommt dieselben Texte, ohne dass sie noch einmal uebersetzt werden", () => pruefeZweiteAbfrageUeberStdio(umgebung));
   });
 });

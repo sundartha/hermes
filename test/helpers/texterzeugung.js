@@ -10,7 +10,7 @@ export function texteWieImStart() {
     "function",
     "src/anrufe/eingang.ts reicht erzeugeTexte weiter, damit die MCP-Werkzeuge die Texterzeugung wie im Start übergeben bekommen",
   );
-  wieImStart.texte ??= anrufe.erzeugeTexte();
+  wieImStart.texte ??= anrufe.erzeugeTexte(anrufe.makeSpeicherTexteErzeugt());
   return wieImStart.texte;
 }
 

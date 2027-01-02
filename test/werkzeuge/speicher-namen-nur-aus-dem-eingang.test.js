@@ -24,6 +24,7 @@ for (const [fall, quelltext] of [
   ["das Laden des Vorspanns am übergebenen store", "export const lade = (store, anruf) => store.vorspannZustand.lade(anruf);\n"],
   ["das Vermerken eines Auflegens am übergebenen store", "export const vermerke = (store, auflegen) => store.vermerkeAuflegen(auflegen);\n"],
   ["das Zuordnen einer gemeldeten Leitung am übergebenen store", "export const ordne = (store, meldung) => store.anrufstartMarker.ordneLeitungZu(meldung);\n"],
+  ["das Vermerken eines Ausfalls am übergebenen store", "export const vermerke = (store, notiz) => store.ausfall.notizClaimen(notiz);\n"],
   ["eine Funktion der Nummern am übergebenen store", "export const lies = (store) => store.plattformBindungenLesen();\n"],
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
@@ -127,6 +128,16 @@ for (const [fall, name, quelltext] of [
     "das Lesen eines gemeldeten Startfehlers am selbst importierten Speicher",
     "anrufstartFehler",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = (gespraech) => store.anrufstartFehler.grundZu(gespraech);\n`,
+  ],
+  [
+    "das Vermerken eines Ausfalls am selbst importierten Speicher",
+    "ausfall",
+    `${SPEICHER_SELBST_IMPORTIERT}export const vermerke = (notiz) => store.ausfall.notizClaimen(notiz);\n`,
+  ],
+  [
+    "das Lesen erzeugter Texte am selbst importierten Speicher",
+    "texteErzeugt",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = (ort) => store.texteErzeugt.lesen(ort);\n`,
   ],
   [
     "eine Funktion der Nummern am selbst importierten Speicher",

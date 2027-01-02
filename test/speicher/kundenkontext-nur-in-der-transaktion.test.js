@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
@@ -159,7 +158,7 @@ test("kundenkontext: nach dem Export der Anrufe eines Kunden hängt kein Kundenk
 test("kundenkontext: nach dem Lesen der Anrufe aller Kunden für den Ausfall-Wächter hängt kein Kundenkontext an der Verbindung", async () => {
   const kunden = [(await neuerKunde(w)).kunde, (await neuerKunde(w)).kunde];
   const fenster = { nowMs: jetztMs(), windowMs: 2 * EINE_MINUTE_MS };
-  const { ergebnis, sichtbar } = await danach(() => speicherBereiche(w.store).ausfall.anrufeImFenster(fenster));
+  const { ergebnis, sichtbar } = await danach(() => w.store.ausfall.anrufeImFenster(fenster));
   const gelesen = ergebnis.map((anruf) => anruf.tenantId);
   assert.deepEqual(kunden.filter((kunde) => gelesen.includes(kunde)), kunden);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);

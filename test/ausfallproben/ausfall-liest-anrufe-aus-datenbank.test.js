@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 import { BOOTSTRAP_TENANT_ID, legeAnrufeAn, makePgTestStore } from "../pg-helpers.js";
 
@@ -39,7 +38,7 @@ test("AUSFALL-SQL-ERHOLUNG: der erfolgreiche Anruf einer anderen Instanz beendet
 test("AUSFALL-SQL-URTEIL: sind die Anrufe nicht lesbar, bekommt der Aufrufer des Urteils den Fehler, und es entsteht kein Marker", async () => {
   const gestoert = await mitAnrufEinerAnderenInstanz({ call: anruf({ failureReason: `${BUCKET}-D51` }), outageAlerts: [] });
   gestoert.stoeren();
-  const { ausfall } = speicherBereiche(gestoert.store);
+  const { ausfall } = gestoert.store;
 
   await assert.rejects(
     ausfall.urteilClaimen({ bucket: BUCKET, nowMs: JETZT_MS, windowMs: FENSTER_MS, beurteile: () => "alarm", istAlarm: () => true }),

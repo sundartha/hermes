@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-11-14T12:00:00.000Z");
@@ -24,7 +23,7 @@ test("ausfall: offeneMarkerSchliessen wirft den Fehler der Datenbank weiter und 
   };
   const speicher = makePgStoreMitSperre(kaputtesRunner);
   await assert.rejects(
-    speicherBereiche(speicher).ausfall.offeneMarkerSchliessen({ istZuSchliessen: () => true, nowMs: JETZT_MS }),
+    speicher.ausfall.offeneMarkerSchliessen({ istZuSchliessen: () => true, nowMs: JETZT_MS }),
     /kaputt/,
   );
   const { rows } = await db.query("SELECT closed_at FROM outage_alert");

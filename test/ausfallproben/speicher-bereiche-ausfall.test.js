@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { eineVerbindungNacheinander } from "../gemeinsam/ausfall-speicher.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
@@ -15,7 +14,7 @@ const { db } = await makePgTestStore();
 const runner = eineVerbindungNacheinander(db);
 const echterSpeicher = makePgStoreMitSperre(runner);
 await echterSpeicher.init();
-const { ausfall } = speicherBereiche(echterSpeicher);
+const { ausfall } = echterSpeicher;
 
 async function leeren() {
   await db.query("DELETE FROM outage_alert");
@@ -43,7 +42,7 @@ async function kaputterAusfall() {
   };
   const speicher = makePgStoreMitSperre(kaputtesRunner);
   await speicher.init();
-  return { zustand, ausfall: speicherBereiche(speicher).ausfall };
+  return { zustand, ausfall: speicher.ausfall };
 }
 
 test("ausfall: Reservieren aendert die Tabelle nur, wenn der Platz frei ist", async () => {

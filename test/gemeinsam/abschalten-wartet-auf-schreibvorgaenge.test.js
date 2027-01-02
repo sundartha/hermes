@@ -345,7 +345,7 @@ const BETRIEBS_SCHREIBER = [
     name: "der Vermerk eines Ausfalls,",
     schreibt: "outage_alert",
     ohneAnruf: true,
-    starte: ({ store, tenantId }) => store.ausfallSql().notizClaimen({ code: `ausfall:${tenantId}`, nowMs: Date.parse(ZEITPUNKT) }),
+    starte: ({ store, tenantId }) => store.ausfall.notizClaimen({ code: `ausfall:${tenantId}`, nowMs: Date.parse(ZEITPUNKT) }),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM outage_alert WHERE code = 'ausfall:' || $1", [tenantId]),
   },
   {

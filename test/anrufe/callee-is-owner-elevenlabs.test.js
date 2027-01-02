@@ -336,7 +336,7 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
   });
 });
 
-const { erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+const { erzeugeTexte, makeSpeicherTexteErzeugt } = await import("../../src/anrufe/eingang.ts");
 
 const AUFTRAG_3488 = Object.freeze({
   de: "Ich möchte einen Termin zur Bremsenprüfung vereinbaren",
@@ -378,7 +378,7 @@ async function vorspann3488(call, store = pinStore()) {
     const bytes = new Uint8Array(text.length * TON_BYTES_JE_ZEICHEN);
     return { ok: true, wert: { audio: Promise.resolve({ complete: true, bytes }), contentType: "audio/mpeg" } };
   };
-  const vorspann = await makeVorspannErzeuger({ store, texte: erzeugeTexte(), synthese })(call);
+  const vorspann = await makeVorspannErzeuger({ store, texte: erzeugeTexte(makeSpeicherTexteErzeugt()), synthese })(call);
   assert.equal(vorspann.rueckfall, undefined, "der Vorspann wird gesprochen, kein Rueckfall");
   assert.deepEqual(gesprochen, [vorspann.text], "die Sprachausgabe bekommt genau den Text des Vorspanns");
   return vorspann.text;

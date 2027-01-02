@@ -15,7 +15,7 @@ import {
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { pinCall, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
-import { erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 
 const EIGENE_NUMMER = "+491713920012";
 const KOPF_EIGENE_NUMMER = "Hey, hier ist Hermes, dein KI-Assistent.";
@@ -86,7 +86,7 @@ test("Fehlt die gespeicherte Zeile oder passt sie nicht zum Hash, fällt der Vor
     syntheseTexte.push(text);
     return { ok: false };
   };
-  const erzeuger = elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(), synthese });
+  const erzeuger = elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(makeSpeicherTexteErzeugt()), synthese });
   for (const [fall, call] of [
     ["Alt-Datensatz ohne Zeile", pinCall()],
     ["Zeile passt nicht zum Hash", { ...pinCall(), ...begruessungszeile(GESPEICHERTE_ZEILE), openingLine: VERAENDERTE_ZEILE }],

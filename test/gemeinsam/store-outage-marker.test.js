@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { markenLesen } from "./ausfall-speicher.js";
 
@@ -10,7 +9,7 @@ const EINE_MINUTE_ISO = "2026-08-27T16:46:00.000Z";
 const EINE_MINUTE_MS = Date.parse(EINE_MINUTE_ISO);
 
 const { store, db } = await makePgTestStore();
-const { ausfall } = speicherBereiche(store);
+const { ausfall } = store;
 const zeilenZu = async (code) => (await markenLesen(db)).filter((zeile) => zeile.code === code);
 
 test("der erste Claim legt eine neue offene Zeile an", async () => {

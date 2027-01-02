@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { beendeAnruf, billThunk, erzeugeTexte, makeCallFinish } from "../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, erzeugeTexte, makeCallFinish, makeSpeicherTexteErzeugt } from "../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
@@ -182,7 +182,7 @@ export function baueHarness(state) {
     audit: () => {},
   });
   const echt = makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
     beendeAnruf,
@@ -285,7 +285,7 @@ export function baueInitZustand() {
 
 export function baueElMitStore(store) {
   return makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
+    texte: erzeugeTexte(makeSpeicherTexteErzeugt()),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
     beendeAnruf,

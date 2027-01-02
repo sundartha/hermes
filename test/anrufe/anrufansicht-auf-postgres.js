@@ -86,7 +86,7 @@ export async function starteAnrufansicht(t) {
         requireTenant: (req) => req.headers["x-kunde"],
         tenantOwnsCall: (anruf, tenantId) => anruf.tenantId === tenantId,
       },
-      ergebnisseIn: erzeugeTexte().ergebnisseIn,
+      ergebnisseIn: erzeugeTexte(speicher.texteErzeugt).ergebnisseIn,
     }),
   );
   t.after(app.close);
