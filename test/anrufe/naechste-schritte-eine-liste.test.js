@@ -96,6 +96,16 @@ test("eine Kartennummer in einem Schritt ist in allen drei Werkzeugen maskiert, 
   }
 });
 
+test("liegt ein Emoji genau auf der Längengrenze eines nächsten Schritts, bekommt der Kunde trotzdem Zusammenfassung und Schritt", GRENZE, async (t) => {
+  const id = await ausgewertet(t, "call_schritte_emoji_grenze", { next_steps: [{ who: "customer", what: `${"x".repeat(199)}😀`, until: null }] });
+  const { result_pending, result_summary, next_steps } = (await holeErgebnis(id)).structuredContent;
+  assert.deepEqual({ result_pending, result_summary, next_steps }, {
+    result_pending: false,
+    result_summary: "Die Praxis bittet um Rückruf.",
+    next_steps: [{ who: "customer", what: `${"x".repeat(199)}\uFFFD`, until: null }],
+  });
+});
+
 for (const { fall, gespeichert, schritte } of [
   {
     fall: "eine Liste in der alten Form",
