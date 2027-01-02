@@ -45,13 +45,13 @@ import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, runNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
-import { makeGracefulShutdown } from "./abschalten.js";
-import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, starteNummerntausch, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { makeGracefulShutdown } from "./abschalten.ts";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, starteNummerntausch, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.ts";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
-export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
-export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.ts";
+export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.ts";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
 const HEILUNG_WARTE_FRIST_MS = 30_000;

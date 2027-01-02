@@ -4,7 +4,7 @@ import { zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeGracefulShutdown } from "../../src/abschalten.js";
+import { makeGracefulShutdown } from "../../src/abschalten.ts";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { findNumber } from "../../src/begriffe/eingang.ts";
 import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";

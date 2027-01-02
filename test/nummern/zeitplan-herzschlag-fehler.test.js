@@ -7,7 +7,7 @@ const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const ZEITGRENZE_MS = 120_000;
 
 const skript = ({ lauf, scheitertAls }) => `
-import "./src/process-guards.js";
+import "./src/process-guards.ts";
 import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.ts";
 import { steuereTestUhr } from "./src/utils/zeitquelle.ts";
 import { makeMemoryQueue } from "./src/nummern/eingang.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { makeGracefulShutdown } from "../../src/abschalten.js";
+import { makeGracefulShutdown } from "../../src/abschalten.ts";
 import { LLM_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { bisAngehalten, datenbankAntwortetWeiter, oeffneSpeicherMitHaltestellen } from "../gemeinsam/speicher-mit-haltestellen.js";

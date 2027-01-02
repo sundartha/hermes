@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onUnhandledRejection, onUncaughtException } from "../../src/process-guards.js";
+import { onUnhandledRejection, onUncaughtException } from "../../src/process-guards.ts";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { ROOT } from "../helpers.js";
@@ -23,7 +23,7 @@ async function healthz() {
 }
 
 const ABGELEHNT_UND_NIEMAND_FAENGT = `
-import "./src/process-guards.js";
+import "./src/process-guards.ts";
 import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.ts";
 Promise.reject(new Error("vergessen"));
 await new Promise((weiter) => setImmediate(weiter));

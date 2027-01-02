@@ -66,7 +66,7 @@ import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.ts";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./config.ts";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
-import { OFFENE_WEICHE } from "./abschaltweiche.js";
+import { OFFENE_WEICHE } from "./abschaltweiche.ts";
 import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 

@@ -270,7 +270,7 @@ nie gemessen.
   - Das Roh-Transkript auf unserer Seite wird mit dem Speichern der Zusammenfassung geloescht,
     ohne Zusammenfassung beim Abschluss des Anrufs, bei jedem Endstatus (`src/anrufdaten/gespraechsverlauf-sql.ts#zusammenfassungSchreiben`).
     Eine gescheiterte Zusammenfassung holt der Fristen-Lauf nach (`src/elevenlabs/ergebnis-schritt.ts#ergebnisSchritt`,
-    hoechstens 3 Versuche insgesamt); spaetestens 24 Stunden nach Anrufende loescht ein Lauf je Minute das Transkript (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
+    hoechstens 3 Versuche insgesamt); spaetestens 24 Stunden nach Anrufende loescht ein Lauf je Minute das Transkript (`src/zeitsteuerung.ts#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
     steht in der Agent-Datei (`elevenlabs/agent_configs/produktion.json`, `platform_settings.privacy`);
     in Produktion loescht Hermes das Gespraech dort zusaetzlich, sobald das Ergebnis feststeht
     (`src/billing/anrufkosten-lauf.ts`, Zeile in `docs/AUFBEWAHRUNG.md`). Fristen siehe Teil B.
@@ -551,7 +551,7 @@ Grundlage fuer Datenschutzerklaerung und AGB. Alle Fristen sind **Code-Defaults*
 Umgebungsvariable einstellbar, der Produktionswert steht im Hosting-Dashboard und ist hier
 bewusst nicht genannt. Der Postgres-Speicher fuehrt den Loeschlauf aus
 (`src/anrufdaten/eingang.ts#pruneOldData`). Der Loeschlauf laeuft
-alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
+alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.ts#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
 
 ### Datenkategorien
 
@@ -843,7 +843,7 @@ src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/auftragstexte.ts#mandateText | function mandateText(mandate
 src/anrufdaten/eingang.ts#pruneOldData | pruneOldData: verwaltung.aufbewahren,
-src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
+src/zeitsteuerung.ts#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
 src/kundenkonto/konten-ablage.ts#makeAccounts.dropAccount | dropAccount: (sub) =>

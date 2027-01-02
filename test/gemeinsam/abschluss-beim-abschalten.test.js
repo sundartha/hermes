@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { makeGracefulShutdown, zaehleAbschluesse } from "../../src/abschalten.js";
+import { makeGracefulShutdown, zaehleAbschluesse } from "../../src/abschalten.ts";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";

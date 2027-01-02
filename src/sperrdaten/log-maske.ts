@@ -8,6 +8,7 @@ const EMAIL_ADRESSE = /(?<![\w.%+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const LOG_MASKE = Symbol("logMaske");
 
 type Schreiber = ((this: unknown, stueck: unknown, ...rest: unknown[]) => unknown) & { [LOG_MASKE]?: true };
+type StromSchreiber = { schreibe(this: unknown, stueck: unknown, ...rest: unknown[]): unknown }["schreibe"];
 type Huelle = (schreiber: Schreiber) => Schreiber;
 
 export function maskiereLogText(text: string): string {
@@ -26,6 +27,6 @@ export function mitLogMaske(schreibe: Schreiber, innen: Huelle = (schreiber) => 
   return gefiltert;
 }
 
-export function maskiereStrom(strom: { write: Schreiber }, innen: Huelle): void {
+export function maskiereStrom(strom: { write: StromSchreiber }, innen: Huelle): void {
   Object.assign(strom, { write: mitLogMaske(strom.write, innen) });
 }

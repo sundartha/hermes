@@ -432,7 +432,7 @@ Adresse.
 |---|---|---|
 | `MCP_UI_ENABLED` (Default an, Tests pinnen aus in `test/helpers.js`) | an: Widget-URIs an fuenf Werkzeugen, vier Widget-Resources; aus: kein `_meta.ui`, `resources/list` antwortet "Method not found" | `src/config.ts:1610` |
 | `CONSULT_ENABLED` + `ASSISTANT_CONTEXT_ENABLED` + Profil `allowConsult` | alle drei: zwei zusaetzliche Werkzeuge (`await_call_event`, `answer_consult`), nur ueber HTTP | `src/consult/gate.ts#consultAllowedFor`, Aufruf `src/mcp/routen/mcp.ts#router.post("/mcp")` |
-| stdio-Transport | registriert die Consult-Werkzeuge nie (`consultAllowed` Default `false`) | `src/mcp/mcp-tools.ts:1513`, `src/mcp-server.js` |
+| stdio-Transport | registriert die Consult-Werkzeuge nie (`consultAllowed` Default `false`) | `src/mcp/mcp-tools.ts:1513`, `src/mcp-server.ts` |
 | `MCP_AUTH` | `oauth`: `securitySchemes` (oauth2) an jedem Werkzeug; leer/`token`: keine `securitySchemes`; `off` (nur lokale Demos, nicht im Vertrag gemessen): `noauth`; `oauth` mit gueltigem Token ohne Mandant: dieselbe Werkzeugliste mit Stub-Handlern, mit `MCP_UI_ENABLED` auch dieselben Widget-URIs und Resources (gemessen ohne Consult) | `src/config.ts:2037`, `src/mcp/mcp-security-schemes.ts`, `src/mcp/mcp-no-tenant.ts` |
 
 Profile im Vertrag (Test-Konfigurationen, alle mit `MCP_UI_ENABLED` aus, ausser `-ui`):
@@ -442,4 +442,4 @@ Profile im Vertrag (Test-Konfigurationen, alle mit `MCP_UI_ENABLED` aus, ausser 
 | `http-legacy`, `http-legacy-consult`, `http-legacy-ui` | HTTP `/mcp` ohne `MCP_AUTH`, localhost |
 | `http-token` | HTTP `/mcp` mit `MCP_AUTH=token`, gemessen ueber localhost mit Token; der Test belegt 401 ohne Token (lokal und ueber die Interface-IP) und 403 mit Token ueber die Interface-IP (kein Mandant) |
 | `http-oauth`, `http-oauth-consult`, `http-oauth-consult-ui`, `http-oauth-ui`, `http-oauth-ohne-mandant`, `http-oauth-ohne-mandant-ui` | HTTP `/mcp` mit `MCP_AUTH=oauth` |
-| `stdio`, `stdio-consult-env`, `stdio-ui` | `src/mcp-server.js` ueber stdio |
+| `stdio`, `stdio-consult-env`, `stdio-ui` | `src/mcp-server.ts` ueber stdio |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeGracefulShutdown } from "../../src/abschalten.js";
+import { makeGracefulShutdown } from "../../src/abschalten.ts";
 
 const GESAMTFRIST_MS = 10_000;
 const TEILFRIST_MS = 8000;
