@@ -5,7 +5,7 @@ import { provisionCleared } from "./provision-outcome.ts";
 
 interface Store {
   tenantSubscription: (tenant: string) => Promise<Pick<KundenAbo, "planSlug">>;
-  setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
+  setProfile: (tenant: string, tier: Record<string, unknown>) => Promise<{ changed: string[] }>;
   setKycLevel: (tenant: string, level: string) => Promise<unknown>;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
 }

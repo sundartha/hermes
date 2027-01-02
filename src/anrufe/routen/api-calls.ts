@@ -225,7 +225,7 @@ type AuftragsVerbindung = Omit<
 type AnrufstartHandler = ReturnType<typeof makeAnrufstartAuftrag<Anruf>>;
 
 interface Anrufstart {
-  einreihen?: (callId: string) => Promise<boolean>;
+  einreihen?: (callId: string) => Promise<string | null> | string | null;
   macheAuftrag?: ((verbindung: AuftragsVerbindung) => AnrufstartHandler) | null | undefined;
   verdrahtung?: { setzeHandler: (handler: AnrufstartHandler) => unknown } | null | undefined;
   uhr?: { jetztMs: () => number; warte: (ms: number) => Promise<void> };

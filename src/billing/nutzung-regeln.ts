@@ -41,7 +41,7 @@ export interface Nutzung {
 }
 
 export type NeuesEreignis = Pick<Nutzungsereignis, "tenantId" | "kind" | "quantity" | "costCents"> &
-  Partial<Pick<Nutzungsereignis, "id" | "callId" | "numberId" | "costMicroCents" | "occurredAt">>;
+  Partial<Pick<Nutzungsereignis, "id" | "callId" | "numberId" | "costMicroCents">> & { occurredAt?: string | undefined };
 
 export function emptyUsage(): Nutzung {
   return {

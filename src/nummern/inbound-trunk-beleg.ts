@@ -41,7 +41,7 @@ interface ElRead {
   fetchPhoneNumber: (
     phoneNumberId: string | null | undefined,
     optionen?: { timeoutMs: number },
-  ) => Promise<Registrierung>;
+  ) => Promise<Registrierung | null>;
   listPhoneNumbers: () => Promise<Registrierung[]>;
 }
 

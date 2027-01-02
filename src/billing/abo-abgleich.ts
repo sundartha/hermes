@@ -68,7 +68,7 @@ interface Billing extends Pick<GutschriftDienste["billing"], "retrieveInvoice" |
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
 }
 
-type Audit = (action: string, req: unknown, detail: string) => unknown;
+type Audit = (action: string, req: { ip?: string | undefined } | null | undefined, detail: string) => unknown;
 
 export interface AbgleichAbhaengigkeiten {
   tenant: string;
@@ -86,7 +86,7 @@ export interface AbgleichAbhaengigkeiten {
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
     audit?: Audit | undefined;
-    req?: unknown;
+    req?: { ip?: string | undefined } | null | undefined;
   };
 }
 

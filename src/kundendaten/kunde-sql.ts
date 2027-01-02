@@ -202,7 +202,7 @@ function macheLeser({ runner, fristMs }: Optionen): KundeLeser {
 
 function macheSchreiber(schreiben: Schreiben): {
   setTenantGeo: (tenantId: string, patch: Zeile) => Promise<Zeile>;
-  identitaetSetzenFallsLeer: (tenantId: string, identitaet: Zeile) => Promise<void>;
+  identitaetSetzenFallsLeer: (tenantId: string, identitaet: { firstName?: unknown; lastName?: unknown }) => Promise<void>;
 } {
   function setTenantGeo(tenantId: string, patch: Zeile): Promise<Zeile> {
     const felder = Object.values(standortAus((feld) => feld)).filter((feld) => patch[feld] !== undefined);
@@ -218,7 +218,7 @@ function macheSchreiber(schreiben: Schreiben): {
     });
   }
 
-  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile): Promise<void> {
+  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: { firstName?: unknown; lastName?: unknown }): Promise<void> {
     const neu = ownerIdentity(firstName, lastName);
     return schreiben(tenantId, async (client) => {
       await client.query(NAME_SETZEN_SQL, [tenantId, neu.ownerName, neu.firstName]);

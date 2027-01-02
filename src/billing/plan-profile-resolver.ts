@@ -10,9 +10,9 @@ export async function resolveTierForTenant({
 }: {
   store: { tenantSubscription: (tenant: string) => Promise<Pick<KundenAbo, "planSlug">> };
   tenant: string;
-}): Promise<{ skip: string; tier?: undefined } | { tier: unknown; skip?: undefined }> {
+}): Promise<{ skip: (typeof PROFILE_SKIP)["NO_PLAN"]; tier?: undefined } | { tier: NonNullable<ReturnType<typeof planProfileFor>>; skip?: undefined }> {
   const slug = (await store.tenantSubscription(tenant)).planSlug;
-  const tier: unknown = slug ? planProfileFor(slug) : null;
+  const tier = slug ? planProfileFor(slug) : null;
   if (!tier) return { skip: PROFILE_SKIP.NO_PLAN };
   return { tier };
 }

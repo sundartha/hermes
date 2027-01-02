@@ -41,16 +41,16 @@ interface Urteil {
   detail: string;
 }
 
-interface Sweep {
-  store: Store;
-  config: Config;
+interface Sweep<S extends Store, C extends Config> {
+  store: S;
+  config: C;
   audit: Audit;
   messaging: unknown;
   mailer: unknown;
 }
 
-interface NotizArgs {
-  store: Store;
+interface NotizArgs<S extends Store> {
+  store: S;
   audit: Audit;
   bucket: string;
   aktion: string;
@@ -58,11 +58,11 @@ interface NotizArgs {
   nowMs: number;
 }
 
-type BefundArgs = NotizArgs & Omit<Sweep, "audit" | "store">;
+type BefundArgs<S extends Store, C extends Config> = NotizArgs<S> & Omit<Sweep<S, C>, "audit" | "store">;
 
-interface Melder {
-  meldeBetreiberNotiz: (args: NotizArgs) => Promise<void>;
-  meldeVollBefund: (args: BefundArgs) => Promise<void>;
+interface Melder<S extends Store, C extends Config> {
+  meldeBetreiberNotiz: (args: NotizArgs<S>) => Promise<void>;
+  meldeVollBefund: (args: BefundArgs<S, C>) => Promise<void>;
 }
 
 const LOG_PREFIX = "[price-drift]";
@@ -170,10 +170,10 @@ function unbekanntZeile({
   );
 }
 
-async function meldeAbweichungen({
+async function meldeAbweichungen<S extends Store, C extends Config>({
   store, config, audit, messaging, mailer, befunde, nowMs,
   meldeVollBefund,
-}: Sweep & Pick<Melder, "meldeVollBefund"> & { befunde: Befund[]; nowMs: number }): Promise<void> {
+}: Sweep<S, C> & Pick<Melder<S, C>, "meldeVollBefund"> & { befunde: Befund[]; nowMs: number }): Promise<void> {
   for (const befund of befunde)
     await meldeVollBefund({
       store, config, audit, messaging, mailer,
@@ -221,10 +221,10 @@ async function offeneUnbekanntSlots(store: Store): Promise<Ausfallmarker[]> {
   return offene.filter((alert) => istUnbekanntSlot(alert.code));
 }
 
-async function behandleUnwissenheit({
+async function behandleUnwissenheit<S extends Store, C extends Config>({
   store, config, audit, messaging, mailer, unbekannt, nowMs,
   meldeBetreiberNotiz, meldeVollBefund,
-}: Sweep & Melder & { unbekannt: number; nowMs: number }): Promise<void> {
+}: Sweep<S, C> & Melder<S, C> & { unbekannt: number; nowMs: number }): Promise<void> {
   if (unbekannt === 0) {
     const geschlossen = await schliesseMarker({ store, nowMs, istZuSchliessen: istUnbekanntSlot });
     if (geschlossen > 0) audit(BEHOBEN_EVENT, null, `unbekannt_slots=${String(geschlossen)}`);
@@ -247,9 +247,9 @@ async function behandleUnwissenheit({
   });
 }
 
-export async function runPriceDriftSweep({
+export async function runPriceDriftSweep<S extends Store, C extends Config>({
   store, config, audit, messaging, mailer, lesePreis, anlass, meldeBetreiberNotiz, meldeVollBefund, nowMs = jetztMs(),
-}: Sweep & Melder & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
+}: Sweep<S, C> & Melder<S, C> & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
   try {
     const minIntervalMs = config.billing.priceDriftMinIntervalMs;
     if (minIntervalMs <= 0) return;
@@ -271,9 +271,9 @@ export async function runPriceDriftSweep({
   }
 }
 
-export function makePriceDriftWatch({
+export function makePriceDriftWatch<S extends Store, C extends Config>({
   store, config, audit, messaging, mailer, lesePreis, meldeBetreiberNotiz, meldeVollBefund,
-}: Sweep & Melder & { lesePreis: LesePreis }): {
+}: Sweep<S, C> & Melder<S, C> & { lesePreis: LesePreis }): {
   runPriceDriftSweep: () => Promise<void>;
   runBootProbe: () => Promise<void>;
 } {

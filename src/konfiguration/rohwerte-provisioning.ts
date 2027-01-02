@@ -23,7 +23,7 @@ export function rohwerteProvisioning(
   bootstrapProvider: string;
   maxNumbersPerTenant: number;
   provisioningEnabled: boolean;
-  provisioningRedriveMaxAgeMs: number | undefined;
+  provisioningRedriveMaxAgeMs: number;
   provisioningCountry: string;
   geoEnabled: boolean;
   geoDbPath: string;

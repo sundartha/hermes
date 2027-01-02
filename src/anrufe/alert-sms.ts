@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { anfrage, imHintergrund } from "../utils/eingang.ts";
 import { vorfallKoerper } from "./vorfall-koerper.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
+import { BOOTSTRAP_TENANT_ID, type GespeicherteNummer } from "../begriffe/eingang.ts";
 
 interface StoreMitNummer {
-  aktiveNummerVon: (tenantId: string) => Promise<unknown>;
+  aktiveNummerVon: (tenantId: string) => Promise<GespeicherteNummer | null>;
 }
 
 interface VorfallMeldung {

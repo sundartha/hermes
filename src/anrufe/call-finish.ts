@@ -76,7 +76,7 @@ interface Konfiguration extends AlarmConfig {
 }
 
 interface Metering {
-  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
+  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string | null) => unknown;
 }
 
 interface Metriken {

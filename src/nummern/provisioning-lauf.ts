@@ -51,7 +51,7 @@ export interface WarteschlangenJob {
 export interface LaufAbhaengigkeiten {
   store: Nummernkauf & Pick<NummernkaufAblage, "kaufstand" | "auftragMarkieren">;
   config: ElevenlabsKonfig;
-  queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean | number; abbruch?: AbortSignal }) => Promise<unknown> };
+  queue: { drain: (handler: (job: WarteschlangenJob) => unknown, art?: string, optionen?: { gleichzeitig?: boolean | number; abbruch?: AbortSignal }) => Promise<unknown> };
   metering: { recordNumberMonthMeter: (nummer: GespeicherteNummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (

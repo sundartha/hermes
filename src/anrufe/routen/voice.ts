@@ -163,6 +163,7 @@ type Direktive = ReturnType<typeof elUebergabeDirektiven | typeof elFehlersatzDi
 type Render = (directives: Direktive[], provider: string | null | undefined) => string;
 type SendeXml = (res: Antwort, call: Anruf, directives: Direktive[]) => Promise<void>;
 interface Aufruf {
+  ip?: string | undefined;
   query: { callId?: unknown; quelle?: unknown; bein?: unknown };
   body: unknown;
   headers: Request["headers"];

@@ -18,7 +18,7 @@ interface Verbrauchsereignis {
 }
 
 export interface Nachbuchung {
-  occurredAt: string;
+  occurredAt: string | null;
   ereignisVorhanden: boolean;
 }
 
@@ -52,7 +52,7 @@ export function voiceMinutesOf(call: Minutenanruf): number {
 
 interface Messung {
   voiceMinutesOf: typeof voiceMinutesOf;
-  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
+  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string | null) => unknown;
   recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string, bestaetigungen: Bestaetigungen) => boolean;
   recordDueNumberMonthMeters: (auswahl: {
     nowIso: string;
@@ -109,7 +109,7 @@ async function bestaetigteBilanz(bilanz: Monatsbilanz, bestaetigungen: Bestaetig
 }
 
 export function makeMetering({ store }: { store: Speicher }): Messung {
-  function recordVoiceMinuteMeter(call: Anruf, occurredAt?: string): unknown {
+  function recordVoiceMinuteMeter(call: Anruf, occurredAt?: string | null): unknown {
     const minutes = voiceMinutesOf(call);
     if (minutes <= 0) return null;
     const ereignis = {
