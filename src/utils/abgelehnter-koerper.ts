@@ -13,10 +13,6 @@ export const withParserErrors =
   (parser: RequestHandler, beiAblehnung?: (ablehnung: AbgelehnterKoerper, req: Request) => void): RequestHandler =>
   (req, res, next) => {
     parser(req, res, (err?: unknown) => {
-      if (!err) {
-        next();
-        return;
-      }
       const ablehnung = ABGELEHNTER_KOERPER.safeParse(err).data;
       if (!ablehnung) {
         next(err);
