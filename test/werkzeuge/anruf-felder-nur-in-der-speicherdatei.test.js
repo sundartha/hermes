@@ -9,7 +9,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const meldungen = regelMeldungen("hermes/anruf-felder-nur-in");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
-const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/state-ops.js", "src/anrufe/anrufende-sql.ts"];
+const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/anrufe/anrufende-sql.ts"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.ts", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.ts"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
@@ -103,7 +103,7 @@ test("anruf-felder: Object.assign auf ein Literal als Ziel ist rot", async () =>
 });
 
 test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot", async () => {
-  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/elevenlabs/claude.ts"], `entry.summary = "x"`);
+  await istRot(["src/anrufe/routen/api-read.ts", "src/store/eingang.js", "src/elevenlabs/claude.ts"], `entry.summary = "x"`);
 });
 
 test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von openai-kompatibel.ts ist rot", async () => {
@@ -150,7 +150,7 @@ test("anruf-felder: ein Listenpaar gilt nicht in einer anderen Datei", async () 
 });
 
 test("anruf-felder: der Status einer Rueckfrage wird auch im Speicher nicht direkt gesetzt, eine Kopie mit neuem Status ist erlaubt", async () => {
-  const dateien = ["src/store/state-ops.js", "src/begriffe/rueckfrage.ts"];
+  const dateien = ["src/store/eingang.js", "src/begriffe/rueckfrage.ts"];
   await istRot(dateien, `alt.consult.status = "answered"`);
   await istGruen(dateien, `const beantwortet = { ...alt.consult, status: "answered" }`);
 });

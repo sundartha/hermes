@@ -10,7 +10,7 @@ const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/eingang.ts");
 const { elevenLabsLookupAvailableFor } = await import("../../src/elevenlabs/research/registry.ts");
-const { openingLineHash } = await import("../../src/store/state-ops.js");
+const { openingLineHash } = await import("../../src/begriffe/ausgehender-anruf.ts");
 const { planProfileFor } = await import("../../src/begriffe/plans.ts");
 
 const VARIABLE = "consult_available";

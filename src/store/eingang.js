@@ -118,16 +118,7 @@ export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
 }
 
-export {
-  newId as newIdImZustand,
-  classifyCallTime,
-  hasPrunedSomething,
-
-  takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
-  hasOpenInCallConsult,
-} from "./state-ops.js";
-
-export { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/eingang.ts";
+export { newId as newIdImZustand } from "./zustand/grundlagen.js";
 
 export {
   publicCall,
@@ -136,7 +127,6 @@ export {
 } from "./views.ts";
 
 export {
-  DEFAULT_GREETING,
   defaultSettings,
 
   demoCalendar,

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { ANRUFE_LAUFEND_PATH, ANRUF_AKTIV, type GespeicherterAnruf, type classifyCallTime } from "../../begriffe/eingang.ts";
+import { ANRUFE_LAUFEND_PATH, ANRUF_AKTIV, ELEVENLABS_HOECHSTDAUER_S, type GespeicherterAnruf, classifyCallTime } from "../../begriffe/eingang.ts";
 import {
   AUTH_FAILED_GRUND,
   MS_PER_MINUTE,
@@ -27,16 +27,11 @@ const LESE_FRIST_MS = LESE_FRIST_S * MS_PER_SECOND;
 type Anruf = Pick<GespeicherterAnruf, "status" | "answeredAt" | "startedAt" | "maxDurationS">;
 type Begonnen = Omit<Anruf, "maxDurationS">;
 
-interface Zeitregel {
-  classifyCallTime: typeof classifyCallTime;
-}
-
-interface LaufendeQuelle extends Zeitregel {
-  ELEVENLABS_HOECHSTDAUER_S: number;
+interface LaufendeQuelle {
   aktiveAnrufeAlle: () => Promise<Anruf[]>;
 }
 
-interface WacheQuelle extends Zeitregel {
+interface WacheQuelle {
   bewachteAnrufe: () => Begonnen[];
 }
 
@@ -58,30 +53,30 @@ interface DeployKonfiguration {
   auth: { deployToken: unknown };
 }
 
-function laeuft(call: Anruf, nowMs: number, store: LaufendeQuelle): boolean {
+function laeuft(call: Anruf, nowMs: number): boolean {
   if (call.status !== ANRUF_AKTIV) return false;
-  return !store.classifyCallTime(call, nowMs, store.ELEVENLABS_HOECHSTDAUER_S).expired;
+  return !classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
 }
 
 export async function laufendeAnrufe(store: LaufendeQuelle, nowMs: number): Promise<number> {
   const calls = await store.aktiveAnrufeAlle();
-  return calls.filter((call) => laeuft(call, nowMs, store)).length;
+  return calls.filter((call) => laeuft(call, nowMs)).length;
 }
 
-function ueberHoechstdauer(call: Begonnen, nowMs: number, store: Zeitregel): boolean {
+function ueberHoechstdauer(call: Begonnen, nowMs: number): boolean {
   if (call.status !== ANRUF_AKTIV) return false;
   const start = { answeredAt: call.answeredAt, startedAt: call.startedAt, maxDurationS: null };
-  return store.classifyCallTime(start, nowMs, HOECHSTDAUER_S).expired;
+  return classifyCallTime(start, nowMs, HOECHSTDAUER_S).expired;
 }
 
-function zaehle(calls: Begonnen[], nowMs: number, store: Zeitregel): number {
-  return calls.filter((call) => ueberHoechstdauer(call, nowMs, store)).length;
+function zaehle(calls: Begonnen[], nowMs: number): number {
+  return calls.filter((call) => ueberHoechstdauer(call, nowMs)).length;
 }
 
 export function fruehwarnung(store: WacheQuelle, nowMs: number): Fruehwarnung {
   return {
     webhooksAbgewiesen: abgewieseneWebhooks(),
-    anrufeUeberHoechstdauer: zaehle(store.bewachteAnrufe(), nowMs, store),
+    anrufeUeberHoechstdauer: zaehle(store.bewachteAnrufe(), nowMs),
   };
 }
 
@@ -116,9 +111,9 @@ function zaehleStand({
   nowMs: number;
   frisch: boolean;
 }): number {
-  const ausStand = zaehle(stand.anrufe, nowMs, store);
+  const ausStand = zaehle(stand.anrufe, nowMs);
   if (frisch) return ausStand;
-  return Math.max(ausStand, zaehle(store.bewachteAnrufe(), nowMs, store));
+  return Math.max(ausStand, zaehle(store.bewachteAnrufe(), nowMs));
 }
 
 export function macheFruehwarnung({

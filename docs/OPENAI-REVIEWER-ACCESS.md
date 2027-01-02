@@ -147,7 +147,7 @@ customer. Calls to other numbers reach real people.
 ### 8. Expiry
 
 The example calls follow the regular retention period for finished calls
-(src/store/state-ops.js#keepCall) and disappear after it. The operator runs the example-data setup
+(src/anrufdaten/anrufe-loeschen-sql.ts#ABGELAUFEN.anrufe) and disappear after it. The operator runs the example-data setup
 again shortly before submission and during a long review; this re-creates only example calls
 that have already disappeared and does not extend the retention of existing ones. The operator
 keeps the subscription of the reviewer account active so the credentials do not expire.
@@ -298,7 +298,7 @@ Kunden. Anrufe an andere Nummern erreichen echte Menschen.
 ### 8. Ablauf
 
 Die Beispielanrufe folgen der regulaeren Aufbewahrungsfrist fuer beendete Anrufe
-(src/store/state-ops.js#keepCall) und verschwinden danach. Der Betreiber laesst die Einrichtung der
+(src/anrufdaten/anrufe-loeschen-sql.ts#ABGELAUFEN.anrufe) und verschwinden danach. Der Betreiber laesst die Einrichtung der
 Beispieldaten kurz vor der Einreichung und waehrend eines langen Reviews erneut laufen; das legt
 nur schon verschwundene Beispielanrufe neu an und verlaengert die Aufbewahrung vorhandener nicht.
 Der Betreiber haelt das Abo des Reviewer-Kontos aktiv, damit die Zugangsdaten nicht ablaufen.
@@ -339,5 +339,5 @@ src/anrufe/outbound-gates.ts#gate "compute_reserve" | ctx.maxDur = brakeSecondsF
 src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION | there is no confirmation step
 src/anrufe/call-finish.ts#bewerte | store.markInboxEntry(call.id, inboxWorthy);
 src/posteingang/abruf-sql.ts#OFFEN_BEDINGUNG | inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)
-src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
+src/anrufdaten/anrufe-loeschen-sql.ts#ABGELAUFEN.anrufe | anrufe: `status <> 'active' AND ended_at < $3 COLLATE "C"`,
 ANKER-END -->

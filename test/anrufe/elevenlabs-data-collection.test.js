@@ -9,7 +9,7 @@ import {
   createCall,
   makeDefaultState,
   recordProviderCollectedFields,
-} from "../../src/store/state-ops.js";
+} from "../gemeinsam/anrufzustand.js";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";

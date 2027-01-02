@@ -5,7 +5,7 @@ import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
 import { elevenlabsOutbound } from "../src/elevenlabs/registry.ts";
-import * as ops from "../src/store/state-ops.js";
+import * as ops from "./gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND, jetztDatum, jetztMs as uhrMs } from "../src/utils/eingang.ts";
@@ -122,7 +122,7 @@ export function baueStore(state, beobachtung) {
   const melde = () => beobachtung.ereignisse?.emit(EREIGNIS_AENDERUNG);
   return {
     ...storeOpsFacade(state),
-    setCallEndedAt: (id, status, iso) => ops.setCallEndedAt(state, id, status, iso).call,
+    setCallEndedAt: (id, status, iso) => ops.setCallEndedAt(state, id, { status, endedAt: iso }).call,
     markAnswered: (id) => ops.markAnswered(state, id),
     purgeTranscript: (id) => {
       const call = state.calls.find((eintrag) => eintrag.id === id);

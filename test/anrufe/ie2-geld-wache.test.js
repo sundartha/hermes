@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { makeCallLifecycle, makeFristenLauf, CAP_FAILURE_REASON, hangUpAction, billThunk, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
+import { cappedEndedAtMs, classifyCallTime } from "../../src/begriffe/anrufdauer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";

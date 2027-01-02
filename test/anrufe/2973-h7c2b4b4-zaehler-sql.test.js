@@ -3,8 +3,6 @@ import { test } from "node:test";
 
 import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
 import { makeInternAnrufeLaufendRoutes } from "../../src/betrieb/routen/intern-anrufe-laufend.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { classifyCallTime } from "../../src/store/eingang.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { H7C2B4B4_DEPLOY_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
@@ -14,7 +12,6 @@ const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const ABSENDER = "+4930555000440";
 const ZIEL = "+4915112349944";
-const WEITERE_TEILE = { classifyCallTime, ELEVENLABS_HOECHSTDAUER_S };
 
 function mitAusfall(runner) {
   const schalter = { aus: false };
@@ -26,7 +23,7 @@ function mitAusfall(runner) {
 
 async function zweiInstanzen(runnerFuerB = (runner) => runner) {
   const { store: ersterStore, runner } = await makePgTestStore();
-  const b = Object.assign(makePgStore(runnerFuerB(runner)), WEITERE_TEILE);
+  const b = makePgStore(runnerFuerB(runner));
   await b.init();
   return { a: ersterStore, b };
 }

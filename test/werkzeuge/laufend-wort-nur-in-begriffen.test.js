@@ -6,7 +6,6 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const meldungen = regelMeldungen("hermes/wort-nur-in", "zustand-aktiv");
 const AUSSERHALB_JS = [
   "src/store/eingang.js",
-  "src/store/state-ops.js",
   "src/anrufe/call-finish.js",
 ];
 const AUSSERHALB_TS = [

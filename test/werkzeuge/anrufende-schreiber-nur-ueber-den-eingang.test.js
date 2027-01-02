@@ -8,10 +8,10 @@ const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts
 const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/gespraech-beenden.ts", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
 const ANRUFDATEN = ["src/anrufdaten/eingang.ts", "src/anrufdaten/anruf-wege.ts"];
-const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER, ...ANRUFDATEN];
+const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anruf-ende.ts"];
+const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER, ...ANRUFDATEN, ...SPEICHER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const ANRUFENDE = "src/anrufe/anrufende-sql.ts";
-const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/state-ops.js"];
 const SCHREIBER = ["endCallRecord", "setCallEndedAt"];
 
 async function istRot(dateien, quelltextZu, anzahl = 1) {
@@ -52,6 +52,10 @@ test("anrufende-schreiber: ein Aufruf in den Anrufdaten ist rot", async () => {
   await istRot(ANRUFDATEN, AUFRUF);
 });
 
+test("anrufende-schreiber: ein Aufruf im Speicher ist rot", async () => {
+  await istRot(SPEICHER, AUFRUF);
+});
+
 test("anrufende-schreiber: ein Alias in einer Variablen ist rot", async () => {
   await istRot(AUSSERHALB, (name) => `export const a = (store) => {\n  const schreibe = store.${name};\n  return schreibe;\n};\n`);
 });
@@ -81,6 +85,6 @@ test("anrufende-schreiber: der Eingang darf die Schreiber nennen", async () => {
   await istErlaubt([EINGANG], AUFRUF);
 });
 
-test("anrufende-schreiber: die Speicherschicht und die Datei mit der Anweisung fuer das Anrufende duerfen die Schreiber nennen", async () => {
-  await istErlaubt([...SPEICHER, ANRUFENDE], AUFRUF);
+test("anrufende-schreiber: die Datei mit der Anweisung fuer das Anrufende darf die Schreiber nennen", async () => {
+  await istErlaubt([ANRUFENDE], AUFRUF);
 });

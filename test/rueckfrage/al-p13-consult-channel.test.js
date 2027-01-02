@@ -41,7 +41,7 @@ before(async () => {
   ] = await importNachUmgebung(
     UMGEBUNG,
     () => import("../config-namespaces-helper.js"),
-    () => import("../../src/store/state-ops.js"),
+    () => import("../gemeinsam/anrufzustand.js"),
     async () => ({
       ...(await import("../../src/begriffe/rueckfrage.ts")),
       ...(await import("../../src/begriffe/anrufe.ts")),
@@ -155,7 +155,7 @@ test("AL-P13-6: expireOpenConsults ist idempotent", () => {
 test("AL-P13-7: setCallEndedAt ist der EINE Punkt, der offene Consults schliesst", () => {
   const s = stateWithCall();
   ops.emitConsult(s, CALL_ID, ["A"]);
-  ops.setCallEndedAt(s, CALL_ID, "completed", new Date().toISOString());
+  ops.setCallEndedAt(s, CALL_ID, { status: "completed", endedAt: new Date().toISOString() });
   assert.equal(s.calls[0].consults[0].status, defaults.CONSULT_STATUS.EXPIRED);
 
   const s2 = stateWithCall();

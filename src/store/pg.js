@@ -5,7 +5,7 @@ import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { mitZeitgrenze } from "./zeitgrenze.ts";
 
-import * as ops from "./state-ops.js";
+import { newId } from "./zustand/grundlagen.js";
 
 import {
   BOOTSTRAP_TENANT_ID,
@@ -50,7 +50,7 @@ export function makePgStore(runner, { prepareSchema = migrate, wache, schreibvor
 
     getCalendar: macheKalenderSql({ runner }).liste,
 
-    newId: ops.newId,
+    newId,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
   };
 }

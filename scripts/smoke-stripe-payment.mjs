@@ -4,7 +4,6 @@ import { config } from "../src/config.ts";
 import { provisionNumber } from "../src/nummern/eingang.ts";
 import { stripeBilling } from "../src/billing/eingang.ts";
 import { requestNumber } from "../src/nummern/nummernkauf-regeln.ts";
-import { makeDefaultState } from "../src/store/state-ops.js";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../src/begriffe/nummern.ts";
 import { kauflandFuer } from "../src/begriffe/rufnummern.ts";
@@ -70,19 +69,17 @@ async function main() {
     report(false, ["STRIPE_SECRET_KEY fehlt oder ist KEIN sk_test_-Key (fail-closed, nie live)"]);
   }
 
-  const state = makeDefaultState();
-
   const { customerId } = await stripeBilling.createCustomer({ tenantRef: SMOKE_TENANT });
   const paymentMethodId = await attachTestCard(customerId);
-  state.tenants.push({
+  const tenant = {
     id: SMOKE_TENANT,
     status: TENANT_STATUS.ACTIVE,
     stripeCustomerId: customerId,
     stripePaymentMethodId: paymentMethodId,
     stripePaymentMethodType: "card",
-  });
+  };
 
-  const requested = requestNumber({ ...state, numbers: [], provisioningJobs: [] }, {
+  const requested = requestNumber({ tenants: [tenant], numbers: [], provisioningJobs: [] }, {
     tenantId: SMOKE_TENANT,
     maxNumbersPerTenant: SMOKE_MAX_NUMBERS,
   });

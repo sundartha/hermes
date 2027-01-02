@@ -5,7 +5,7 @@ import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, hangUpAct
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
-import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
+import { cappedEndedAtMs, classifyCallTime } from "../../src/begriffe/anrufdauer.ts";
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";

@@ -25,7 +25,6 @@ const VERBOTEN = [
   "src/anrufdaten/eingang.ts",
   "src/store/eingang.js",
   "src/store/eingang.ts",
-  "src/store/state-ops.js",
   "src/db/pool.js",
   "src/utils/anfrage.ts",
   "src/utils/uhr-warten.ts",

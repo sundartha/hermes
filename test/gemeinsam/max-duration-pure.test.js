@@ -4,10 +4,8 @@ import {
   makeDefaultState,
   createCall,
   setCallEndedAt,
-  remainingMaxDurationMs,
-  cappedEndedAtMs,
-  classifyCallTime,
-} from "../../src/store/state-ops.js";
+} from "./anrufzustand.js";
+import { cappedEndedAtMs, classifyCallTime, remainingMaxDurationMs } from "../../src/begriffe/anrufdauer.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 
@@ -103,7 +101,7 @@ test("setCallEndedAt: aktiver Call wird terminalisiert mit dem EXPLIZITEN Anker 
   });
   const explicitAnchorIso = new Date(ANCHOR + 180000).toISOString();
 
-  const result = setCallEndedAt(s, c.id, "completed", explicitAnchorIso);
+  const result = setCallEndedAt(s, c.id, { status: "completed", endedAt: explicitAnchorIso });
 
   assert.equal(result.changed, true);
   assert.equal(result.call.status, "completed");
@@ -119,9 +117,9 @@ test("setCallEndedAt: bereits terminaler Call ist ein No-op (changed=false, ende
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   const firstEndedAt = new Date(ANCHOR + 60000).toISOString();
-  setCallEndedAt(s, c.id, "completed", firstEndedAt);
+  setCallEndedAt(s, c.id, { status: "completed", endedAt: firstEndedAt });
 
-  const second = setCallEndedAt(s, c.id, "failed", new Date(ANCHOR + 999000).toISOString());
+  const second = setCallEndedAt(s, c.id, { status: "failed", endedAt: new Date(ANCHOR + 999000).toISOString() });
 
   assert.equal(
     second.changed,

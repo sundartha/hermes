@@ -5,7 +5,8 @@ import express from "express";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import * as ops from "../../src/store/state-ops.js";
+import { cappedEndedAtMs, classifyCallTime } from "../../src/begriffe/anrufdauer.ts";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { makeCallLifecycle, billThunk, elevenLabsHangUpAction, hangUpAction, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
@@ -99,8 +100,8 @@ function baueLifecycle({ harness, beimAuflegen }) {
     billThunk,
     endActiveCall: harness.el.endActiveCall,
     reattachActiveCallCore,
-    cappedEndedAtMs: ops.cappedEndedAtMs,
-    classifyCallTime: ops.classifyCallTime,
+    cappedEndedAtMs,
+    classifyCallTime,
     setBudgetWatchTimer: () => ({ unref() {} }),
   });
 }
@@ -310,7 +311,7 @@ test("Abschluss-Eingang: ein schon abgebrochener Anruf bekommt durch die spaete 
   const abgebrochenUm = isoVor(ENDE_NACH_S);
   const state = ops.makeDefaultState();
   const abgebrochen = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
-  ops.setCallEndedAt(state, abgebrochen.id, "cancelled", abgebrochenUm);
+  ops.setCallEndedAt(state, abgebrochen.id, { status: "cancelled", endedAt: abgebrochenUm });
   const danach = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
 
   const bank = await mitBank({ state, anbieter: makeAnbieter(fertig) }, async (laufend) => {

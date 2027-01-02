@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import * as ops from "../../src/store/state-ops.js";
+import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { publicCall } from "../../src/store/views.ts";

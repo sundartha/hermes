@@ -196,14 +196,6 @@
       "count": 1
     }
   },
-  "src/store/state-ops.js": {
-    "id-length": {
-      "count": 3
-    },
-    "max-params": {
-      "count": 2
-    }
-  },
   "src/telephony/adapters/telnyx/errors.ts": {
     "id-length": {
       "count": 2
