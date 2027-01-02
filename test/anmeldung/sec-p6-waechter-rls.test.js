@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { applySchema } from "../../src/db/migrate.js";
+import { applySchema } from "../../src/db/migrate.ts";
 
 const RLS_AUSNAHMEN = Object.freeze({
   account: "identity(sub)->tenant-Resolver, laeuft VOR app.current_tenant (schema.sql)",

@@ -4,7 +4,7 @@ import express from "express";
 import { createRateLimiter } from "../../src/utils/middleware.ts";
 import http from "node:http";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { applySchema } from "../../src/db/migrate.js";
+import { applySchema } from "../../src/db/migrate.ts";
 import { makeAccounts, adminOnly } from "../../src/kundenkonto/eingang.ts";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 

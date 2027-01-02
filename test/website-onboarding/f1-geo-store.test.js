@@ -4,7 +4,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 import { makeDefaultState } from "../gemeinsam/anrufzustand.js";
 import { requestNumber } from "../../src/nummern/nummernkauf-regeln.ts";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import { applySchema, migrate } from "../../src/db/migrate.js";
+import { applySchema, migrate } from "../../src/db/migrate.ts";
 
 const A = "tenant_a";
 const CAPS = { maxNumbersPerTenant: 5 };

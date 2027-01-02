@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf, setzeAufgabeErledigt } from "../gemeinsam/aufgaben-am-anruf.js";
-import { seedDefaults } from "../../src/db/migrate.js";
+import { seedDefaults } from "../../src/db/migrate.ts";
 import { config } from "../../src/config.ts";
 import { defaultSettings, demoCalendar } from "../../src/store/eingang.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";

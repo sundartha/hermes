@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { applySchema } from "../../src/db/migrate.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { applySchema } from "../../src/db/migrate.ts";
 
 test("P5: Migration owner-keyed profile bleibt nach Schema-Migrate erreichbar", async () => {
   const db = await neueTestdatenbank();

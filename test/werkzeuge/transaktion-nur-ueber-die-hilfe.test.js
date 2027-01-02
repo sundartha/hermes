@@ -25,10 +25,10 @@ for (const [datei, anweisung] of [
   ["src/kundenkonto/web-auth.ts", '"BEGIN"'],
   ["src/betrieb/tagessummen-sql.ts", '"BEGIN"'],
   ["src/elevenlabs/tts/satz-ablage.ts", '"BEGIN"'],
-  ["src/store/pg.js", "`BEGIN`"],
-  ["src/store/pg.js", '"begin"'],
-  ["src/store/pg.js", '"BEGIN ISOLATION LEVEL SERIALIZABLE"'],
-  ["src/store/pg.js", '"START TRANSACTION"'],
+  ["src/store/pg.ts", "`BEGIN`"],
+  ["src/store/pg.ts", '"begin"'],
+  ["src/store/pg.ts", '"BEGIN ISOLATION LEVEL SERIALIZABLE"'],
+  ["src/store/pg.ts", '"START TRANSACTION"'],
 ])
   test(`Lint lehnt eine von Hand geoeffnete Transaktion ab und nennt die Hilfe: ${anweisung} in ${datei}`, async () => {
     const gefunden = await meldungen(datei, anweisung);
@@ -38,8 +38,8 @@ for (const [datei, anweisung] of [
 
 for (const [datei, anweisung, grund] of [
   ["src/db/im-mandanten-arbeit.ts", '"BEGIN"', "dort steht die Hilfe selbst"],
-  ["src/db/migrate.js", '"BEGIN"', "Migrationen steuern ihre Transaktion selbst"],
-  ["src/store/pg.js", '"SELECT id FROM anruf_frist WHERE art = \'beginn\'"', "der Beginn eines Anrufs ist keine Transaktion"],
+  ["src/db/migrate.ts", '"BEGIN"', "Migrationen steuern ihre Transaktion selbst"],
+  ["src/store/pg.ts", '"SELECT id FROM anruf_frist WHERE art = \'beginn\'"', "der Beginn eines Anrufs ist keine Transaktion"],
 ])
   test(`Lint laesst ${anweisung} in ${datei} zu: ${grund}`, async () => {
     assert.deepEqual(await meldungen(datei, anweisung), []);
