@@ -1,11 +1,8 @@
 import { z } from "zod";
 
-import { imMandantenArbeit, jeKundeMitFaelligem, wirfGesammelt } from "../store/eingang.js";
+import { imMandanten, imMandantenArbeit, jeKundeMitFaelligem, wirfGesammelt } from "../store/eingang.js";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import type { Laeufer } from "./fristen-sql.ts";
-
-type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
-type Anweisung = Parameters<Verbindung["query"]>;
 
 interface Ref {
   tenantId: string;
@@ -83,40 +80,36 @@ const ersteZeile = (zeilen: unknown[]): Vorspannzeile | undefined => {
 };
 
 export function macheVorspannZustandSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannZustandAblage {
-  const imMandanten = (tenantId: string, anweisungen: Anweisung[]) =>
-    schreiber.withClient((client) =>
-      imMandantenArbeit(client, { tenantId }, async () => {
-        let rows: unknown[] = [];
-        for (const anweisung of anweisungen) ({ rows } = await client.query(...anweisung));
-        return rows;
-      }),
-    );
+  const schreibe = (tenantId: string, sql: string, werte: unknown[]) =>
+    schreiber.withClient((client) => imMandanten(client, tenantId, [sql, werte]));
 
   return {
     anlegen: async ({ tenantId, callId, token, text, ttlMs, calleeId = null, stand = {}, aufgelegt = [], abgehoben = false }) => {
-      await imMandanten(tenantId, [
-        [ABGELAUFENE_LOESCHEN_SQL],
-        [ANLEGEN_SQL, [callId, tenantId, token, text, ttlMs / MS_PER_SECOND, calleeId, JSON.stringify(stand), JSON.stringify(aufgelegt), abgehoben]],
-      ]);
+      await schreiber.withClient((client) =>
+        imMandantenArbeit(client, { tenantId }, async () => {
+          await client.query(ABGELAUFENE_LOESCHEN_SQL);
+          await client.query(ANLEGEN_SQL, [callId, tenantId, token, text, ttlMs / MS_PER_SECOND, calleeId, JSON.stringify(stand), JSON.stringify(aufgelegt), abgehoben]);
+        }),
+      );
     },
     raeumeAbgelaufene: async () => {
       const { fehler } = await jeKundeMitFaelligem({ runner, schreiber }, AUFRAEUMEN);
       wirfGesammelt("Vorspann-Aufräumen", fehler);
     },
-    leseText: async ({ tenantId, callId }) => TEXTE.parse(await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
+    leseText: async ({ tenantId, callId }) => TEXTE.parse(await schreibe(tenantId, TEXT_SQL, [callId]))[0]?.text,
     loesche: async ({ tenantId, callId }) => {
-      await imMandanten(tenantId, [[LOESCHEN_SQL, [callId]]]);
+      await schreibe(tenantId, LOESCHEN_SQL, [callId]);
     },
-    lade: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[LADEN_SQL, [callId]]])),
-    setzeCallee: async ({ tenantId, callId, calleeId }) => ANGERUFENE.parse(await imMandanten(tenantId, [[CALLEE_SQL, [callId, calleeId]]]))[0]?.callee_id,
-    beanspruecheAbgehoben: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[ABGEHOBEN_SQL, [callId]]])).length === 1,
+    lade: async ({ tenantId, callId }) => ersteZeile(await schreibe(tenantId, LADEN_SQL, [callId])),
+    setzeCallee: async ({ tenantId, callId, calleeId }) => ANGERUFENE.parse(await schreibe(tenantId, CALLEE_SQL, [callId, calleeId]))[0]?.callee_id,
+    beanspruecheAbgehoben: async ({ tenantId, callId }) => (await schreibe(tenantId, ABGEHOBEN_SQL, [callId])).length === 1,
     beanspruecheMarke: async ({ tenantId, callId, marke, ms }) =>
-      STAENDE.parse(await imMandanten(tenantId, [[MARKE_SQL, [callId, marke, ms]]]))[0]?.stand,
-    entnimm: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[ENTNEHMEN_SQL, [callId]]])),
+      STAENDE.parse(await schreibe(tenantId, MARKE_SQL, [callId, marke, ms]))[0]?.stand,
+    entnimm: async ({ tenantId, callId }) => ersteZeile(await schreibe(tenantId, ENTNEHMEN_SQL, [callId])),
     speichere: async ({ tenantId, callId, stand, aufgelegt }) => {
-      await imMandanten(tenantId, [[SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]]]);
+      await schreibe(tenantId, SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]);
     },
-    legeAufgelegtAn: async ({ tenantId, callId, bein }) => ANSPRUCH.parse(await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
+    legeAufgelegtAn: async ({ tenantId, callId, bein }) => ANSPRUCH.parse(await schreibe(tenantId, AUFGELEGT_ANLEGEN_SQL, [callId, bein]))[0].beansprucht,
   };
 }
 
