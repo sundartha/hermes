@@ -56,7 +56,7 @@ test("Zusammenfassung nach dem Anruf", { timeout: 120_000 }, async (t) => {
     await t.test(`liefert das Modell ${fall}, scheitert sie mit „Modellantwort ohne Zusammenfassung“, und am Anruf steht keine`, FALL_GRENZE, async () => {
       const anruf = await gefuehrtesGespraech(lage);
       await modellSchreibt(lage, text);
-      await assert.rejects(lage.summarizeCall(anruf), { message: "Modellantwort ohne Zusammenfassung" });
+      await assert.rejects(lage.summarizeCall(anruf, null, { imPosteingang: false }), { message: "Modellantwort ohne Zusammenfassung" });
       assert.equal(await gespeicherteZusammenfassung(lage, anruf.id), null);
     });
 
@@ -67,7 +67,7 @@ test("Zusammenfassung nach dem Anruf", { timeout: 120_000 }, async (t) => {
     await modellSchreibt(lage, '{"summary": "Der Termin ist am Donnerstag um zehn."}');
     const buchung = await halteTabelleAn(t, lage, { tabelle: "usage" });
 
-    const ergebnis = await lage.summarizeCall(anruf);
+    const ergebnis = await lage.summarizeCall(anruf, null, { imPosteingang: false });
     await ohneZuWarten(buchung.angekommen, "Das Buchen der Modellkosten kam nicht bei der Datenbank an");
     const haengend = await haengendeBuchungen(lage);
     await buchung.weiter();

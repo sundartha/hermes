@@ -108,7 +108,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, call.summary bleib
   mockDecision = ABGESCHNITTEN;
   const call = await store.leseCall(UNLESBAR_ANRUF);
   call.summary = null;
-  await assert.rejects(summarizeCall(call), "eine unlesbare Antwort ist eine gescheiterte Zusammenfassung, damit der Minutenlauf sie nachholt");
+  await assert.rejects(summarizeCall(call, null, { imPosteingang: false }), "eine unlesbare Antwort ist eine gescheiterte Zusammenfassung, damit der Minutenlauf sie nachholt");
   mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
 });
@@ -116,7 +116,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, call.summary bleib
 test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht keine Aufgabe", async () => {
   mockDecision = ABGESCHNITTEN;
   const anfragenVorher = anfragenAnDenAnbieter;
-  await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID)));
+  await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID), null, { imPosteingang: false }));
   mockDecision = MODELL_ANTWORT;
   assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
   assert.deepEqual(await aufgabenAmAnruf(store, UNLESBAR_ID), []);
@@ -127,7 +127,7 @@ test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufga
   mockDecision = `Hier ist die Auswertung:\n\`\`\`json\n${antwort}\n\`\`\`\nIch hoffe, das hilft.`;
   const call = await store.leseCall(UMHUELLT_ID);
   call.summary = null;
-  await summarizeCall(call);
+  await summarizeCall(call, null, { imPosteingang: false });
   mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(UMHUELLT_ID)).summary, "Umhuellt.");
   assert.deepEqual((await aufgabenAmAnruf(store, UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
@@ -136,7 +136,7 @@ test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufga
 test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den Anbieter", async () => {
   const call = await store.leseCall(CALL_ID);
   const anfragenVorher = anfragenAnDenAnbieter;
-  assert.equal(await summarizeCall({ ...call, transcript: [] }), null);
+  assert.equal(await summarizeCall({ ...call, transcript: [] }, null, { imPosteingang: false }), null);
   assert.equal(anfragenAnDenAnbieter, anfragenVorher);
 });
 
@@ -144,7 +144,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text 
   mockDecision = ABGESCHNITTEN;
   await setzeZusammenfassung(datenbank, { tenantId: BOOTSTRAP_TENANT_ID, callId: ANBIETER_TEXT_ANRUF, summary: "Anbieter-Text" });
   const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
-  await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
+  await assert.rejects(summarizeCall(call, null, { imPosteingang: false }), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
   mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(ANBIETER_TEXT_ANRUF)).summary, "Anbieter-Text");
 });
