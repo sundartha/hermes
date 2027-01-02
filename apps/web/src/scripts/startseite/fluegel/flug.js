@@ -76,7 +76,7 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
   const zeige = (jetzt) => {
     naechstes = requestAnimationFrame(zeige);
     nachAllenAnderen.port2.postMessage(null);
-    const dt = Math.max(0, Math.min(MASS.maxDt, (jetzt - zuletzt) / SEKUNDE_MS));
+    const dt = Math.max(0, jetzt - zuletzt) / SEKUNDE_MS;
     zuletzt = jetzt;
     const lage = fliegeHinterher(bahn(jetzt, dt), dt);
     const tempo = miss(lage, dt);
