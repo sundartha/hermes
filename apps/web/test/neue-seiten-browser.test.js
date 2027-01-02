@@ -10,9 +10,9 @@ import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 const LOGIN_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/auth/login`;
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/api/cookie-consent`;
-const CANCEL_PATH = "/kuendigen";
-const WITHDRAW_PATH = "/widerruf";
-const LEGAL_PATHS = Object.freeze({ imprint: "/impressum", privacy: "/datenschutz", terms: "/agb" });
+const CANCEL_PATH = "/kuendigen/";
+const WITHDRAW_PATH = "/widerruf/";
+const LEGAL_PATHS = Object.freeze({ imprint: "/impressum/", privacy: "/datenschutz/", terms: "/agb/" });
 
 const PAGE = UNKNOWN_ADDRESS;
 const HOME = "/";
@@ -40,7 +40,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.en,
     cookieSettings: "Cookie settings",
     cookieTitle: "Cookies & privacy",
-    cookiePrivacyPath: "/legal/privacy",
+    cookiePrivacyPath: "/legal/privacy/",
     necessaryOnly: "Necessary only",
   },
   de: {
@@ -56,7 +56,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.de,
     cookieSettings: "Cookie-Einstellungen",
     cookieTitle: "Cookies & Datenschutz",
-    cookiePrivacyPath: "/datenschutz",
+    cookiePrivacyPath: "/datenschutz/",
     necessaryOnly: "Nur notwendige",
   },
 };
@@ -85,7 +85,7 @@ function lookOf(element, ground) {
 
 function rowWithPricingAndTerms(links) {
   const pricing = links.find((link) => new URL(link.href).hash === "#preise");
-  const terms = links.find((link) => /\/(agb|legal\/terms)$/.test(new URL(link.href).pathname));
+  const terms = links.find((link) => /\/(agb|legal\/terms)\/$/.test(new URL(link.href).pathname));
   let row = pricing && terms ? pricing.parentElement : null;
   while (row && !row.contains(terms)) row = row.parentElement;
   return row;

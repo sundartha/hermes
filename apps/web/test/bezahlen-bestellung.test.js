@@ -218,7 +218,7 @@ describe("/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
     await visit({ search: "?tarif=starter", subscription }, async ({ tab, orders }) => {
       const seen = await shownMessage(tab);
       assertMessageWithContact(seen);
-      assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen"), "Der Verweis auf /kuendigen fehlt");
+      assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen/"), "Der Verweis auf /kuendigen/ fehlt");
       assertNoOrder(seen);
       assertNothingOrdered({ tab, orders });
     });
