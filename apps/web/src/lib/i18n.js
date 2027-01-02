@@ -141,7 +141,7 @@ export const STRINGS = {
 
     ckTitle: "Cookies & privacy",
     ckQuote: "“May we count visits? Only if you say yes.”",
-    ckText: ["Socrates ", { tag: "a", href: "/legal/privacy", text: "Privacy policy" }],
+    ckText: ["Socrates ", { tag: "a", href: "/legal/privacy/", text: "Privacy policy" }],
     ckNecessary: "Necessary",
     ckNecessaryDesc: "Language, login, this choice.",
     ckNecessaryAria: "Necessary — always on",
@@ -192,7 +192,7 @@ export const STRINGS = {
 
     ckTitle: "Cookies & Datenschutz",
     ckQuote: "„Dürfen wir Besuche zählen? Nur mit deinem Ja.“",
-    ckText: ["Sokrates ", { tag: "a", href: "/datenschutz", text: "Datenschutz" }],
+    ckText: ["Sokrates ", { tag: "a", href: "/datenschutz/", text: "Datenschutz" }],
     ckNecessary: "Notwendig",
     ckNecessaryDesc: "Sprache, Login, diese Auswahl.",
     ckNecessaryAria: "Notwendig — immer aktiv",

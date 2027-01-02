@@ -4,17 +4,17 @@ export const LEGAL_DOCUMENTS = Object.freeze([
   Object.freeze({
     slug: "privacy",
     label: "Privacy",
-    paths: Object.freeze({ de: "/datenschutz", en: "/legal/privacy" }),
+    paths: Object.freeze({ de: "/datenschutz/", en: "/legal/privacy/" }),
   }),
   Object.freeze({
     slug: "imprint",
     label: "Imprint",
-    paths: Object.freeze({ de: "/impressum", en: "/legal/imprint" }),
+    paths: Object.freeze({ de: "/impressum/", en: "/legal/imprint/" }),
   }),
   Object.freeze({
     slug: "terms",
     label: "Terms",
-    paths: Object.freeze({ de: "/agb", en: "/legal/terms" }),
+    paths: Object.freeze({ de: "/agb/", en: "/legal/terms/" }),
   }),
 ]);
 

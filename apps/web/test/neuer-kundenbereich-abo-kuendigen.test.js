@@ -102,7 +102,7 @@ async function assertFocusInCancelArea(tab, lang = "de") {
 }
 
 function assertLinkToCancelPage(seen) {
-  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen"), `Der Verweis auf /kuendigen fehlt (gesehen: ${seen.links.map(({ href }) => href).join(" | ")})`);
+  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen/"), `Der Verweis auf /kuendigen/ fehlt (gesehen: ${seen.links.map(({ href }) => href).join(" | ")})`);
 }
 
 function assertNoInvitationToBuy(seen, orders) {

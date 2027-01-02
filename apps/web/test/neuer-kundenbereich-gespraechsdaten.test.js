@@ -72,12 +72,12 @@ describe("Neuer Kundenbereich /app: Was mit den Gesprächen gespeichert wird", {
   });
 
   onOpenWindow("Aus dem Fenster führt genau ein Link, und zwar zur Datenschutzerklärung (de)", async (tab) => {
-    assert.deepEqual(await tab.evaluate(PRIVACY_LINKS), ["/datenschutz"]);
+    assert.deepEqual(await tab.evaluate(PRIVACY_LINKS), ["/datenschutz/"]);
   });
 
   test("Aus dem Fenster führt genau ein Link, und zwar zur Datenschutzerklärung (en)", async () => {
     await withOpenWindow({ lang: "en", row: EN_ROW }, async (tab) => {
-      assert.deepEqual(await tab.evaluate(PRIVACY_LINKS), ["/legal/privacy"]);
+      assert.deepEqual(await tab.evaluate(PRIVACY_LINKS), ["/legal/privacy/"]);
     });
   });
 

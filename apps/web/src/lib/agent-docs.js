@@ -31,19 +31,19 @@ const SUMMARY =
   `One remote MCP server (Streamable HTTP, OAuth 2.1): ${MCP_URL}`;
 
 const LEGAL_LINKS = [
-  ["Privacy policy (German, binding)", "/datenschutz"],
-  ["Privacy policy (English translation)", "/legal/privacy"],
-  ["Imprint (German)", "/impressum"],
-  ["Imprint (English translation)", "/legal/imprint"],
-  ["Terms (German, binding)", "/agb"],
-  ["Terms (English translation)", "/legal/terms"],
-  ["Cancel contracts", "/kuendigen"],
-  ["Support", "/support"],
+  ["Privacy policy (German, binding)", "/datenschutz/"],
+  ["Privacy policy (English translation)", "/legal/privacy/"],
+  ["Imprint (German)", "/impressum/"],
+  ["Imprint (English translation)", "/legal/imprint/"],
+  ["Terms (German, binding)", "/agb/"],
+  ["Terms (English translation)", "/legal/terms/"],
+  ["Cancel contracts", "/kuendigen/"],
+  ["Support", "/support/"],
 ];
 
 const SETUP_FEE = `one-time setup fee of ${formatPlanPrice(SETUP_FEE_CENTS, "eur", "en")}`;
 const OUT_OF_MINUTES = "When the minutes are used up, Hermes stops making and answering calls until they renew. There is never an automatic surcharge.";
-const HIGHER_USE = `Some destinations use several minutes per minute of talk time. Minutes used by country: ${SITE_URL}/minutenverbrauch`;
+const HIGHER_USE = `Some destinations use several minutes per minute of talk time. Minutes used by country: ${SITE_URL}/minutenverbrauch/`;
 
 export function talkTimeFact(plan) {
   if (!hasMoreTalkTime(plan)) return "Talk time for every month";

@@ -16,8 +16,8 @@ const PREISE = {
   },
 };
 const NACH_DEM_SETUP = {
-  de: [" Setup. Heute ", HEUTE, "{steuer}. Verlängert sich jeden Monat, monatlich kündbar. ", { tag: "a", text: "Datenschutz", href: "/datenschutz" }],
-  en: [". Today ", HEUTE, "{steuer}. Renews every month, cancel monthly. ", { tag: "a", text: "Privacy", href: "/legal/privacy" }],
+  de: [" Setup. Heute ", HEUTE, "{steuer}. Verlängert sich jeden Monat, monatlich kündbar. ", { tag: "a", text: "Datenschutz", href: "/datenschutz/" }],
+  en: [". Today ", HEUTE, "{steuer}. Renews every month, cancel monthly. ", { tag: "a", text: "Privacy", href: "/legal/privacy/" }],
 };
 
 function kurzsaetze(lang) {
@@ -52,7 +52,7 @@ export default {
     "buchen.mail": "Email",
     "buchen.nameFehlt": "Please enter your name.",
     "buchen.mailFehlt": "Please check your email address.",
-    "buchen.agb": ["I accept the ", { tag: "a", text: "terms and withdrawal policy", href: "/legal/terms" }, "."],
+    "buchen.agb": ["I accept the ", { tag: "a", text: "terms and withdrawal policy", href: "/legal/terms/" }, "."],
     "buchen.hakenFehlt": "Please tick the box to continue.",
     "buchen.gutscheinOeffnen": "Redeem a voucher",
     "buchen.gutscheinCode": "Voucher code",
@@ -218,7 +218,7 @@ export default {
     "buchen.mail": "E-Mail",
     "buchen.nameFehlt": "Bitte gib deinen Namen an.",
     "buchen.mailFehlt": "Bitte prüf deine E-Mail-Adresse.",
-    "buchen.agb": ["Ich stimme den ", { tag: "a", text: "AGB mit Widerrufsbelehrung", href: "/agb" }, " zu."],
+    "buchen.agb": ["Ich stimme den ", { tag: "a", text: "AGB mit Widerrufsbelehrung", href: "/agb/" }, " zu."],
     "buchen.hakenFehlt": "Bitte setz den Haken, dann geht es weiter.",
     "buchen.gutscheinOeffnen": "Gutschein einlösen",
     "buchen.gutscheinCode": "Gutscheincode",

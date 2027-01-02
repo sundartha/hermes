@@ -32,7 +32,7 @@ const VIEWPORTS = [
   { width: 360, height: 740 },
 ];
 const TEXT_NODE = 3;
-const LEGAL_PATHS = new Set(["/impressum", "/datenschutz", "/agb"]);
+const LEGAL_PATHS = new Set(["/impressum/", "/datenschutz/", "/agb/"]);
 const SAME_IN_BOTH_LANGUAGES = /^(Hermes|by Sundartha|© \d+ Sundartha|Support|Name|Marketing|EN|DE|\P{L}*)$/u;
 const INPUT = Object.freeze({ name: "Erika Beispiel", vertrag: "Hermes Starter", email: "erika@example.com" });
 
@@ -51,11 +51,11 @@ const PAGE_IN = {
   },
 };
 const TITLE = { en: /withdraw/i, de: /widerruf/i };
-const GERMAN_LEGAL_LINKS = { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" };
+const GERMAN_LEGAL_LINKS = { Impressum: "/impressum/", Datenschutz: "/datenschutz/", AGB: "/agb/" };
 const GERMAN_TEXTS = ["Preise", "Anmelden", "Kontakt", "Cookie-Einstellungen", "Alle akzeptieren", "Nur notwendige"];
 const FRAME = {
   en: {
-    legalLinks: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" },
+    legalLinks: { Imprint: "/impressum/", Privacy: "/datenschutz/", Terms: "/agb/" },
     texts: ["Pricing", "Sign in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
   },
   de: { legalLinks: GERMAN_LEGAL_LINKS, texts: GERMAN_TEXTS },
