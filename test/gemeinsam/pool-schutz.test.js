@@ -7,6 +7,7 @@ import pg from "pg";
 import { hauptPoolOptionen, portalPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
+import { MIGRATION } from "./kunden-indizes.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
@@ -110,6 +111,7 @@ async function fristenBeimStartOhnePostgres() {
   await speicherStartenAuf(db, () => import("../../src/store/eingang.ts?startfrist-schema").then(oeffneSpeicherAn));
   for (const anweisung of FRIST_MERKEN) await db.query(anweisung);
   await db.query("SET statement_timeout = 0");
+  await db.query("DELETE FROM schema_migrations WHERE name = $1", [MIGRATION.name]);
   await speicherStartenAuf(db, () => import("../../src/store/eingang.ts?startfrist-protokoll").then(oeffneSpeicherAn));
   const gemerkt = await db.query("SELECT frist FROM frist_protokoll");
   const sitzung = await db.query("SHOW statement_timeout");
@@ -119,7 +121,7 @@ async function fristenBeimStartOhnePostgres() {
   };
 }
 
-test("Beim Start des Speichers darf eine Abfrage fünf Minuten laufen, danach wieder dreißig Sekunden", async () => {
+test("Beim Start des Speichers darf eine Abfrage fünf Minuten laufen, auch nach einer Migration ohne Transaktion, danach wieder dreißig Sekunden", async () => {
   const { waehrendStart, nachStart } = await fristenBeimStartOhnePostgres();
   assert.ok(waehrendStart.length > 0);
   assert.deepEqual([...new Set(waehrendStart)], ["5min"]);
