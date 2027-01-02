@@ -187,6 +187,10 @@ for (const { name, agentId, fremd, datei, werkzeuge, aufbewahrung, privacy } of 
       assert.deepEqual(Object.fromEntries(Object.keys(privacy).map((feld) => [feld, uebertragen[feld]])), privacy);
       assert.deepEqual(themen, { enabled: false });
     });
+
+    it("lässt ElevenLabs Gespräche mit diesem Agenten nur mit Anmeldung zu, damit niemand mit der bloßen Agenten-ID auf unsere Kosten spricht", () => {
+      assert.deepEqual(uebertragenerAgent(agentId).platform_settings.auth, { enable_auth: true });
+    });
   });
 
 test("elevenlabs:push für „Hermes Staging“ lässt ElevenLabs Zahlen und Uhrzeiten aussprechen und füllt 2 Sekunden Stille mit dem festen „Hmm...“ statt mit einem erfundenen Satz", () => {
