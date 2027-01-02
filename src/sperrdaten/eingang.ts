@@ -1,2 +1,2 @@
 export { RESTRICTED_CATEGORY, firstRestrictedField, maskRestrictedText } from "./restricted-data.ts";
-export { maskiereLogText, mitLogMaske } from "./log-maske.ts";
+export { maskiereLogText, maskiereStrom, mitLogMaske } from "./log-maske.ts";

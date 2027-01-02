@@ -8,6 +8,7 @@ const EMAIL_ADRESSE = /(?<![\w.%+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const LOG_MASKE = Symbol("logMaske");
 
 type Schreiber = ((this: unknown, stueck: unknown, ...rest: unknown[]) => unknown) & { [LOG_MASKE]?: true };
+type Huelle = (schreiber: Schreiber) => Schreiber;
 
 export function maskiereLogText(text: string): string {
   const ohneGeheimnisse = ersetzeLogGeheimnisse(text);
@@ -15,7 +16,7 @@ export function maskiereLogText(text: string): string {
   return maskNumbersInText(ohneToken.replace(EMAIL_ADRESSE, (adresse: string) => `${VERBORGEN}@${hashEmail(adresse)}`));
 }
 
-export function mitLogMaske(schreibe: Schreiber, innen: (schreiber: Schreiber) => Schreiber = (schreiber) => schreiber): Schreiber {
+export function mitLogMaske(schreibe: Schreiber, innen: Huelle = (schreiber) => schreiber): Schreiber {
   if (schreibe[LOG_MASKE]) return schreibe;
   const darunter = innen(schreibe);
   const gefiltert: Schreiber = function (this: unknown, stueck: unknown, ...rest: unknown[]) {
@@ -23,4 +24,8 @@ export function mitLogMaske(schreibe: Schreiber, innen: (schreiber: Schreiber) =
   };
   gefiltert[LOG_MASKE] = true;
   return gefiltert;
+}
+
+export function maskiereStrom(strom: { write: Schreiber }, innen: Huelle): void {
+  Object.assign(strom, { write: mitLogMaske(strom.write, innen) });
 }

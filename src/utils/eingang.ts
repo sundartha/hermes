@@ -62,7 +62,7 @@ export { pruefeAbfrage, pruefeKoerper } from "./eingabe-pruefen.ts";
 export { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 export { fehler, ok } from "./ergebnis.ts";
 export type { Ergebnis } from "./ergebnis.ts";
-export { fehlerKennung, fehlerText, istFristfehler } from "./fehler-text.ts";
+export { fehlerKennung, fehlerStapel, fehlerText, istFristfehler } from "./fehler-text.ts";
 export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
 export { hmacSignaturGueltig } from "./hmac-signatur.ts";
 export { hoechstensGleichzeitig } from "./hoechstens-gleichzeitig.ts";
