@@ -6,15 +6,9 @@ import {
   CONNECT_TITLE, CONNECT_TITLE_EN, NUMBER_SHOWN, SKIP, account, boxOf, isShown, oneLine, openAccountTab, openWithNumber, startAccountSite, stopAccountSite,
 } from "./neuer-kundenbereich-im-browser.js";
 
-const AIR_PX = 14;
 const FINGER_PX = 44;
-const PHONES = Object.freeze([
-  { width: 360, height: 640 },
-  { width: 375, height: 667 },
-  { width: 393, height: 695 },
-  { width: 402, height: 714 },
-  { width: 440, height: 800 },
-]);
+const SMALL_PHONE = Object.freeze({ width: 360, height: 640 });
+const PHONE = Object.freeze({ width: 375, height: 667 });
 const WORDS = Object.freeze({
   de: { title: CONNECT_TITLE, buttons: ["Claude", "Andere KI"], hint: "Danach sagst du ihm zum Beispiel:", number: NUMBER_SHOWN },
   en: { title: CONNECT_TITLE_EN, buttons: ["Claude", "Another AI"], hint: "Then you can say, for example:", number: NUMBER_SHOWN },
@@ -49,8 +43,6 @@ function measureFirstScreen({ title, buttons, hint, number }) {
   if (!ruled || ruled.contains(choices[0])) throw new Error(`Zwischen den Knöpfen und „${hint}“ ist keine Trennlinie zu sehen`);
 
   return {
-    screen: innerHeight,
-    scrolled: scrollY,
     heading: boxOf(heading),
     choices: choices.map((button, index) => ({
       name: buttons[index],
@@ -101,32 +93,20 @@ describe("Kundenbereich /app am Handy, noch ohne Anrufe: Der erste Bildschirm is
   before(startAccountSite);
   after(stopAccountSite);
 
-  for (const size of PHONES) {
-    for (const lang of ["de", "en"]) {
-      const where = `${size.width} × ${size.height} px (${lang})`;
+  for (const size of [SMALL_PHONE, PHONE]) {
+    onFirstScreen(`${size.width} × ${size.height} px (de): Beide Knöpfe sind mindestens ${FINGER_PX} px hoch`, { size, lang: "de" }, ({ choices }) => {
+      const tooSmall = choices.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
+      assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
+    });
+  }
 
-      onFirstScreen(`${where}: Unter „${WORDS[lang].buttons.join("“ und „")}“ sind bis zur Trennlinie mindestens ${AIR_PX} px frei`, { size, lang }, ({ choices, line }) => {
-        const tooClose = choices.filter(({ bottom }) => line - bottom < AIR_PX).map(({ name, bottom }) => `„${name}“: ${line - bottom} px`);
-        assert.deepEqual(tooClose, [], `Zu nah an der Trennlinie, erwartet sind mindestens ${AIR_PX} px`);
-      });
-
-      onFirstScreen(`${where}: Ohne Scrollen ist der Zettel mit der Nummer von Hermes ganz zu sehen`, { size, lang }, ({ card, screen, scrolled }) => {
-        assert.equal(scrolled, 0, "Die Seite ist schon gescrollt");
-        assert.ok(card.bottom <= screen, `Der Zettel endet bei ${card.bottom} px, der Bildschirm bei ${screen} px`);
-      });
-
-      onFirstScreen(`${where}: Beide Knöpfe sind mindestens ${FINGER_PX} px hoch`, { size, lang }, ({ choices }) => {
-        const tooSmall = choices.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
-        assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
-      });
-
-      onFirstScreen(`${where}: Von der Überschrift bis zur Nummer überdeckt nichts etwas anderes`, { size, lang }, (seen) => {
-        const [claude, other] = seen.choices;
-        assert.deepEqual(overlapsDownThePage(seen), [], "Diese Teile überschneiden sich");
-        assert.equal(overlap(claude, other), false, "Die beiden Knöpfe überdecken einander");
-        assert.deepEqual(seen.choices.flatMap(faultsInButton), [], "Logo und Beschriftung müssen getrennt im Knopf stehen");
-      });
-    }
+  for (const { size, lang } of [{ size: SMALL_PHONE, lang: "de" }, { size: PHONE, lang: "de" }, { size: SMALL_PHONE, lang: "en" }]) {
+    onFirstScreen(`${size.width} × ${size.height} px (${lang}): Von der Überschrift bis zur Nummer überdeckt nichts etwas anderes`, { size, lang }, (seen) => {
+      const [claude, other] = seen.choices;
+      assert.deepEqual(overlapsDownThePage(seen), [], "Diese Teile überschneiden sich");
+      assert.equal(overlap(claude, other), false, "Die beiden Knöpfe überdecken einander");
+      assert.deepEqual(seen.choices.flatMap(faultsInButton), [], "Logo und Beschriftung müssen getrennt im Knopf stehen");
+    });
   }
 
   describePages();

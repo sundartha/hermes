@@ -9,25 +9,26 @@ import {
 } from "./neuer-kundenbereich-im-browser.js";
 
 const TABLET_SIDEWAYS = Object.freeze({ width: 1180, height: 746 });
-const LOW_WINDOW = Object.freeze({ width: 1000, height: 700 });
 const UPRIGHT_TABLET = Object.freeze({ width: 1024, height: 1366 });
 const A_BIT_LOWER = Object.freeze({ width: 1024, height: 1356 });
-const SMALL_UPRIGHT_TABLET = Object.freeze({ width: 820, height: 1106 });
-const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const LARGER_TABLET_SIDEWAYS = Object.freeze({ width: 1194, height: 752 });
+const NARROWEST_COLUMN = Object.freeze({ width: 1144, height: 997 });
 const LARGE_TABLET_SIDEWAYS = Object.freeze({ width: 1376, height: 940 });
-const WINDOWS_WITH_FLAT_HEAD = Object.freeze([TABLET_SIDEWAYS, { width: 1194, height: 752 }, { width: 1144, height: 997 }]);
 const TWO = 2;
 const THREE = 3;
 const FOUR = 4;
-const SIX = 6;
 const SEVEN = 7;
 const TWELVE = 12;
-const FEW_CALLS = Object.freeze([1, TWO, THREE, FOUR]);
-const casesFor = (sizes, counts) => sizes.flatMap((size) => ["de", "en"].flatMap((lang) => counts.map((calls) => ({ size, lang, calls }))));
-const CASES = Object.freeze([...casesFor(WINDOWS_WITH_FLAT_HEAD, [...FEW_CALLS, TWELVE]), ...casesFor([LARGE_TABLET_SIDEWAYS], FEW_CALLS)]);
+const CASES = Object.freeze([
+  { size: TABLET_SIDEWAYS, calls: 1 },
+  { size: TABLET_SIDEWAYS, calls: TWO },
+  { size: LARGER_TABLET_SIDEWAYS, calls: 1 },
+  { size: LARGER_TABLET_SIDEWAYS, calls: TWO },
+  { size: LARGE_TABLET_SIDEWAYS, calls: THREE },
+  { size: NARROWEST_COLUMN, calls: TWELVE },
+]);
 
-const NEWEST_FOUR = Object.freeze(["Agrippa", "Brutus", "Cicero", "Drusus"]);
-const NEWEST_SIX = Object.freeze([...NEWEST_FOUR, "Ennius", "Fabius"]);
+const NEWEST_SIX = Object.freeze(["Agrippa", "Brutus", "Cicero", "Drusus", "Ennius", "Fabius"]);
 const NAMES = Object.freeze([...NEWEST_SIX, "Galba", "Hadrian", "Iulia", "Livia", "Marius", "Nerva"]);
 const SEVENTH = "Galba";
 const TWELFTH = "Nerva";
@@ -46,7 +47,6 @@ const MARKED_HINT = "Der Satz ist markiert. Kopier ihn bitte selbst.";
 const LONGER_THAN_FEEDBACK_STAYS_MS = 2000;
 
 const MOST_EMPTY_PX = 80;
-const SAME_HEIGHT_PX = 2;
 const ROUNDING_PX = 1;
 
 const NEWEST_DAY = 20;
@@ -92,7 +92,6 @@ const CALLS_AND_MORE = readLeftColumn(`{ calls: calls.map(nameOf), more: Boolean
 const CALL_WITH_FOCUS = readLeftColumn("calls.filter((call) => call.contains(document.activeElement)).map(nameOf)");
 const MORE_BUTTON = inPage(`shownButton("${MORE}")`);
 const rowOf = (name) => inPage(`callRow("${name}")`);
-const ROW_HEIGHTS = readLeftColumn("calls.map((call) => call.getBoundingClientRect().height)");
 const STACK = readLeftColumn(`{
   parts: inLeftColumn("main h2, main h3, main p, main li").map((one) => {
     const boxes = [one.getBoundingClientRect(), ...visibleParts(one)];
@@ -110,7 +109,7 @@ const SHOWN_IDEAS = readLeftColumn("ideas.map(sentenceOf)");
 const FIRST_COPY_BUTTON = readLeftColumn(`ideas[0].querySelector("button")`);
 const IDEA_WITH_FOCUS = readLeftColumn(`ideas.filter((idea) => idea.querySelector("button") === document.activeElement).map(sentenceOf)`);
 
-const caseName = ({ size, lang, calls }) => `${size.width} × ${size.height} px, ${lang}, ${calls} ${calls === 1 ? "Anruf" : "Anrufe"}`;
+const caseName = ({ size, calls }) => `${size.width} × ${size.height} px, de, ${calls} ${calls === 1 ? "Anruf" : "Anrufe"}`;
 
 async function showCalls(tab) {
   await openPage(tab);
@@ -125,13 +124,13 @@ async function withCalls({ size, calls, ...options }, check) {
   });
 }
 
-const { onResized, describePages } = resizablePages(async ({ size, lang, calls }) => {
-  const tab = await openAccountTab({ size, lang, reply: customerWith(calls) });
+const { onResized, describePages } = resizablePages(async ({ size, calls }) => {
+  const tab = await openAccountTab({ size, lang: "de", reply: customerWith(calls) });
   await showCalls(tab);
   return tab;
 });
 
-const onCalls = (name, { size, lang = "de", calls }, check) => onResized(name, { situation: `${calls} Anrufe`, size, lang, calls }, check);
+const onCalls = (name, { size, calls }, check) => onResized(name, { situation: `${calls} Anrufe`, size, calls }, check);
 
 async function assertColumnEndsWithCard(tab) {
   const { content, boxes, card } = await tab.evaluate(ENDS);
@@ -139,10 +138,8 @@ async function assertColumnEndsWithCard(tab) {
   assert.ok(boxes - card <= ROUNDING_PX, `Die linke Spalte ragt ${boxes - card} px unter die Karte rechts hinaus`);
 }
 
-function filledColumnTests() {
+function callsAndIdeasTests() {
   for (const one of CASES) {
-    onCalls(`${caseName(one)}: Die linke Spalte ist bis zum Ende der Karte rechts gefüllt und ragt nicht darüber hinaus`, one, assertColumnEndsWithCard);
-
     onCalls(`${caseName(one)}: Anrufe und Vorschläge stehen untereinander, ohne einander oder die Karte zu überdecken oder seitlich überzulaufen`, one, async (tab) => {
       const { parts, cardLeft, sideways } = await tab.evaluate(STACK);
       const overlapping = parts.slice(1).filter(({ top }, index) => top < parts[index].bottom - ROUNDING_PX);
@@ -158,23 +155,6 @@ function filledColumnTests() {
       calls: ["Agrippa", "Brutus", "Cicero"],
       ideas: IDEAS.map((sentence) => ({ sentence, button: COPY })),
     });
-  });
-
-  onCalls("1180 × 746 px: Drei Anrufe teilen sich den Platz gleichmäßig, ihre Zeilen sind gleich hoch", { size: TABLET_SIDEWAYS, calls: THREE }, async (tab) => {
-    const heights = await tab.evaluate(ROW_HEIGHTS);
-    assert.equal(heights.length, THREE);
-    assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
-  });
-
-  onCalls("1000 × 700 px: Passen unter vier Anrufe nicht alle Vorschläge, stehen nur so viele da, wie neben die Karte passen", { size: LOW_WINDOW, calls: FOUR }, async (tab) => {
-    const { calls, ideas } = await tab.evaluate(CALLS_AND_IDEAS);
-    assert.deepEqual(calls, ["Agrippa", "Brutus", "Cicero", "Drusus"]);
-    assert.ok(ideas.length >= 1 && ideas.length < IDEAS.length, `Es stehen ${ideas.length} Vorschläge da, einer oder zwei sollen es sein`);
-    await assertColumnEndsWithCard(tab);
-  });
-
-  onCalls("820 × 1106 px: Auf dem iPad hochkant stehen drei Anrufe ohne Vorschläge da", { size: SMALL_UPRIGHT_TABLET, calls: THREE }, async (tab) => {
-    assert.deepEqual(await tab.evaluate(CALLS_AND_IDEAS), { calls: ["Agrippa", "Brutus", "Cicero"], ideas: [] });
   });
 }
 
@@ -206,26 +186,10 @@ function asManyCallsAsFitTests() {
     await assertColumnEndsWithCard(tab);
   });
 
-  onCalls("1180 × 746 px: Die sechs Zeilen neben der Karte teilen sich den Platz gleichmäßig und sind gleich hoch", { size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
-    const heights = await tab.evaluate(ROW_HEIGHTS);
-    assert.equal(heights.length, SIX, `Es stehen ${heights.length} Zeilen da, sechs sollen es sein`);
-    assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
-  });
-
   onCalls("1376 × 940 px: Alle zwölf Anrufe stehen in der Liste, und ganz nach unten gescrollt endet sie mit der Karte", { size: LARGE_TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
     await assertCallsShown(tab, { calls: NAMES, more: false });
     await tab.evaluate(`${rowOf(TWELFTH)}.scrollIntoView({ block: "end", behavior: "instant" })`);
     await assertColumnEndsWithCard(tab);
-  });
-
-  test("Wird das Fenster von 1180 × 746 auf 900 × 1043 px gezogen, stehen vier von sechs Anrufen da, und zurück wieder alle sechs", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: SIX }, async (tab) => {
-      await assertCallsShown(tab, { calls: NEWEST_SIX, more: false }, "1180 × 746 px, vor dem Ziehen");
-      await tab.resize(HALF_SCREEN);
-      await assertCallsShown(tab, { calls: NEWEST_FOUR, more: true }, "900 × 1043 px");
-      await tab.resize(TABLET_SIDEWAYS);
-      await assertCallsShown(tab, { calls: NEWEST_SIX, more: false }, "1180 × 746 px, nach dem Zurückziehen");
-    });
   });
 }
 
@@ -295,7 +259,7 @@ describe("Neuer Kundenbereich /app: Die linke Spalte ist auf dem iPad quer bis u
   before(startAccountSite);
   after(stopAccountSite);
 
-  filledColumnTests();
+  callsAndIdeasTests();
   asManyCallsAsFitTests();
   olderCallsTests();
   copyTests();

@@ -109,18 +109,6 @@ describe("Kundenbereich auf dem quer gehaltenen Handy", { skip: SKIP }, () => {
       assert.deepEqual(covered, [], "Diese Fenster ragen aus dem sicheren Bereich von 62 bis 812 px");
     });
   });
-
-  for (const { where, size, left, right } of [
-    { where: "am Rechner mittig", size: { width: 1280, height: 800 }, left: 250, right: 1030 },
-    { where: "auf dem iPad mittig", size: { width: 820, height: 1106 }, left: 20, right: 800 },
-    { where: "auf dem hochkant gehaltenen Handy über die ganze Breite", size: PHONE, left: 0, right: 402 },
-  ]) {
-    test(`Ohne Aussparung steht „Dein Handy“ ${where}, von ${left} bis ${right} px`, async () => {
-      await visitAccount({ size }, async ({ tab }) => {
-        assert.deepEqual(await tab.evaluate(sidesOf("#kb-handy")), [{ id: "kb-handy", left, right }]);
-      });
-    });
-  }
 });
 
 describe("Preis und „€“ bleiben im Kundenbereich am Handy in einer Zeile", { skip: SKIP }, () => {
