@@ -101,7 +101,8 @@ function assertOhneAdresse(zeilen) {
   }
 }
 
-test("Lebenszeichen: vor dem ersten Takt geht keine Meldung hinaus, danach je gesundem Takt genau eine", async (t) => {
+test("Lebenszeichen: vor dem ersten Takt geht keine Meldung hinaus, danach je gesundem Takt genau eine und keine Warnung", async (t) => {
+  const warnungen = warnungenAufzeichnen(t);
   const uhr = gestellteUhr();
   const meldungen = await starteMitUhr(t, uhr);
   const herzschlag = uhr.takt(TAKT_MS);
@@ -111,6 +112,7 @@ test("Lebenszeichen: vor dem ersten Takt geht keine Meldung hinaus, danach je ge
     await herzschlag();
     assert.deepEqual(meldungen, Array(takt).fill(ADRESSE), `Lebenszeichen: nach Takt ${takt} nicht genau ${takt} Meldungen`);
   }
+  assert.deepEqual(warnungen.zeilen, [], "Lebenszeichen: Warnung, obwohl das Ziel jede Meldung mit 200 annimmt");
 });
 
 for (const { beschreibung, adresse } of [
