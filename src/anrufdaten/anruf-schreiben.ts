@@ -14,7 +14,7 @@ const einmalSql = (spalte: string): string => `UPDATE call SET ${spalte} = $3 WH
 const BEINE = z.object({ call_control_id: z.string().nullable(), el_call_control_id: z.string().nullable() });
 const FEHLERSERIE = z.array(z.object({ permanent_fehler_serie: z.coerce.number() }));
 
-interface Auftrag {
+export interface Auftrag {
   callId: string;
   sql: string;
   aendern: (bestand: Anrufbestand, callId: string) => Feldaenderung;
@@ -22,7 +22,7 @@ interface Auftrag {
   uebernehmen?: (call: GespeicherterAnruf, zeile: z.infer<typeof BEINE>) => GespeicherterAnruf;
 }
 
-interface Geschrieben {
+export interface Geschrieben {
   call: GespeicherterAnruf | null;
   geschrieben: boolean;
 }
@@ -49,7 +49,7 @@ interface AnrufMarken {
   fortschreibeFehlerserie: (fehler: { callId: string; tenantId: string; permanent: boolean }) => Promise<number>;
 }
 
-export const nurVomErsten = ({ call, geschrieben }: Geschrieben): GespeicherterAnruf | null => (geschrieben ? call : null);
+const nurVomErsten = ({ call, geschrieben }: Geschrieben): GespeicherterAnruf | null => (geschrieben ? call : null);
 
 export function macheAnrufSchreiben({ runner, schreibreihe, lese, zeileFehlt }: Abhaengigkeiten): SchreibeAnruf {
   async function zeileSchreiben(call: GespeicherterAnruf, { callId, sql, werte, uebernehmen }: Auftrag): Promise<Geschrieben> {

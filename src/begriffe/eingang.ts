@@ -27,7 +27,6 @@ export * from "./kundenstand.ts";
 export * from "./llm-provider.ts";
 export * from "./mandant.ts";
 export * from "./minuten-pakete.ts";
-export * from "./minutenmenge.ts";
 export * from "./number-denylist.ts";
 export * from "./nummern-vergabe.ts";
 export * from "./nummern.ts";

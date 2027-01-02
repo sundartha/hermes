@@ -1,4 +1,5 @@
 import { macheAnrufAnlegen, macheAnrufdaten } from "../../src/anrufdaten/eingang.ts";
+import { macheAnrufende } from "../../src/anrufe/eingang.ts";
 import { anrufZaehlen, macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
 import { machePosteingangsdaten } from "../../src/posteingang/eingang.ts";
@@ -92,6 +93,7 @@ export async function openPgStoreWithoutMigration(runner, expected) {
     ...macheKundendaten(verbindungen),
     ...anrufdaten,
     ...macheAnrufAnlegen({ runner, schreiber: verbindungen.schreibend, ...schreibstand, anrufZaehlen }),
+    ...macheAnrufende({ runner, schreibreihe: schreibstand.schreibreihe, wache: schreibstand.wache }),
     ...machePosteingangsdaten({ ...verbindungen, ...anrufdaten }),
     ...macheAbrechnungsdaten({ runner, schreiber: verbindungen.schreibend }),
   };

@@ -1,10 +1,10 @@
-import type { AnrufBeendetZustand } from "../begriffe/eingang.ts";
 import { leseVerbindung, nachLaufendenSchreibern, schreibreihe, schreibVerbindung, schreibvorgaenge, wache } from "../store/eingang.js";
-import { type Abhaengigkeiten, type Anrufwege, type Ende, type Endeoptionen, type Gespeichert, macheAnrufwege } from "./anruf-wege.ts";
+import { type Abhaengigkeiten, type Anrufwege, type Gespeichert, macheAnrufwege } from "./anruf-wege.ts";
 import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";
 
 export { macheAnrufAnlegen } from "./anruf-anlegen.ts";
+export { macheAnrufBeenden } from "./anruf-beenden.ts";
 export { inhaltStehtAmAnruf, leitungAmAnruf } from "./anrufstart-sql.ts";
 export { zeilenZuAnrufen } from "./anruf-lesen.ts";
 export { hoechstdauerAmAnruf } from "./hoechstdauer-sql.ts";
@@ -28,10 +28,6 @@ interface Anrufzugriffe {
   countOutboundCallsSince: Anrufwege["zaehleAusgehende"];
   addTranscript: (callId: string, role: string, text: string | undefined) => ReturnType<Anrufwege["verlauf"]["transkriptAnhaengen"]>;
   purgeTranscript: Anrufwege["verlauf"]["transkriptSchliessen"];
-  endCallRecord: (callId: string, status?: AnrufBeendetZustand, optionen?: Endeoptionen) => Gespeichert;
-  beendeAnrufEinmal: (callId: string, status: AnrufBeendetZustand | Ende, grund?: string | null) => Gespeichert;
-  setCallEndedAt: (callId: string, status: AnrufBeendetZustand, endedAt: string) => Gespeichert;
-  beendeAnrufMitGrund: (callId: string, status: AnrufBeendetZustand, angaben: Endeoptionen) => Gespeichert;
   anrufeFuerAnsicht: Anrufwege["ansichten"]["fuerAnsicht"];
   anrufFuerAnsicht: Anrufwege["ansichten"]["einzeln"];
   zaehleAnrufeSeit: Anrufwege["ansichten"]["zaehleSeit"];
@@ -52,7 +48,7 @@ type Anrufdaten = RueckfrageAblage &
 export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
   const { schreibend, wache } = abhaengigkeiten;
   const rueckfrage = macheRueckfrage(schreibend);
-  const { uebernehmen, zaehleAusgehende, lesen, ende, marken, felder, rueckfragen, verlauf, ansichten, verwaltung, suchen } =
+  const { uebernehmen, zaehleAusgehende, lesen, marken, felder, rueckfragen, verlauf, ansichten, verwaltung, suchen } =
     macheAnrufwege(abhaengigkeiten);
   const { aktive, nummern, konversationen } = suchen;
   return {
@@ -94,12 +90,6 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     markInboxEntry: marken.markInboxEntry,
     noteConsultPoll: marken.noteConsultPoll,
     fortschreibeFehlerserie: marken.fortschreibeFehlerserie,
-
-    endCallRecord: (callId: string, status: AnrufBeendetZustand = "completed", optionen: Endeoptionen = {}) => ende.beende(callId, { ...optionen, status }),
-    beendeAnrufEinmal: (callId: string, status: AnrufBeendetZustand | Ende, grund?: string | null) =>
-      ende.beendeEinmal(callId, typeof status === "object" ? status : { status, grund: grund ?? null }),
-    setCallEndedAt: (callId: string, status: AnrufBeendetZustand, endedAt: string) => ende.beende(callId, { status, endedAt }),
-    beendeAnrufMitGrund: (callId: string, status: AnrufBeendetZustand, angaben: Endeoptionen) => ende.beende(callId, { ...angaben, status }),
 
     recordFailureReason: felder.recordFailureReason,
     recordElevenlabsConversationId: felder.recordElevenlabsConversationId,

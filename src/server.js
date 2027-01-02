@@ -1,6 +1,6 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
-import { anrufedaten, beendeAnruf, erzeugeTexte, macheAnrufAnspruch } from "./anrufe/eingang.ts";
+import { anrufedaten, beendeAnruf, erzeugeTexte, macheAnrufAnspruch, macheAnrufende } from "./anrufe/eingang.ts";
 import * as speicher from "./store/eingang.js";
 import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten, macheAnrufAnlegen } from "./anrufdaten/eingang.ts";
@@ -91,7 +91,12 @@ const anrufAnspruch = macheAnrufAnspruch({
   schreibreihe: speicher.schreibreihe,
   anrufBeanspruchen: anrufAnlegen.anrufBeanspruchen,
 });
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufAnspruch, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
+const anrufende = macheAnrufende({
+  runner: speicher.leseVerbindung,
+  schreibreihe: speicher.schreibreihe,
+  wache: speicher.wache,
+});
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufAnspruch, ...anrufende, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall, ttsAblage, zeichenzaehler } = await ladeSprachdienste();
 

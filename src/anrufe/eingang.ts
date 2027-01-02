@@ -93,6 +93,7 @@ export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON } from "../begriffe/eingang.t
 export { makeCallLifecycle } from "./call-lifecycle.ts";
 export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";
 export { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
+export { macheAnrufende } from "./anrufende-sql.ts";
 export {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,
