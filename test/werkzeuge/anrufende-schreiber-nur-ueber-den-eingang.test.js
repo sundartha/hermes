@@ -9,7 +9,7 @@ const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycl
 const ANBIETER = ["src/elevenlabs/gespraech-beenden.ts", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
-const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js", "src/anrufdaten/eingang.ts"];
+const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anrufe.ts", "src/store/state-ops.js", "src/anrufdaten/eingang.ts"];
 const SCHREIBER = ["endCallRecord", "setCallEndedAt"];
 
 async function istRot(dateien, quelltextZu, anzahl = 1) {
