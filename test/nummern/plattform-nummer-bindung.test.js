@@ -232,19 +232,25 @@ test("Schliessen der eigenen Bindungen nimmt nur Bindungen des eigenen Mandanten
   );
 });
 
-test("T21: Bootstrap-Nummer ohne Anbieter - die Halt-Bindung nimmt den Standardanbieter und steht so in der Tabelle", async () => {
-  const { store, db } = await makePgTestStore();
-  const alertSender = {
-    id: "num_ohne_anbieter",
-    e164: ALERT_SENDER,
-    tenantId: BOOTSTRAP_TENANT_ID,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: "ext_ohne_anbieter",
-  };
-  await derivePlatformNumberBindings({ store, alertSender });
-  const halt = (await bindungenIn(db)).find((zeile) => zeile.purpose === "bootstrap_number_hold" && zeile.offen);
-  assert.equal(halt.provider, PROVIDER.TELNYX);
-});
+for (const { fall, anbieter } of [
+  { fall: "ohne Anbieter", anbieter: undefined },
+  { fall: "mit leerem Anbieter", anbieter: "" },
+]) {
+  test(`T21: Bootstrap-Nummer ${fall} - die Halt-Bindung nimmt den Standardanbieter und steht so in der Tabelle`, async () => {
+    const { store, db } = await makePgTestStore();
+    const alertSender = {
+      id: "num_ohne_anbieter",
+      e164: ALERT_SENDER,
+      provider: anbieter,
+      tenantId: BOOTSTRAP_TENANT_ID,
+      status: NUMBER_STATUS.ACTIVE,
+      providerNumberId: "ext_ohne_anbieter",
+    };
+    await derivePlatformNumberBindings({ store, alertSender });
+    const halt = (await bindungenIn(db)).find((zeile) => zeile.purpose === "bootstrap_number_hold" && zeile.offen);
+    assert.equal(halt.provider, PROVIDER.TELNYX);
+  });
+}
 
 test("Ohne aktive Bootstrap-Nummer legt der Start keine Plattform-Bindung an", async () => {
   const { store, db } = await makePgTestStore();

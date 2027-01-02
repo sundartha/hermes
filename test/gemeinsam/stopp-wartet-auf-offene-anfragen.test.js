@@ -35,6 +35,17 @@ test("B2: ohne offene Anfrage endet der Prozess sofort mit Exit 0", { timeout: Z
   assert.ok(!srv.stdout.includes(LOG_TEILFRIST_START), srv.stdout);
 });
 
+test("Strg+C (SIGINT) beendet Hermes wie ein Deploy geordnet mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufTestdatenbank();
+  raeumeAuf(t, srv, null);
+
+  const prozessEnde = warteAuf(() => "Ende des Hermes-Prozesses nach SIGINT", () => once(srv.child, "close"));
+  srv.child.kill("SIGINT");
+  const [exitCode, toedlichesSignal] = await prozessEnde;
+
+  assert.deepEqual({ exitCode, toedlichesSignal }, { exitCode: 0, toedlichesSignal: null });
+});
+
 test("B4: endet die erste von zwei offenen Anfragen, wartet der Stopp weiter auf die zweite", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(ABSCHALTFRIST_MS) } });
   raeumeAuf(t, srv, null);
