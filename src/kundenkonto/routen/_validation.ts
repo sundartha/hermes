@@ -1,8 +1,8 @@
 import { TEXT_LIMITS, type TextName } from "../../begriffe/eingang.ts";
 
 export const IDENTITY_MAX_LEN = 254;
-export const validIdentity = (kennung: unknown): boolean =>
-  typeof kennung === "string" && kennung.length > 0 && kennung.length <= IDENTITY_MAX_LEN && !/\s/.test(kennung);
+export const validIdentity = (kennung: string): boolean =>
+  kennung.length > 0 && kennung.length <= IDENTITY_MAX_LEN && !/\s/.test(kennung);
 
 const C0_LETZTER = 0x1f;
 const DEL = 0x7f;
