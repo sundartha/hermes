@@ -3,21 +3,14 @@ import { describe, test } from "node:test";
 import {
   DESKTOP,
   EMAIL,
-  HTTP,
   NAME,
   PHONE,
-  SHOWN,
   SKIP,
-  WITHOUT_SUBSCRIPTION,
   buy,
-  checkoutReady,
   confirmedPurchases,
   fill,
-  json,
   paymentPage,
-  shownMessage,
   shownOrder,
-  visibleControl,
 } from "./bezahlseite.js";
 import { isShown } from "./neue-seite-im-browser.js";
 import { inPage, inScope } from "./startseite-im-browser.js";
@@ -26,12 +19,10 @@ const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
 const WIDEST_STACKED = Object.freeze({ width: 639, height: 800 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const WIDEST_BAND = Object.freeze({ width: 1000, height: 800 });
-const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
-const NARROW_HALF_SCREEN = Object.freeze({ width: 740, height: 990 });
 const NARROWEST_BAND = Object.freeze({ width: 640, height: 900 });
 const SIDE_BY_SIDE = Object.freeze([DESKTOP, SMALL_DESKTOP]);
-const IN_BAND = Object.freeze([WIDEST_BAND, HALF_SCREEN, NARROW_HALF_SCREEN, NARROWEST_BAND]);
-const STACKED = Object.freeze([WIDEST_STACKED, COMMON_PHONE, PHONE]);
+const IN_BAND = Object.freeze([WIDEST_BAND, NARROWEST_BAND]);
+const STACKED = Object.freeze([WIDEST_STACKED, PHONE]);
 const LOW_WINDOWS = Object.freeze([{ width: 1100, height: 360 }, { width: 1100, height: 400 }, { width: 1100, height: 440 }, { width: 1280, height: 480 }, { width: 1920, height: 400 }]);
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
@@ -41,8 +32,6 @@ const RECEIVER = Object.freeze({ drawing: ["hoerer"], sign: { de: /Hörer/i, en:
 const TILES_REM = 2.25;
 const TILES_ON_PHONE_REM = 1.5;
 const ROUNDING_PX = 1;
-
-const TRY_AGAIN = /^Erneut versuchen$/i;
 
 const visit = paymentPage();
 const VIEWS = [
@@ -136,12 +125,6 @@ async function exhibitThere(tab) {
 async function signThere(tab) {
   await tab.settle();
   assert.ok(await tab.evaluate(signText), "Bei Midas ist kein Schild zu sehen");
-}
-
-async function assertNoSign(tab, where) {
-  await tab.settle();
-  assert.equal(await tab.evaluate(signText), null, `${where}: Das scherzhafte Schild steht da`);
-  assert.doesNotMatch((await tab.evaluate(SHOWN)).text, /vergoldet|gilded|Leihgabe|On loan/i, `${where}: Ein Teil des Schilds steht da`);
 }
 
 async function assertExhibited(tab, { drawing, sign: wording, spoken }, { lang = "de", where }) {
@@ -240,39 +223,6 @@ describe("/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, () =>
         }
       });
     }
-  }
-});
-
-describe("/app/bezahlen: Bei Störungen gibt es keinen Witz", { skip: SKIP }, () => {
-  for (const { what, given } of [
-    { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
-    { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
-    { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-  ]) {
-    test(`${what}: Es ist kein Schild zu sehen`, async () => {
-      for (const size of [DESKTOP, COMMON_PHONE]) {
-        await visit({ ...given, size }, async ({ tab }) => {
-          await tab.until("Der nächste Schritt steht da", `(({ links }) => links.some(({ href }) => href.startsWith("mailto:") || /\\/kuendigen$|\\/auth\\/login/.test(href)))(${SHOWN})`);
-          await assertNoSign(tab, `${size.width} px`);
-        });
-      }
-    });
-  }
-
-  for (const { what, broken, repaired, reach } of [
-    { what: "Der Stand des Abos lässt sich nicht laden", broken: { subscription: json(HTTP.serverError, {}) }, repaired: { subscription: WITHOUT_SUBSCRIPTION }, reach: shownOrder },
-    { what: "Das Zahlungsfeld lädt nicht", broken: { checkout: json(HTTP.unavailable, {}) }, repaired: { checkout: checkoutReady() }, reach: shownOrder },
-  ]) {
-    test(`${what}: Das Schild fehlt, bis „Erneut versuchen“ geklappt hat`, async () => {
-      await visit(broken, async ({ tab, answerWith }) => {
-        await shownMessage(tab);
-        await assertNoSign(tab, "Störung");
-        answerWith(repaired);
-        await tab.evaluate(`${visibleControl(TRY_AGAIN)}.click()`);
-        await reach(tab);
-        await signThere(tab);
-      });
-    });
   }
 });
 

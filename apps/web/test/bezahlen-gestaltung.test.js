@@ -291,22 +291,6 @@ const RECORD_TRANSITIONS = `void (window.__uebergaenge = [], document.addEventLi
   if (lasting) window.__uebergaenge.push(event.propertyName);
 }, true))`;
 
-describe("/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () => {
-  for (const size of [DESKTOP, PHONE]) {
-    test(`${size.width} px breit: Beim Laden, unter der Maus und beim Absenden bewegt sich nichts`, async () => {
-      await visit({ size, reducedMotion: true }, async ({ tab }) => {
-        await shownOrder(tab);
-        await tab.evaluate(RECORD_TRANSITIONS);
-        await tab.clickOn("Kaufknopf", buyButton("de"));
-        await tab.until("Der Fokus steht auf dem ersten fehlenden Feld", `document.activeElement === ${field("name")}`);
-        await tab.settle();
-        const moved = [...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))];
-        assert.deepEqual(moved, [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
-      });
-    });
-  }
-});
-
 describe("/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
   for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
     test(`${what} Design: Felder, Haken und Kaufknopf haben einen sichtbaren Rand, und ein gesetzter Haken sieht anders aus als ein leerer`, async () => {

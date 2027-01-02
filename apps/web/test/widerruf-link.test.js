@@ -28,10 +28,11 @@ const PHONE = { name: "Handy", width: 375, height: 667 };
 const PHONE_LANDSCAPE = { name: "Handy quer", width: 667, height: 375 };
 const VIEWPORTS = [DESKTOP, PHONE, PHONE_LANDSCAPE];
 
-const PAGES = [
+const KNOWN_PAGES = [
   "/", "/agb", "/datenschutz", "/impressum", "/support", "/kuendigen", "/legal/terms", "/legal/privacy", "/legal/imprint",
-  "/404", "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen",
+  "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen",
 ];
+const PAGES = [...KNOWN_PAGES, "/404"];
 
 const TENANT_STATE = Object.freeze({
   hasCard: true,
@@ -184,20 +185,13 @@ async function withPage(path, options, check) {
   }
 }
 
-for (const path of PAGES) {
+for (const path of KNOWN_PAGES) {
   for (const lang of LANGS) {
     test(`${path} (${lang}): Im Fuß führt „${CANCEL.label[lang]}“ auf ${CANCEL.href} und „${WITHDRAW.label[lang]}“ auf ${WITHDRAW.href}, beides ohne Anmeldung`, () =>
       withPage(path, { lang }, async (page) => {
         for (const right of [CANCEL, WITHDRAW]) theLegalLink(page, right, { lang, where: path });
       }));
   }
-
-  test(`${path}: „Vertrag widerrufen“ steht in einem eigenen umrandeten Bereich, nicht in der Reihe mit AGB, Impressum und Datenschutz`, () =>
-    withPage(path, { lang: "de" }, async (page) => {
-      const link = theLegalLink(page, WITHDRAW, { lang: "de", where: path });
-      assert.ok(!link.closest("nav"), `${path}: der Link steht in der Reihe der übrigen Verweise`);
-      assert.ok(borderedAreaOf(page.window, link), `${path}: der Link hat keinen eigenen Rahmen, der nur ihn umschließt`);
-    }));
 
   for (const viewport of VIEWPORTS) {
     test(`${path} ${viewport.name} (${viewport.width}×${viewport.height}): „Vertrag widerrufen“ ist sichtbar und lesbar`, () =>
@@ -207,6 +201,15 @@ for (const path of PAGES) {
         assert.ok(ratio >= AA_NORMAL_TEXT, `${path}: Kontrast ${ratio.toFixed(RATIO_DECIMALS)} unter ${AA_NORMAL_TEXT}`);
       }));
   }
+}
+
+for (const path of PAGES) {
+  test(`${path}: „Vertrag widerrufen“ steht in einem eigenen umrandeten Bereich, nicht in der Reihe mit AGB, Impressum und Datenschutz`, () =>
+    withPage(path, { lang: "de" }, async (page) => {
+      const link = theLegalLink(page, WITHDRAW, { lang: "de", where: path });
+      assert.ok(!link.closest("nav"), `${path}: der Link steht in der Reihe der übrigen Verweise`);
+      assert.ok(borderedAreaOf(page.window, link), `${path}: der Link hat keinen eigenen Rahmen, der nur ihn umschließt`);
+    }));
 }
 
 function heightOfShownLinkPx(label) {

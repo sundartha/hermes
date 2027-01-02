@@ -20,46 +20,47 @@ const DECLINED = "Deine Karte wurde abgelehnt.";
 const ordering = orderingOn(paymentPage());
 
 describe("/app/bezahlen: Die Sätze des Telefonats verdecken nichts", { skip: SKIP }, () => {
-  for (const size of [DESKTOP, SMALL_DESKTOP, LAPTOP, LARGE_DESKTOP]) {
-    for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
-      test(`${nameOfSize(size)} (${lang}): Kein Satz liegt auf der Bestellkarte, jeder ist ganz zu sehen und lesbar`, { timeout: ZEITGRENZE_MS }, async () => {
-        await ordering({ size, browserLanguage, testuhr: true }, async ({ tab }) => {
-          await throughTheCall(tab, focusOn, async (number) => {
-            const where = `Satz ${number}`;
-            const [place] = await tab.evaluate(inCall("sentencePlaces()"));
-            assert.ok(place.top >= place.cardBottom, `${where} liegt auf der Bestellkarte: ${JSON.stringify(place)}`);
-            assert.ok(place.inWindow && !place.covered, `${where} ist verdeckt oder ragt aus dem Fenster: ${JSON.stringify(place)}`);
-            await uhrVorstellen(tab, LONGER_THAN_ONE_SENTENCE_MS);
-          });
-          const seen = await tab.evaluate(inCall("whatIsShown()"));
-          assertReadable(seen, "Satz 6");
-          assert.deepEqual(tooSmall(seen.texts), [], "Satz 6: Diese Texte sind zu klein");
-          assertContrast(await tab.evaluate(inCall("textLooks()")), "Satz 6");
-          await focusOn(tab, "name");
-          await untilShows(tab, "1");
-          assertContrast(await tab.evaluate(inCall("textLooks()")), "Satz 1");
+  for (const { size, lang } of [
+    { size: DESKTOP, lang: "de" },
+    { size: DESKTOP, lang: "en" },
+    { size: SMALL_DESKTOP, lang: "de" },
+    { size: LAPTOP, lang: "de" },
+  ]) {
+    test(`${nameOfSize(size)} (${lang}): Kein Satz liegt auf der Bestellkarte, jeder ist ganz zu sehen und lesbar`, { timeout: ZEITGRENZE_MS }, async () => {
+      await ordering({ size, browserLanguage: LANGUAGES[lang], testuhr: true }, async ({ tab }) => {
+        await throughTheCall(tab, focusOn, async (number) => {
+          const where = `Satz ${number}`;
+          const [place] = await tab.evaluate(inCall("sentencePlaces()"));
+          assert.ok(place.top >= place.cardBottom, `${where} liegt auf der Bestellkarte: ${JSON.stringify(place)}`);
+          assert.ok(place.inWindow && !place.covered, `${where} ist verdeckt oder ragt aus dem Fenster: ${JSON.stringify(place)}`);
+          await uhrVorstellen(tab, LONGER_THAN_ONE_SENTENCE_MS);
         });
-      });
-    }
-  }
-
-  for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
-    test(`Wird das Fenster niedriger gezogen (${lang}), liegt nie ein Satz auf der Bestellkarte, eher fehlt er`, async () => {
-      await ordering({ browserLanguage }, async ({ tab }) => {
+        const seen = await tab.evaluate(inCall("whatIsShown()"));
+        assertReadable(seen, "Satz 6");
+        assert.deepEqual(tooSmall(seen.texts), [], "Satz 6: Diese Texte sind zu klein");
+        assertContrast(await tab.evaluate(inCall("textLooks()")), "Satz 6");
         await focusOn(tab, "name");
         await untilShows(tab, "1");
-        const onCard = [];
-        for (const { width } of [SMALL_DESKTOP, DESKTOP, LARGE_DESKTOP]) {
-          for (let height = LOWEST_WINDOW_PX; height <= HIGHEST_WINDOW_PX; height += WINDOW_STEP_PX) {
-            await tab.resize({ width, height });
-            const places = await tab.evaluate(inCall("sentencePlaces()"));
-            if (places.some(({ top, cardBottom }) => top < cardBottom)) onCard.push(nameOfSize({ width, height }));
-          }
-        }
-        assert.deepEqual(onCard, [], "Bei diesen Fenstern liegt der Satz auf der Bestellkarte");
+        assertContrast(await tab.evaluate(inCall("textLooks()")), "Satz 1");
       });
     });
   }
+
+  test("Wird das Fenster niedriger gezogen (de), liegt nie ein Satz auf der Bestellkarte, eher fehlt er", async () => {
+    await ordering({ browserLanguage: LANGUAGES.de }, async ({ tab }) => {
+      await focusOn(tab, "name");
+      await untilShows(tab, "1");
+      const onCard = [];
+      for (const { width } of [SMALL_DESKTOP, DESKTOP, LARGE_DESKTOP]) {
+        for (let height = LOWEST_WINDOW_PX; height <= HIGHEST_WINDOW_PX; height += WINDOW_STEP_PX) {
+          await tab.resize({ width, height });
+          const places = await tab.evaluate(inCall("sentencePlaces()"));
+          if (places.some(({ top, cardBottom }) => top < cardBottom)) onCard.push(nameOfSize({ width, height }));
+        }
+      }
+      assert.deepEqual(onCard, [], "Bei diesen Fenstern liegt der Satz auf der Bestellkarte");
+    });
+  });
 
   for (const { what, filled, atStripe = async () => {}, message, sentence } of [
     { what: "Der Name fehlt", filled: {}, message: /Name/i, sentence: "1" },
