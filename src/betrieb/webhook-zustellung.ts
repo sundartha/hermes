@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
 import { mitZeitgrenze, ohneZeitpunkt } from "../store/eingang.js";
-import { MS_PER_SECOND, imHintergrund, istFristfehler, type Zeitplaner } from "../utils/eingang.ts";
+import { MS_PER_SECOND, fehlerText, imHintergrund, type Zeitplaner } from "../utils/eingang.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
 const GUELTIGKEIT_S = 300;
@@ -26,7 +26,7 @@ const ZEILE = z.object({
   tag: BYTES,
 });
 const ZEILEN = z.array(ZEILE);
-const ANNAHMEN = z.array(ZEILE.extend({ alter_ms: z.number() }));
+const AELTESTE_ANNAHME = z.tuple([ZEILE.extend({ alter_ms: z.number() })]);
 
 type Zeile = z.infer<typeof ZEILE>;
 
@@ -73,7 +73,6 @@ interface GespeicherteAntwort {
 
 type Annahme =
   | { eigen: true; kennung: string }
-  | { eigen: false; kennung: null; antwort: null }
   | { eigen: false; kennung: string; alterMs: number; antwort: GespeicherteAntwort | null };
 
 interface Gelesen {
@@ -82,8 +81,8 @@ interface Gelesen {
 }
 
 interface Rueckrufe {
-  beiSpaeterFreigabe?: () => void;
-  beiSpaeterFehler?: (err: unknown) => void;
+  beiSpaeterFreigabe: () => void;
+  beiSpaeterFehler: (err: unknown) => void;
 }
 
 interface Loeschtakt {
@@ -96,8 +95,8 @@ interface Loeschtakt {
 export interface WebhookZustellung {
   freigeben: (kennung: string, bindung: Bindung) => Promise<unknown>;
   lies: (kennung: string, bindung: Bindung) => Promise<Gelesen>;
-  annehmen: (bindung: Bindung, rueckrufe?: Rueckrufe) => Promise<Annahme>;
-  uebernehmen: (kennung: string, bindung: Bindung, rueckrufe?: Rueckrufe) => Promise<Annahme>;
+  annehmen: (bindung: Bindung, rueckrufe: Rueckrufe) => Promise<Annahme>;
+  uebernehmen: (kennung: string, bindung: Bindung, rueckrufe: Rueckrufe) => Promise<Annahme>;
   beantworten: (kennung: string, bindung: Bindung, antwort: Antwort) => Promise<void>;
 }
 
@@ -134,10 +133,6 @@ function entschluesseln(
   }
 }
 
-const wirfWeiter = (err: unknown): never => {
-  throw err;
-};
-
 const nurEigeneAnnahme = (ergebnis: Annahme): boolean => ergebnis.eigen;
 
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
@@ -156,11 +151,6 @@ const FREIGEBEN_SQL = `DELETE FROM webhook_zustellung
   WHERE kennung = $1 AND anker = ANY($2::text[]) AND koerper IS NULL`;
 const ALLE_ABGELAUFENEN_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
   WHERE angenommen_um <= now() - make_interval(secs => $1)`;
-const FEHLERCODE_UNBEKANNT = "unbekannt";
-const FEHLERCODE_FRIST = "frist";
-
-const loeschFehlercode = (err: unknown): string =>
-  String(Reflect.get(Object(err), "code") ?? (istFristfehler(err) ? FEHLERCODE_FRIST : FEHLERCODE_UNBEKANNT));
 
 export function loescheAbgelaufene(runner: Laeufer): Promise<unknown> {
   return mitZeitgrenze(runner, { arbeit: (client) => client.query(ALLE_ABGELAUFENEN_LOESCHEN_SQL, [GUELTIGKEIT_S]) });
@@ -168,7 +158,7 @@ export function loescheAbgelaufene(runner: Laeufer): Promise<unknown> {
 
 export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }: Loeschtakt): Promise<void> {
   const meldeFehler = (err: unknown): void => {
-    console.error(`[webhook-zustellung] loeschen_fehlgeschlagen code=${loeschFehlercode(err)}`);
+    console.error(`[webhook-zustellung] loeschen_fehlgeschlagen ${fehlerText(err)}`);
   };
   console.log(
     `[webhook-zustellung] loeschtakt_ms=${String(taktMs)} ablage=${mitAblage ? "datenbank" : "speicher"}`,
@@ -193,8 +183,7 @@ export function makeWebhookZustellung({ runner, schluessel }: { runner: Laeufer;
     const { rowCount } = await client.query(ANNEHMEN_SQL, [hashes, kennung]);
     if (rowCount === hashes.length) return { eigen: true, kennung };
     const { rows } = await client.query(AELTESTE_ANNAHME_SQL, [hashes, MS_PER_SECOND]);
-    const [aelteste] = ANNAHMEN.parse(rows);
-    if (!aelteste) return { eigen: false, kennung: null, antwort: null };
+    const [aelteste] = AELTESTE_ANNAHME.parse(rows);
     return {
       eigen: false,
       kennung: aelteste.kennung,
@@ -217,7 +206,7 @@ export function makeWebhookZustellung({ runner, schluessel }: { runner: Laeufer;
     const zeilen = ZEILEN.parse(rows);
     const antworten = zeilen.map((zeile) => antwortAus(zeile, { hashes, callSid: bindung.callSid }));
     const antwort = antworten.find(Boolean) ?? null;
-    return { antwort, offen: !antwort && zeilen.length > 0 && zeilen.every((zeile) => !zeile.koerper) };
+    return { antwort, offen: zeilen.some((zeile) => !zeile.koerper) };
   }
 
   async function beantwortenIn(
@@ -243,8 +232,8 @@ export function makeWebhookZustellung({ runner, schluessel }: { runner: Laeufer;
   const freigebenHashes = (kennung: string, hashes: string[]): Promise<unknown> =>
     ohneZeitpunkt(() => mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) }));
 
-  const spaetFreigeben = (hashes: string[], { beiSpaeterFreigabe, beiSpaeterFehler = wirfWeiter }: Rueckrufe) => (ergebnis: Annahme): void => {
-    if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe), beiSpaeterFehler);
+  const spaetFreigeben = (hashes: string[], rueckrufe: Rueckrufe) => (ergebnis: Annahme): void => {
+    if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(rueckrufe.beiSpaeterFreigabe), rueckrufe.beiSpaeterFehler);
   };
 
   return {
@@ -256,14 +245,14 @@ export function makeWebhookZustellung({ runner, schluessel }: { runner: Laeufer;
       return mitZeitgrenze(runner, { arbeit: (client) => liesIn(client, { kennung, bindung }) });
     },
 
-    annehmen({ anker, callSid }, rueckrufe = {}) {
+    annehmen({ anker, callSid }, rueckrufe) {
       const hashes = hashesVon(anker);
       const arbeit = (client: Verbindung): Promise<Annahme> => annehmenIn(client, { hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);
       return mitZeitgrenze(runner, { arbeit, speichern: nurEigeneAnnahme }, spaet);
     },
 
-    uebernehmen(kennung, { anker, callSid }, rueckrufe = {}) {
+    uebernehmen(kennung, { anker, callSid }, rueckrufe) {
       const hashes = hashesVon(anker);
       const arbeit = (client: Verbindung): Promise<Annahme> => uebernehmenIn(client, { kennung, hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);

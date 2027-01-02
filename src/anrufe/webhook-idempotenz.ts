@@ -59,8 +59,7 @@ interface FremdeAnnahme {
 
 type Annahme =
   | { eigen: true; kennung: string; antwort?: Antwort | null }
-  | FremdeAnnahme
-  | { eigen: false; kennung: null; antwort?: Antwort | null };
+  | FremdeAnnahme;
 
 interface Ablage {
   annehmen: (bindung: Bindung, rueckrufe: Rueckrufe) => Promise<Annahme>;
@@ -338,7 +337,7 @@ async function uebernehmen(warten: Warten & { ablage: Ablage; angenommen: Fremde
 
 async function wartenAufFremdeAntwort(warten: Warten): Promise<{ angenommen: Annahme | null; antwort?: Antwort | null | undefined }> {
   const { ablage, bis, weg, angenommen, bindung, jetzt, pause } = warten;
-  if (!ablage || angenommen?.eigen !== false || angenommen.antwort || !angenommen.kennung) {
+  if (!ablage || angenommen?.eigen !== false || angenommen.antwort) {
     return { angenommen, antwort: angenommen?.antwort ?? null };
   }
   const ende = jetzt() + PROVIDER_WEBHOOK_HARDCUT_MS - angenommen.alterMs;

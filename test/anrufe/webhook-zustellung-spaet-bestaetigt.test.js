@@ -10,6 +10,7 @@ import { neueHermesDatenbank } from "../pg-helpers.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 
 const ZUGRIFFSFRIST_MS = 1000;
+const RUECKRUFE = { beiSpaeterFreigabe: () => {}, beiSpaeterFehler: () => {} };
 const meldung = (name) => ({ anker: [`${name}-kennung`, `${name}-inhalt`], callSid: `CA_${name}` });
 
 function mitSpaeterBestaetigung(db) {
@@ -75,7 +76,7 @@ describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt T
   it("A hatte die Meldung angenommen: B darf sie sofort selbst verarbeiten", async () => {
     const angenommen = meldung("angenommen");
 
-    await bestaetigeErstNachDerFrist("COMMIT", () => a.annehmen(angenommen));
+    await bestaetigeErstNachDerFrist("COMMIT", () => a.annehmen(angenommen, RUECKRUFE));
 
     const { eigen } = await b.annehmen(angenommen);
     assert.equal(eigen, true, "die verspätete Annahme von A blockiert B nicht");
@@ -84,7 +85,7 @@ describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt T
   it("A war mit der Annahme noch nicht fertig und erreicht die Datenbank danach nicht mehr: sie wird zurückgenommen, und B darf die Meldung sofort selbst verarbeiten", async () => {
     const unfertig = meldung("unfertig");
 
-    await bestaetigeErstNachDerFrist("INSERT INTO webhook_zustellung", () => a.annehmen(unfertig), {
+    await bestaetigeErstNachDerFrist("INSERT INTO webhook_zustellung", () => a.annehmen(unfertig, RUECKRUFE), {
       danachErreichbar: false,
     });
 
@@ -96,7 +97,7 @@ describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt T
     const uebernommen = meldung("uebernommen");
     const ausgefallen = await b.annehmen(uebernommen);
 
-    await bestaetigeErstNachDerFrist("COMMIT", () => a.uebernehmen(ausgefallen.kennung, uebernommen));
+    await bestaetigeErstNachDerFrist("COMMIT", () => a.uebernehmen(ausgefallen.kennung, uebernommen, RUECKRUFE));
 
     const { eigen } = await b.annehmen(uebernommen);
     assert.equal(eigen, true, "die verspätete Übernahme durch A blockiert B nicht");
@@ -106,7 +107,7 @@ describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt T
     const vergeben = meldung("vergeben");
     const vonB = await b.annehmen(vergeben);
 
-    await bestaetigeErstNachDerFrist("ROLLBACK", () => a.annehmen(vergeben));
+    await bestaetigeErstNachDerFrist("ROLLBACK", () => a.annehmen(vergeben, RUECKRUFE));
 
     const { eigen, kennung } = await b.annehmen(vergeben);
     assert.deepEqual({ eigen, kennung }, { eigen: false, kennung: vonB.kennung }, "die Annahme von B besteht weiter");
