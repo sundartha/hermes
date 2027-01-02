@@ -112,25 +112,28 @@ const alsAblehnung = async (antwort) => {
 const anrufAn = (ziel) =>
   toolCall("place_call", { to: ziel, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" });
 
-for (const [fall, ziel, liste] of [
-  ["nur einem Anrufauftrag", "+4915112340301", [anrufAn("+4915112340301")]],
-  ["einem Anrufauftrag und einer weiteren Anfrage", "+4915112340302", [anrufAn("+4915112340302"), { jsonrpc: "2.0", id: 2, method: "tools/list" }]],
+for (const [fall, ausDerListe, einzeln, liste] of [
+  ["nur einem Anrufauftrag", "+4915112340301", "+4915112340391", [anrufAn("+4915112340301")]],
+  ["einem Anrufauftrag und einer weiteren Anfrage", "+4915112340302", "+4915112340392", [anrufAn("+4915112340302"), { jsonrpc: "2.0", id: 2, method: "tools/list" }]],
 ]) {
-  test(`Eine Liste mit ${fall} wird mit 400 abgelehnt, und es startet kein Anruf`, ZEITGRENZE, async () => {
+  test(`Eine Liste mit ${fall} wird mit 400 abgelehnt, und nur der danach einzeln beauftragte Anruf startet`, ZEITGRENZE, async () => {
     const token = await hermes.idp.sign({ sub: SUB_OHNE_LAUFENDE_ANRUFE });
 
     const ablehnung = await alsAblehnung(await toMcp(token, liste));
+    const einzelauftragNachDerAblehnung = await readToolResult(await toMcp(token, anrufAn(einzeln)));
 
+    assert.notEqual(einzelauftragNachDerAblehnung.isError, true, JSON.stringify(einzelauftragNachDerAblehnung));
     const { calls } = (await useTool(token, "list_calls", { language: "de" })).structuredContent;
-    const angerufen = calls.map(({ counterparty }) => counterparty).filter((nummer) => nummer === ziel);
-    assert.deepEqual({ ...ablehnung, angerufen }, { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null, angerufen: [] });
+    const angerufen = calls.map(({ counterparty }) => counterparty).filter((nummer) => [ausDerListe, einzeln].includes(nummer));
+    assert.deepEqual({ ...ablehnung, angerufen }, { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null, angerufen: [einzeln] });
   });
 }
 
-test("Eine leere Liste wird mit 400 abgelehnt", ZEITGRENZE, async () => {
-  const ablehnung = await alsAblehnung(await toMcp(await hermes.idp.sign({ sub: SUB_A }), []));
+test("Eine leere Liste wird mit 400 abgelehnt, und die Meldung verlangt genau eine Nachricht je Anfrage", ZEITGRENZE, async () => {
+  const antwort = await toMcp(await hermes.idp.sign({ sub: SUB_A }), []);
 
-  assert.deepEqual(ablehnung, { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null });
+  assert.deepEqual(await alsAblehnung(antwort.clone()), { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null });
+  assert.match((await antwort.json()).error.message, /exactly one JSON-RPC message per request/);
 });
 
 for (const [fall, params] of [
