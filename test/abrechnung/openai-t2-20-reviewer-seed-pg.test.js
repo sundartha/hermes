@@ -221,7 +221,11 @@ test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idemp
   });
   const second = await openAsScript(db);
   const { calls } = await second.store.exportTenantDataGelesen(REVIEWER_TENANT);
-  assert.equal(calls.length, SEED_CALL_COUNT, "Seed-Zeilen nach Neu-Hydrierung da");
+  assert.deepEqual(
+    calls.map(({ status, endedAt }) => ({ status, endedAt })),
+    REVIEWER_SEED_CALLS.map(() => ({ status: "completed", endedAt: ENDED_AT })),
+    "jeder Beispielanruf ist mit dem vorgegebenen Ende beendet",
+  );
   assert.deepEqual(
     await tenantRow(db, second.store),
     rowBefore,

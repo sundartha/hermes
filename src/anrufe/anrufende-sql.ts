@@ -1,54 +1,43 @@
-import * as ops from "./state-ops.js";
+import { macheAnrufBeenden } from "../anrufdaten/eingang.ts";
 import {
+  type AnrufBeendetZustand,
   type GespeicherterAnruf,
   USAGE_EVENT_KIND,
   AUSWERTUNG,
   KOSTENPROFIL,
-  MENGE_SQL,
   beendetMsAus,
   ersterAbrufMs,
 } from "../begriffe/eingang.ts";
+import { MENGE_SQL } from "../billing/eingang.ts";
+import { ergebnisWartezeitMs } from "../config.ts";
+import { endCallRecordMitGrund } from "../store/eingang.js";
 import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
   jetztMs,
 } from "../utils/eingang.ts";
-import type { Ende } from "./anruf-ende.ts";
-import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
 
-interface Beine {
-  call_control_id: string | null;
-  el_call_control_id: string | null;
-}
+type Abhaengigkeiten = Parameters<typeof macheAnrufBeenden>[0];
+type Beendeauftrag = Parameters<ReturnType<typeof macheAnrufBeenden>>[0];
+type Gespeichert = Promise<GespeicherterAnruf | null>;
 
-interface Auftrag {
-  callId: string;
-  sql: string;
-  aendern: (bestand: Anrufbestand, callId: string) => Feldaenderung;
-  werte: (call: GespeicherterAnruf) => unknown[];
-  uebernehmen: (call: GespeicherterAnruf, zeile: Beine) => GespeicherterAnruf;
-}
-
-interface Geschrieben {
-  call: GespeicherterAnruf | null;
-  geschrieben: boolean;
-}
-
-interface Abhaengigkeiten {
-  schreibeAnruf: (auftrag: Auftrag) => Promise<Geschrieben>;
-  nurVomErsten: (ergebnis: Geschrieben) => GespeicherterAnruf | null;
-  ergebnisWartezeitMs: number;
-}
-
-interface Kontext {
-  abgehoben: string | null;
-}
-
-interface EndeMitAuflegen extends Ende {
+interface Endeoptionen {
+  grund?: string | null;
+  endedAt?: string;
+  abgehobenUm?: string | null;
   auflegenAusser?: string[] | null;
 }
 
-type Endeschritt = (kontext: Kontext, callId: string, ende: EndeMitAuflegen) => Promise<GespeicherterAnruf | null>;
+interface Ende extends Endeoptionen {
+  status: AnrufBeendetZustand;
+}
+
+interface Anrufende {
+  endCallRecord: (callId: string, status?: AnrufBeendetZustand, optionen?: Endeoptionen) => Gespeichert;
+  beendeAnrufEinmal: (callId: string, status: AnrufBeendetZustand | Ende, grund?: string | null) => Gespeichert;
+  setCallEndedAt: (callId: string, status: AnrufBeendetZustand, endedAt: string) => Gespeichert;
+  beendeAnrufMitGrund: (callId: string, status: AnrufBeendetZustand, angaben: Endeoptionen) => Gespeichert;
+}
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
 const ENDE_SQL = `WITH beendet AS (
@@ -78,14 +67,11 @@ buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, beendet.call_control_id, beendet.el_call_control_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
-const ENDE_WERTE = (
-  call: GespeicherterAnruf,
-  { kontext, ende, ergebnisWartezeitMs }: { kontext: Kontext; ende: EndeMitAuflegen; ergebnisWartezeitMs: number },
-): unknown[] => [
+const endeWerte = (call: GespeicherterAnruf, { abgehoben, ende }: { abgehoben: string | null; ende: Ende }): unknown[] => [
   call.status,
   call.endedAt,
   call.failureReason ?? null,
-  kontext.abgehoben ?? call.answeredAt ?? null,
+  abgehoben ?? call.answeredAt ?? null,
   USAGE_EVENT_KIND.VOICE_MINUTE,
   MS_PER_MINUTE / MS_PER_SECOND,
   ende.auflegenAusser ?? null,
@@ -93,26 +79,30 @@ const ENDE_WERTE = (
   new Date(jetztMs() + ergebnisWartezeitMs).toISOString(),
 ];
 
-const mitBeinen = (call: GespeicherterAnruf, zeile: Beine): GespeicherterAnruf => ({
+const mitBeinen: NonNullable<Beendeauftrag["uebernehmen"]> = (call, zeile) => ({
   ...call,
   callControlId: zeile.call_control_id ?? call.callControlId,
   elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
 });
 
-export function macheAnrufendeSql({ schreibeAnruf, nurVomErsten, ergebnisWartezeitMs }: Abhaengigkeiten): {
-  beende: Endeschritt;
-  beendeEinmal: Endeschritt;
-} {
-  const schreibeEnde = (kontext: Kontext, callId: string, ende: EndeMitAuflegen): Promise<Geschrieben> =>
-    schreibeAnruf({
+export function macheAnrufende(abhaengigkeiten: Abhaengigkeiten): Anrufende {
+  const anrufBeenden = macheAnrufBeenden(abhaengigkeiten);
+  const schreibeEnde = (callId: string, ende: Ende) =>
+    anrufBeenden({
       callId,
       sql: ENDE_SQL,
-      aendern: (bestand, id) => ops.endCallRecordMitGrund(bestand, id, ende),
-      werte: (call) => ENDE_WERTE(call, { kontext, ende, ergebnisWartezeitMs }),
+      aendern: (bestand, id) => endCallRecordMitGrund(bestand, id, ende),
+      werte: (call, abgehoben) => endeWerte(call, { abgehoben, ende }),
       uebernehmen: mitBeinen,
     });
+  const beende = async (callId: string, ende: Ende): Gespeichert => (await schreibeEnde(callId, ende)).call;
   return {
-    beende: async (...args) => (await schreibeEnde(...args)).call,
-    beendeEinmal: async (...args) => nurVomErsten(await schreibeEnde(...args)),
+    endCallRecord: (callId, status = "completed", optionen = {}) => beende(callId, { ...optionen, status }),
+    beendeAnrufEinmal: async (callId, status, grund) => {
+      const { call, geschrieben } = await schreibeEnde(callId, typeof status === "object" ? status : { status, grund: grund ?? null });
+      return geschrieben ? call : null;
+    },
+    setCallEndedAt: (callId, status, endedAt) => beende(callId, { status, endedAt }),
+    beendeAnrufMitGrund: (callId, status, angaben) => beende(callId, { ...angaben, status }),
   };
 }

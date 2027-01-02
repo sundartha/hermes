@@ -153,7 +153,7 @@ export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 
-export { macheAnrufendeSql } from "./anrufe.ts";
+export { endCallRecordMitGrund } from "./anruf-ende.ts";
 export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
 export { neuerAnruf } from "./neuer-anruf.ts";
 export { imMandanten } from "./im-mandanten.ts";

@@ -53,7 +53,7 @@ const quellDateienIn = (ordner) =>
     .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
     .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
 const I18N_DATEIEN = quellDateienIn("src/i18n/");
-const SPEICHER_DATEIEN = ["src/store/", "src/anrufdaten/"].flatMap(quellDateienIn);
+const SPEICHER_DATEIEN = quellDateienIn("src/store/");
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
 const WORT_NUR_IN_EINTRAEGE = [
   {
@@ -275,6 +275,7 @@ const SPEICHER_FASSADE = {
     { datei: "src/anrufdaten/anruf-anlegen.ts", fabrik: "macheAnrufAnlegen" },
     { datei: "src/anrufe/eingang.ts", fabrik: "macheAnrufedaten" },
     { datei: "src/anrufe/anruf-anspruch-sql.ts", fabrik: "macheAnrufAnspruch" },
+    { datei: "src/anrufe/anrufende-sql.ts", fabrik: "macheAnrufende" },
     { datei: "src/nummern/eingang.ts", fabrik: "macheNummerndaten" },
     { datei: "src/consult/eingang.ts", fabrik: "macheRueckfragedaten" },
     { datei: "src/posteingang/eingang.ts", fabrik: "machePosteingangsdaten" },

@@ -1,9 +1,8 @@
-import type { AnrufBeendetZustand, GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { config, ergebnisWartezeitMs } from "../config.ts";
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
+import { config } from "../config.ts";
 import {
   findeAnrufZuKennung,
   macheAnrufFinden,
-  macheAnrufendeSql,
   wirfGesammelt,
 } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
@@ -12,7 +11,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAnrufFelder } from "./anruf-felder-schreiben.ts";
 import { ANSICHT_SPALTEN, anrufAusZeile, macheAnrufSuche, wacheNachLesen, zeilenZuAnrufen } from "./anruf-lesen.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.ts";
-import { macheAnrufMarken, macheAnrufSchreiben, nurVomErsten } from "./anruf-schreiben.ts";
+import { macheAnrufMarken, macheAnrufSchreiben } from "./anruf-schreiben.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.ts";
 import { macheAnrufUebernehmen } from "./anruf-uebernehmen-sql.ts";
 import { type AnrufZeileAendern, macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
@@ -33,37 +32,7 @@ export interface Abhaengigkeiten {
   nachLaufendenSchreibern: <Ergebnis>(tenantId: string, loeschen: () => Promise<Ergebnis>) => Promise<Ergebnis>;
 }
 
-export interface Endeoptionen {
-  grund?: string | null;
-  endedAt?: string;
-  abgehobenUm?: string | null;
-  auflegenAusser?: string[] | null;
-}
-
-export interface Ende extends Endeoptionen {
-  status: AnrufBeendetZustand;
-}
-
 export type Gespeichert = Promise<GespeicherterAnruf | null>;
-type Endeschritt = (kontext: { abgehoben: string | null }, callId: string, ende: Ende) => Gespeichert;
-
-interface Anrufende {
-  beende: Endeschritt;
-  beendeEinmal: Endeschritt;
-}
-
-function macheBeenden(anrufende: Anrufende, wache: WacheRegister) {
-  const mit =
-    (schritt: Endeschritt) =>
-    async (callId: string, ende: Ende): Gespeichert => {
-      const abgehoben = wache.abgehobenVon(callId);
-      const anruf = await schritt({ abgehoben }, callId, ende);
-      wache.beenden(callId);
-      if (abgehoben && anruf && !anruf.answeredAt) anruf.answeredAt = abgehoben;
-      return anruf;
-    };
-  return { beende: mit(anrufende.beende), beendeEinmal: mit(anrufende.beendeEinmal) };
-}
 
 function macheNachgefuehrt(wache: WacheRegister) {
   return <Werte extends unknown[]>(schreiben: (callId: string, ...werte: Werte) => Gespeichert) =>
@@ -169,7 +138,6 @@ function macheSchreibwege(abhaengigkeiten: Abhaengigkeiten) {
   });
   return {
     lesen,
-    ende: macheBeenden(macheAnrufendeSql({ schreibeAnruf, nurVomErsten, ergebnisWartezeitMs }), wache),
     marken: macheAnrufMarken({ runner, schreibreihe, lese, schreibeAnruf }),
     felder: macheAnrufFelder({ wache, anrufZeileAendern, schreibeMitVerbindung }),
     rueckfragen: macheRueckfragen(anrufZeileAendern),

@@ -9,7 +9,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const meldungen = regelMeldungen("hermes/anruf-felder-nur-in");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
-const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.ts"];
+const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/state-ops.js", "src/anrufe/anrufende-sql.ts"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.ts", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.ts"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));

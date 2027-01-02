@@ -12,7 +12,7 @@ import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibstand, macheSpeicherSperre } from "../src/store/pg.js";
 import { besitzLageVon, eigeneKennung, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufAnlegen, macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
-import { macheAnrufAnspruch, macheAnrufedaten } from "../src/anrufe/eingang.ts";
+import { macheAnrufAnspruch, macheAnrufedaten, macheAnrufende } from "../src/anrufe/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { macheRueckfragedaten } from "../src/consult/eingang.ts";
 import { machePosteingangsdaten } from "../src/posteingang/eingang.ts";
@@ -251,6 +251,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
   const anrufdaten = macheAnrufdaten({ ...verbindungen, ...schreibstand, nachLaufendenSchreibern });
   const anrufAnlegen = macheAnrufAnlegen({ runner: leseVerbindung, schreiber: schreibVerbindung, ...schreibstand, anrufZaehlen });
   const anrufAnspruch = macheAnrufAnspruch({ ...schreibstand, anrufBeanspruchen: anrufAnlegen.anrufBeanspruchen });
+  const anrufende = macheAnrufende({ runner: leseVerbindung, schreibreihe: schreibstand.schreibreihe, wache: schreibstand.wache });
   const rueckfragedaten = macheRueckfragedaten({ lesend: leseVerbindung });
   const posteingangsdaten = machePosteingangsdaten({
     ...verbindungen,
@@ -273,7 +274,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
   });
   const betriebsdaten = macheBetriebsdaten({ ...verbindungen, eigeneKennung: kennungLesen });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung, schreiber: schreibVerbindung });
-  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufAnspruch, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufAnspruch, ...anrufende, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;

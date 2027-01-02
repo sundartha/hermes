@@ -3,7 +3,7 @@ import { type Anrufbestand, type Feldaenderung, setzeEinmal, zeitpunktDer } from
 import { expireOpenConsults } from "./anruf-rueckfragen.ts";
 import { getCall } from "./zustand/grundzugriffe.ts";
 
-export interface Ende {
+interface Ende {
   status: AnrufBeendetZustand;
   grund?: string | null;
   endedAt?: string;
