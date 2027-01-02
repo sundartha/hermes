@@ -25,7 +25,7 @@ import {
   angekuendigterOriginFindings,
   type config as hermesKonfiguration,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs, type Zeitplaner } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, fehlerKennung, fehlerText, imHintergrund, jetztDatum, jetztMs, type Zeitplaner } from "./utils/eingang.ts";
 import type * as speicher from "./store/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.ts";
 import type { anrufdaten } from "./anrufdaten/eingang.ts";
@@ -603,12 +603,10 @@ const meldeStartlaufFehler = (kennzeichen: string) => (fehler: unknown): void =>
   console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
 };
 
-const fehlerMarke = (fehler: unknown): unknown => Reflect.get(Object(fehler), "code") ?? Reflect.get(Object(fehler), "name") ?? "unbekannt";
-
 function starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch }: Hintergrundteile): void {
   imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
   imHintergrund(() => probeMailBoot(config), (fehler) => {
-    console.error("[mail] Sonde unerwartet gescheitert", fehlerMarke(fehler));
+    console.error("[mail] Sonde unerwartet gescheitert:", fehlerKennung(fehler));
   });
   imHintergrund(() => priceDriftWatch.runBootProbe(), (err) => {
     console.error("[price-drift] Boot-Sonde:", fehlerText(err));
