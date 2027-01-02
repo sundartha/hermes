@@ -87,8 +87,8 @@ const aufgabenAus = (ergebnis: AnrufErgebnis): string[] => (ergebnis.nextSteps ?
 
 export async function summarizeCall(
   call: Anruf,
-  kunde?: Kunde | null,
-  { imPosteingang = false }: { imPosteingang?: boolean } = {},
+  kunde: Kunde | null,
+  { imPosteingang }: { imPosteingang: boolean },
 ): Promise<(Modellantwort & { summary: string; result: AnrufErgebnis }) | null> {
   const ctx = kunde ?? (await kundendaten.tenantContext(call.tenantId));
   const settings = ctx.settings;
