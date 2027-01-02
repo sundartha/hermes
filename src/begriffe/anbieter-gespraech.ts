@@ -21,7 +21,7 @@ const ERSTER_ABRUF_NACH_MS = MS_PER_MINUTE;
 
 const NICHT_LESBAR_ALSO_LAENGST_BEENDET_MS = 0;
 
-export const beendetMsAus = (endedAt: string): number => Date.parse(endedAt) || NICHT_LESBAR_ALSO_LAENGST_BEENDET_MS;
+export const beendetMsAus = (endedAt: string | null): number => Date.parse(endedAt ?? "") || NICHT_LESBAR_ALSO_LAENGST_BEENDET_MS;
 
 interface NachDemEnde {
   beendetMs: number;

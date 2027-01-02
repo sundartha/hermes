@@ -1,5 +1,4 @@
-import { z } from "zod";
-
+import * as ops from "./state-ops.js";
 import {
   type GespeicherterAnruf,
   USAGE_EVENT_KIND,
@@ -14,17 +13,20 @@ import {
   MS_PER_SECOND,
   jetztMs,
 } from "../utils/eingang.ts";
-import { type Ende, endCallRecordMitGrund } from "./anruf-ende.ts";
+import type { Ende } from "./anruf-ende.ts";
 import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
 
-const BEINE = z.object({ call_control_id: z.string().nullable(), el_call_control_id: z.string().nullable() });
+interface Beine {
+  call_control_id: string | null;
+  el_call_control_id: string | null;
+}
 
 interface Auftrag {
   callId: string;
   sql: string;
   aendern: (bestand: Anrufbestand, callId: string) => Feldaenderung;
   werte: (call: GespeicherterAnruf) => unknown[];
-  uebernehmen: (call: GespeicherterAnruf, zeile: unknown) => GespeicherterAnruf;
+  uebernehmen: (call: GespeicherterAnruf, zeile: Beine) => GespeicherterAnruf;
 }
 
 interface Geschrieben {
@@ -87,28 +89,25 @@ const ENDE_WERTE = (
   USAGE_EVENT_KIND.VOICE_MINUTE,
   MS_PER_MINUTE / MS_PER_SECOND,
   ende.auflegenAusser ?? null,
-  new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt ?? ""), wartezeitMs: ergebnisWartezeitMs })).toISOString(),
+  new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(),
   new Date(jetztMs() + ergebnisWartezeitMs).toISOString(),
 ];
 
-function mitBeinen(call: GespeicherterAnruf, zeile: unknown): GespeicherterAnruf {
-  const beine = BEINE.parse(zeile);
-  return {
-    ...call,
-    callControlId: beine.call_control_id ?? call.callControlId,
-    elCallControlId: beine.el_call_control_id ?? call.elCallControlId,
-  };
-}
+const mitBeinen = (call: GespeicherterAnruf, zeile: Beine): GespeicherterAnruf => ({
+  ...call,
+  callControlId: zeile.call_control_id ?? call.callControlId,
+  elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
+});
 
 export function macheAnrufendeSql({ schreibeAnruf, nurVomErsten, ergebnisWartezeitMs }: Abhaengigkeiten): {
   beende: Endeschritt;
   beendeEinmal: Endeschritt;
 } {
-  const schreibeEnde = (...[kontext, callId, ende]: Parameters<Endeschritt>): Promise<Geschrieben> =>
+  const schreibeEnde = (kontext: Kontext, callId: string, ende: EndeMitAuflegen): Promise<Geschrieben> =>
     schreibeAnruf({
       callId,
       sql: ENDE_SQL,
-      aendern: (bestand, id) => endCallRecordMitGrund(bestand, id, ende),
+      aendern: (bestand, id) => ops.endCallRecordMitGrund(bestand, id, ende),
       werte: (call) => ENDE_WERTE(call, { kontext, ende, ergebnisWartezeitMs }),
       uebernehmen: mitBeinen,
     });
