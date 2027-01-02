@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   alarmEingangFindings,
   assertConfig,
@@ -31,7 +32,6 @@ import {
   KOSTENPROFIL,
   BOOTSTRAP_TENANT_ID,
   ANRUF_AKTIV,
-  NUMBER_STATUS,
   normNum,
   PLATFORM_NUMBER_PURPOSE,
   DEFAULT_PROVIDER,
@@ -50,10 +50,10 @@ import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, start
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
-export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.ts";
-export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.ts";
+export { starteSweepTakt } from "./zeitsteuerung.ts";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
+const BELEGTE_ADRESSE = z.object({ port: z.number() });
 const HEILUNG_WARTE_FRIST_MS = 30_000;
 const HEILUNG_WARTE_TAKT_MS = 100;
 const HEILUNG_UEBERSPRUNGEN_ZEILE = "[bootstrap-heal] uebersprungen: andere Instanz";
@@ -64,9 +64,9 @@ async function runRetention(store, config) {
   const removed = await store.pruneOldData();
   if (!hasPrunedSomething(removed)) return;
   console.log(
-    `[retention] geloescht: ${removed.calls} Calls, ${removed.notifications} Notifications, ` +
-      `${removed.actionItems} Action Items (aelter als ${config.privacy.retentionDays} Tage), ` +
-      `${removed.resultEvidence} Ergebnis-Zitate (aelter als ${config.privacy.evidenceRetentionDays} Tage)`,
+    `[retention] geloescht: ${String(removed.calls)} Calls, ${String(removed.notifications)} Notifications, ` +
+      `${String(removed.actionItems)} Action Items (aelter als ${String(config.privacy.retentionDays)} Tage), ` +
+      `${String(removed.resultEvidence)} Ergebnis-Zitate (aelter als ${String(config.privacy.evidenceRetentionDays)} Tage)`,
   );
 }
 
@@ -131,6 +131,7 @@ function warnAlarmEingangUnset(config) {
   for (const finding of alarmEingangFindings({
     betterstackAlertUrl: config.billing.betterstackAlertUrl,
     isProduction: config.server.isProduction,
+    istStaging: config.voice.elevenLabsOutbound.environment === "staging",
   }))
     console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
@@ -151,8 +152,8 @@ function warnTurnBudgetOverrun(config) {
   });
   if (!finding) return;
   console.warn(
-    `[boot] Konfig-Warnung: Turn-Budget ${finding.budgetMs} ms ueberschreitet den ` +
-      `Provider-Hardcut ${finding.hardcutMs} ms um ${finding.overrunMs} ms ` +
+    `[boot] Konfig-Warnung: Turn-Budget ${String(finding.budgetMs)} ms ueberschreitet den ` +
+      `Provider-Hardcut ${String(finding.hardcutMs)} ms um ${String(finding.overrunMs)} ms ` +
       "(LLM_REQUEST_TIMEOUT_MS/LLM_MAX_RETRIES/LLM_BACKOFF_MS/ELEVENLABS_SYNTH_TIMEOUT_MS).",
   );
 }
@@ -290,7 +291,7 @@ function assertLoeschtakt(config) {
 export function inboundSprechpfadBannerLine(voice) {
   return probeLine(
     "Inbound-Sprechpfad",
-    `${armedInboundSprechpfad(voice.elevenLabsPlayTts)} (ELEVENLABS_PLAY_TTS_ENABLED=${voice.elevenLabsPlayTts.enabled})`,
+    `${armedInboundSprechpfad(voice.elevenLabsPlayTts)} (ELEVENLABS_PLAY_TTS_ENABLED=${String(voice.elevenLabsPlayTts.enabled)})`,
     `${SPRECHPFAD.PLAY_TTS} faellt bei Synthese-Fehler oder ` +
       `Anbieter ohne Play-Audio fail-safe auf ${SPRECHPFAD.AZURE_SAY} zurueck`,
   );
@@ -301,7 +302,7 @@ export function inCallConsultBannerLine(tenancy) {
 }
 
 function envState(envKey, value, active) {
-  return `${active ? "AKTIV" : "aus"} (${envKey}=${value})`;
+  return `${active ? "AKTIV" : "aus"} (${envKey}=${String(value)})`;
 }
 
 function envFlagState(envKey, on) {
@@ -316,7 +317,7 @@ function precallBriefingProbeLine(tenancy) {
   return probeLine(
     "Vorab-Briefing",
     envFlagState("PRECALL_BRIEFING_ENABLED", tenancy.precallBriefingEnabled),
-    `wirkt nur mit ASSISTANT_CONTEXT_ENABLED=${tenancy.assistantContextEnabled}`,
+    `wirkt nur mit ASSISTANT_CONTEXT_ENABLED=${String(tenancy.assistantContextEnabled)}`,
   );
 }
 
@@ -336,7 +337,7 @@ function consultProbeLine(tenancy) {
   return probeLine(
     "Consult-Kanal",
     envFlagState("CONSULT_ENABLED", tenancy.consultEnabled),
-    `wirkt nur mit ASSISTANT_CONTEXT_ENABLED=${tenancy.assistantContextEnabled} und allowConsult am Tenant`,
+    `wirkt nur mit ASSISTANT_CONTEXT_ENABLED=${String(tenancy.assistantContextEnabled)} und allowConsult am Tenant`,
   );
 }
 
@@ -354,8 +355,9 @@ const NO_NEXT_SCHEDULE_LABEL = "keine";
 export function modelPriceScheduleBannerLine(llm) {
   const label = (modelId) => {
     const price = llm.modelPricesUsd[modelId];
+    if (!price) throw new Error(`Modell ohne Preis: ${modelId}`);
     if (price.validFrom === null) return `${modelId} aus ${price.source}`;
-    return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom || NO_NEXT_SCHEDULE_LABEL})`;
+    return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom ?? NO_NEXT_SCHEDULE_LABEL})`;
   };
   return `Preisstaffeln: LLM_MODEL=${label(llm.llmModel)} | PRECALL_BRIEFING_MODEL=${label(llm.briefingModel)}`;
 }
@@ -385,12 +387,12 @@ function logBootBanner(config, port) {
     `  Outbound:       ${config.safety.outboundFrozen ? "EINGEFROREN (OUTBOUND_FROZEN=true)" : "aktiv (Verifikation per Tenant: Abo+KYC)"}`,
   );
   console.log(
-    `  Nummern-Gates:  Land ${config.safety.allowedCountryCodes.join(",")} | max ${config.safety.maxCallsPerHour} Calls/h pro Tenant | Notruf-/Premium-Denylist aktiv`,
+    `  Nummern-Gates:  Land ${config.safety.allowedCountryCodes.join(",")} | max ${String(config.safety.maxCallsPerHour)} Calls/h pro Tenant | Notruf-/Premium-Denylist aktiv`,
   );
   console.log(`  ${modelPriceScheduleBannerLine(config.llm)}`);
 }
 
-async function heileUnterSperre({ config, store, messaging }) {
+async function heileUnterSperre({ config, store }) {
   if (await store.nummernVorhanden()) return false;
   await store.bootstrapTenant(
     normNum(config.provisioning.bootstrapE164),
@@ -400,9 +402,7 @@ async function heileUnterSperre({ config, store, messaging }) {
   console.log("[bootstrap-heal] Leerer Store aus den Deploy-Parametern geheilt (in-prozess, idempotent).");
   audit("bootstrap_store_geheilt", null, `provider=${config.provisioning.bootstrapProvider}`);
   sendBootstrapAlertSms({
-    messaging,
     config,
-    store,
     prefix: BOOTSTRAP_HEAL_SMS_PREFIX,
     detail: "leerer Store beim Boot aus den Deploy-Parametern geheilt",
     logTag: "bootstrap-heal",
@@ -421,7 +421,7 @@ async function startLage(store) {
   return { activeNumberPresent: false, ...(await store.startBestand()) };
 }
 
-export async function healBootstrapStore({ config, store, messaging }) {
+export async function healBootstrapStore({ config, store }) {
   const decision = bootstrapHealDecision({
     ...(await startLage(store)),
     e164: config.provisioning.bootstrapE164,
@@ -444,7 +444,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
     return decision;
   }
   const lauf = await store.mitStartSperre(START_ROUTINE.HEILUNG, () =>
-    heileUnterSperre({ config, store, messaging }),
+    heileUnterSperre({ config, store }),
   );
   if (lauf.uebersprungen || !lauf.ergebnis) {
     console.log(HEILUNG_UEBERSPRUNGEN_ZEILE);
@@ -454,18 +454,25 @@ export async function healBootstrapStore({ config, store, messaging }) {
   return decision;
 }
 
+function anbieterOderStandard(alertSender) {
+  if (!alertSender?.provider) return DEFAULT_PROVIDER;
+  return alertSender.provider;
+}
+
 export function derivePlatformNumberBindings({ store, alertSender }) {
+  const e164 = alertSender?.e164 ?? "";
+  const provider = anbieterOderStandard(alertSender);
   return store.plattformBindungenAbgleichen([
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
-      e164: alertSender?.e164 || "",
-      provider: alertSender?.provider || DEFAULT_PROVIDER,
+      e164,
+      provider,
       note: "abgeleitet aus der aktiven Bootstrap-Nummer (alert-sms.js)",
     },
     {
       purpose: BOOTSTRAP_NUMBER_HOLD_PURPOSE,
-      e164: alertSender?.e164 || "",
-      provider: alertSender?.provider || DEFAULT_PROVIDER,
+      e164,
+      provider,
       note: "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)",
     },
   ]);
@@ -475,7 +482,7 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
   try {
     return await store.uebernimmAnruf({ callId: call.id, tenantId: call.tenantId, alt: call.instanz });
   } catch (err) {
-    console.error(`[boot] Uebernahme fehlgeschlagen call=${call.id}: ${err.message}`);
+    console.error(`[boot] Uebernahme fehlgeschlagen call=${call.id}: ${fehlerText(err)}`);
     return false;
   }
 }
@@ -493,7 +500,7 @@ async function expireOrphanedConsults(store) {
   const orphaned = uebernommen.filter(hasOpenInCallConsult);
   if (!orphaned.length) return;
   for (const call of orphaned) await store.expireOpenConsults(call.id);
-  console.log(`[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe`);
+  console.log(`[boot] verwaiste Rueckfragen geschlossen: ${String(orphaned.length)} Anrufe`);
 }
 
 const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => async () => {
@@ -506,12 +513,31 @@ async function starteWarteschlange(provisioning) {
   try {
     await provisioning.startQueue();
   } catch (err) {
-    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${err.message}`);
+    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${fehlerText(err)}`);
     process.exit(1);
   }
 }
 
-const meldeStartlaufFehler = (kennzeichen) => (fehler) => console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
+const meldeStartlaufFehler = (kennzeichen) => (fehler) => {
+  console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
+};
+
+const fehlerMarke = (fehler) => Reflect.get(Object(fehler), "code") ?? Reflect.get(Object(fehler), "name") ?? "unbekannt";
+
+function starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch }) {
+  imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
+  imHintergrund(() => probeMailBoot(config), (fehler) => {
+    console.error("[mail] Sonde unerwartet gescheitert", fehlerMarke(fehler));
+  });
+  imHintergrund(() => priceDriftWatch.runBootProbe(), (err) => {
+    console.error("[price-drift] Boot-Sonde:", fehlerText(err));
+  });
+  imHintergrund(() => nachbuchlauf.nachbuchen(), (err) => {
+    console.error(NACHBUCHEN_LOG, fehlerText(err));
+  });
+  pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch);
+  starteLebenszeichen(config.server);
+}
 
 export async function bootServer({
   app,
@@ -523,7 +549,6 @@ export async function bootServer({
   outageWatch,
   priceDriftWatch,
   nachbuchlauf, anrufkostenLauf, preislisteLauf, minutenverbrauch, nachholliste,
-  messaging,
   consultDelivery,
   elevenLabsOutbound,
   vorspannAblauf,
@@ -537,7 +562,7 @@ export async function bootServer({
   abrechnungsverfolgung,
 }) {
   if (!abrechnungsverfolgung) throw new Error("bootServer: abrechnungsverfolgung (aus start) fehlt");
-  await healBootstrapStore({ config, store, messaging });
+  await healBootstrapStore({ config, store });
   const alertSender = await resolveBootstrapAlertSender(store);
   const openPlatformBindings = await derivePlatformNumberBindings({ store, alertSender });
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
@@ -551,7 +576,7 @@ export async function bootServer({
   try {
     await zeitplaeneAnmelden?.();
   } catch (err) {
-    console.error(`[boot] Web-Login-Zeitpläne nicht anmeldbar - fail-closed, kein Start: ${err.message}`);
+    console.error(`[boot] Web-Login-Zeitpläne nicht anmeldbar - fail-closed, kein Start: ${fehlerText(err)}`);
     process.exit(1);
   }
 
@@ -588,20 +613,13 @@ export async function bootServer({
 
   const httpServer = app.listen(config.server.port, () => {
     httpServer.off("error", beendeBeiFehlerBeimBelegen);
-    const port = httpServer.address().port;
+    const { port } = BELEGTE_ADRESSE.parse(httpServer.address());
     setBoundGatewayPort(port);
     logBootBanner(config, port);
-    imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
-    imHintergrund(() => probeMailBoot(config), (fehler) =>
-      console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
-    );
-    imHintergrund(() => priceDriftWatch.runBootProbe(), (err) => console.error("[price-drift] Boot-Sonde:", err.message));
-    imHintergrund(() => nachbuchlauf.nachbuchen(), (err) => console.error(NACHBUCHEN_LOG, err.message));
-    pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch);
-    starteLebenszeichen(config.server);
+    starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch });
   });
   const beendeBeiFehlerBeimBelegen = (err) => {
-    console.error(`[boot] Port ${config.server.port} nicht belegbar - fail-closed, kein Start: ${err.message}`);
+    console.error(`[boot] Port ${String(config.server.port)} nicht belegbar - fail-closed, kein Start: ${fehlerText(err)}`);
     process.exit(1);
   };
   httpServer.once("error", beendeBeiFehlerBeimBelegen);
@@ -616,6 +634,11 @@ export async function bootServer({
     abschluesse,
     instanzTakt,
   });
-  process.once("SIGTERM", gracefulShutdown);
-  process.once("SIGINT", gracefulShutdown);
+  const schalteAb = (signal) => {
+    imHintergrund(() => gracefulShutdown(signal), (fehler) => {
+      console.error("[shutdown] Abschalten fehlgeschlagen:", fehlerText(fehler));
+    });
+  };
+  process.once("SIGTERM", schalteAb);
+  process.once("SIGINT", schalteAb);
 }
