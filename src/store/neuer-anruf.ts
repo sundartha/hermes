@@ -13,7 +13,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
-import { newId } from "./zustand/grundlagen.js";
+import { newId } from "./zustand/grundlagen.ts";
 
 const STREAM_TOKEN_BYTES = 16;
 

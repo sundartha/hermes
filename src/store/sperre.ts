@@ -3,10 +3,12 @@ import { makeChainMutex } from "../utils/eingang.ts";
 
 const REENTRANCY_MARKER = Symbol("store-lock-active");
 
-export function macheSpeicherSperre() {
+type Speichersperre = <Ergebnis>(fn: () => Ergebnis | Promise<Ergebnis>) => Promise<Ergebnis>;
+
+export function macheSpeicherSperre(): Speichersperre {
   const runStoreExclusive = makeChainMutex();
-  const storeLockContext = new AsyncLocalStorage();
-  return function withStoreLock(fn) {
+  const storeLockContext = new AsyncLocalStorage<symbol>();
+  return function withStoreLock<Ergebnis>(fn: () => Ergebnis | Promise<Ergebnis>): Promise<Ergebnis> {
     if (storeLockContext.getStore()) {
       throw new Error(
         "withStoreLock reentrant: ein withStoreLock-Body darf NIE erneut withStoreLock aufrufen " +

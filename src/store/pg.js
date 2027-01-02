@@ -5,7 +5,7 @@ import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { mitZeitgrenze } from "./zeitgrenze.ts";
 
-import { newId } from "./zustand/grundlagen.js";
+import { newId } from "./zustand/grundlagen.ts";
 
 import {
   BOOTSTRAP_TENANT_ID,
@@ -17,11 +17,11 @@ import {
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
 
-import { macheKalenderSql } from "./kalender-sql.js";
+import { macheKalenderSql } from "./kalender-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 export { macheSchreibstand } from "./schreibstand.ts";
-export { macheSpeicherSperre } from "./sperre.js";
+export { macheSpeicherSperre } from "./sperre.ts";
 
 async function mitStartFrist(client, arbeit) {
   const { anheben, zuruecksetzen } = startFrist();

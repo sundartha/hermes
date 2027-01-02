@@ -5,9 +5,9 @@ const ID_RANDOM_START = 2;
 const ID_RANDOM_END = 6;
 
 let letzteMillisekunde = 0;
-let vergebeneIds = new Set();
+let vergebeneIds = new Set<string>();
 
-export function newId(prefix) {
+export function newId(prefix: string): string {
   const jetzt = jetztMs();
   const basis = (
     prefix +
