@@ -16,8 +16,8 @@ const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app#kuendigen`;
 const PREFILL_FROM_ACCOUNT = `${GATEWAY}/api/widerruf/angaben`;
 const MINUTE_USAGE = `${GATEWAY}/api/minutenverbrauch`;
 const CONTACT = "kontakt@sundartha.com";
-const CANCEL_PATH = "/kuendigen";
-const WITHDRAW_PATH = "/widerruf";
+const CANCEL_PATH = "/kuendigen/";
+const WITHDRAW_PATH = "/widerruf/";
 const SUPPORT_PATH = "/support";
 const FORM_PATH = "/widerruf";
 const UNDO_PATH = "/widerruf/rueckgaengig";
@@ -97,8 +97,8 @@ const SUBPAGES = [
 const ALL_PAGES = ["/", ...SUBPAGES.map(({ path }) => path)];
 
 const WORDS = {
-  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige", legal: { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" } },
-  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only", legal: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" } },
+  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige", legal: { Impressum: "/impressum/", Datenschutz: "/datenschutz/", AGB: "/agb/" } },
+  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only", legal: { Imprint: "/impressum/", Privacy: "/datenschutz/", Terms: "/agb/" } },
 };
 
 const WITHDRAWAL = {

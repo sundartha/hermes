@@ -111,9 +111,9 @@ test("legalFooterLinks: DE-Route ohne Uebersetzung, EN-Route mit Uebersetzung", 
   const deLinks = legalFooterLinks(content, "de");
 
   const imprintEnLink = enLinks.find((l) => l.label === "Imprint");
-  assert.equal(imprintEnLink.href, "/legal/imprint");
+  assert.equal(imprintEnLink.href, "/legal/imprint/");
   const privacyEnLink = enLinks.find((l) => l.label === "Privacy");
-  assert.equal(privacyEnLink.href, "/datenschutz");
+  assert.equal(privacyEnLink.href, "/datenschutz/");
 
   for (const link of deLinks) {
     assert.ok(!link.href.startsWith("/legal/"), `DE-Footer sollte nie auf /legal/ zeigen (${link.href})`);

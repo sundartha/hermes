@@ -98,7 +98,7 @@ async function comesToRestOn(tab, page, { mostLoads }) {
 }
 
 function assertLinkToCancelPage(seen) {
-  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen"), `Der Verweis auf /kuendigen fehlt (gesehen: ${seen.links.map(({ href }) => href).join(" | ")})`);
+  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/kuendigen/"), `Der Verweis auf /kuendigen/ fehlt (gesehen: ${seen.links.map(({ href }) => href).join(" | ")})`);
 }
 
 describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { skip: SKIP }, () => {
@@ -171,7 +171,7 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
   for (const lang of ["de", "en"]) {
     for (const address of CANCEL_ADDRESSES) {
       for (const [what, state] of ACCOUNT_DISAGREES) {
-        test(`${address} ohne laufendes Abo (${lang}), dabei ${what}: Die Seite sagt es, führt zu /kuendigen und verkauft nichts`, { timeout: ZEITGRENZE_MS }, async () => {
+        test(`${address} ohne laufendes Abo (${lang}), dabei ${what}: Die Seite sagt es, führt zu /kuendigen/ und verkauft nichts`, { timeout: ZEITGRENZE_MS }, async () => {
           await comesTo(address, { subscription: WITHOUT_SUBSCRIPTION, state, browserLanguage: BROWSER_LANGUAGE[lang] }, async ({ tab, orders }) => {
             await tab.until("Die Seite sagt, dass es kein laufendes Abo gibt", `${NO_SUBSCRIPTION[lang]}.test(${SHOWN}.text)`);
             await uhrVorstellen(tab, LONG_ENOUGH_FOR_A_LOOP_MS);
@@ -246,7 +246,7 @@ describe("Kundenbereich: Das Konto nennt ein Abo, Stripe kennt keines", { skip: 
   for (const [how, address, open] of [["Klick auf „Verwalten“", ACCOUNT_PAGE, openViaCard], [`Aufruf von ${ACCOUNT_PAGE}${OWN_SUBSCRIPTION}`, `${ACCOUNT_PAGE}${OWN_SUBSCRIPTION}`, () => {}]]) {
     const given = { subscription: WITHOUT_SUBSCRIPTION, state: ACCOUNT_IS_ACTIVE };
 
-    test(`${how}, und die Kasse meldet ein bestehendes Abo: Der Browser bleibt auf ${PAYMENT_PAGE} mit „unklar“, Kontakt und /kuendigen`, { timeout: ZEITGRENZE_MS }, async () => {
+    test(`${how}, und die Kasse meldet ein bestehendes Abo: Der Browser bleibt auf ${PAYMENT_PAGE} mit „unklar“, Kontakt und /kuendigen/`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, { ...given, checkout: ALREADY_SUBSCRIBED }, async ({ tab }) => {
         await open(tab);
         await tab.until("Die Seite sagt, dass sie das Abo nicht zuordnen kann", `/nicht eindeutig zuordnen/i.test(${SHOWN}.text)`);

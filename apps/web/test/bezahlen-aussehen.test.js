@@ -60,7 +60,7 @@ const BACK = Object.freeze({
   overview: { de: "Zurück zur Übersicht", en: "Back to overview" },
 });
 const ANY_BACK = [...Object.values(BACK.prices), ...Object.values(BACK.overview)];
-const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschutz|privacy/, /agb|terms/, /\/kuendigen$/, /widerruf/];
+const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschutz|privacy/, /agb|terms/, /\/kuendigen\/$/, /widerruf/];
 
 const visitSite = paymentPage();
 const visit = (given, check) => visitSite({ testuhr: true, ...given }, check);
