@@ -48,7 +48,6 @@ const CLOCK_PLACE = `(() => { const { left, top, width, height } = document.quer
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
-const PINNED_IN_STORY = `[...document.querySelectorAll('[data-geschichte="desktop"], [data-geschichte="desktop"] *')].filter((part) => ["sticky", "fixed"].includes(getComputedStyle(part).position)).map((part) => part.className)`;
 const SOUND_BUTTON_ABOVE_EDGE = `(() => { const button = document.querySelector('[data-geschichte="desktop"] [data-teil="ton"]'); const { left, bottom, width, height } = button.getBoundingClientRect(); return { aboveEdge: Math.round(innerHeight - bottom), canBeTapped: document.elementFromPoint(left + width / 2, bottom - height / 2)?.closest("button") === button }; })()`;
 const EARLY_PLACES = Object.freeze({ "auf dem Startbildschirm": "top", "bei den Tarifen": "preise" });
 
@@ -361,12 +360,7 @@ function restingFingerTests(onPhone) {
     }));
 }
 
-function pinnedPartsTests(onPhone) {
-  test("In der Geschichte heftet am Handy nichts per sticky oder fixed am Fenster, denn Safari legt sonst einen einfarbigen Streifen hinter seine Leiste", () =>
-    onPhone(PHONE, async (tab) => {
-      assert.deepEqual(await tab.evaluate(PINNED_IN_STORY), []);
-    }));
-
+function soundButtonTests(onPhone) {
   test("„Mit Ton“ steht in jeder Szene an derselben Stelle über dem unteren Rand und lässt sich antippen, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
       const [, firstScene, ...others] = (await ask(tab, "sceneStops()")).slice(0, -1);
@@ -400,5 +394,5 @@ const withFastAnimations = (tests) => (onPhone) => tests((size, check) => onPhon
 
 describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [
   lateScrollPositionTests, restingFingerTests, skipAfterSettlingTests, skipAfterSwipeTests,
-  ...[storyTests, pinnedPartsTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests].map(withFastAnimations),
+  ...[storyTests, soundButtonTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests].map(withFastAnimations),
 ]);

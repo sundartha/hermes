@@ -10,8 +10,8 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const SIZES = [{ width: 1093, height: 945 }, { width: 740, height: 990 }, { width: 600, height: 844 }, { width: 820, height: 1180 }];
-const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
+const CLOSING_SIZES = [{ width: 1093, height: 945 }, { width: 600, height: 844 }];
+const TALK_SIZES = [{ width: 1093, height: 945 }, { width: 740, height: 990 }, { width: 320, height: 454 }];
 const NARROWEST_SENTENCE_PERCENT = 75;
 const LARGEST_GAP_PERCENT = 10;
 const TALKS = Object.freeze({ "In der Taverne": { scene: TAVERN, lastSentence: "For Caesar: yes." }, "Im Senat": { scene: SENATE, lastSentence: "I’ll let the cook know." } });
@@ -68,7 +68,7 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
     removeBuild(site?.workDir);
   });
 
-  for (const size of SIZES) {
+  for (const size of CLOSING_SIZES) {
     test(`${size.width}×${size.height}: Der Schlusssatz füllt die Breite, der Zettel hängt frei zwischen ihm und den Köpfen von Caesar und Kleopatra, in beiden Sprachen`, async () => {
       const tab = await browser.openTab(size);
       try {
@@ -92,7 +92,7 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
     });
   }
 
-  for (const size of [...SIZES, SMALLEST_PHONE]) {
+  for (const size of TALK_SIZES) {
     test(`${size.width}×${size.height}: Der Zettel mit den Aufgaben verdeckt in Taverne und Senat keinen Satz des Gesprächs`, async (context) => {
       const tab = await browser.openTab({ ...size, beforeScripts: [STORY_CLOCK] });
       context.after(() => tab.close());

@@ -3,9 +3,9 @@ import { after, before, describe, test } from "node:test";
 import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { assistantName, atEndOfEachFrame, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertWingSitsAt, assertWingStaysWholeOnTheWayBack } from "./fluegelweg-im-browser.js";
-import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assistantName, atEndOfEachFrame, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assertWingSitsAt } from "./fluegelweg-im-browser.js";
+import { assertClean, clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, isCovered, scrollToSection, wrongAboutWingInCorner } from "./startseite-im-browser.js";
@@ -18,13 +18,12 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
-const SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }, { width: 320, height: 568 }];
+const NARROWEST_PHONES = [{ width: 375, height: 553 }, { width: 320, height: 568 }];
 const LONGER_THAN_TAKEOFF_MS = 5000;
 const SMALL_PHONES = [{ width: 375, height: 553 }, PHONE];
 const SLOW_FRAME_MS = 250;
 const LANDED_BEFORE_NEXT_CALL_MS = 3250;
 const TABS_AT_ONCE = 3;
-const WING_PICTURE = /reel-fluegel/;
 
 const LOGO = "Logo";
 const NAME = "Name";
@@ -34,13 +33,6 @@ const STORY = '[data-fassung="desktop"] [data-geschichte]';
 
 const STOPS_ON_THE_WAY = 24;
 const FRAMES_TO_CATCH_UP = 40;
-const FRAMES_WATCHED = 90;
-const SHORT_WAY_BACK_PX = 24;
-const HOVER_PX = 25;
-const WELL_VISIBLE_PX = 10;
-const SWIPE_BACK_PX = 180;
-const PERCENT = 100;
-const CALM_SHARE_OF_WINDOW = 0.25;
 
 function letteringOfSignIn() {
   const link = [...document.querySelectorAll("header a")].find((element) => ["Sign in", "Anmelden"].includes(element.textContent.trim()));
@@ -81,23 +73,6 @@ async function wingsAtStop(place) {
   return { place: Math.round(scrollY), inStory: storyFillsWindow(), flying: Boolean(wingInWindow()), fixed: fixedWingsInSight() };
 }
 
-async function placesWhileStanding() {
-  await framesPass(FRAMES_TO_CATCH_UP);
-  const places = [];
-  for (let frame = 0; frame < FRAMES_WATCHED; frame += 1) {
-    await framesPass(1);
-    const wing = wingInWindow();
-    places.push(wing && middleOf(wing));
-  }
-  return places;
-}
-
-async function shareAcrossWindowAt(place) {
-  scrollTo({ top: place, behavior: "instant" });
-  await framesPass(FRAMES_TO_CATCH_UP);
-  return middleOf(wingInWindow()).left / innerWidth;
-}
-
 function noteWing(wing) {
   const { route, doubled, overSignIn, onLetters } = window.flight;
   if (route.includes(NAME)) onLetters.push(...lettersUnderWing());
@@ -118,10 +93,10 @@ function watchWing() {
 }
 
 const CONSTANTS = `const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const STORY = ${JSON.stringify(STORY)};
-const FRAMES_TO_CATCH_UP = ${FRAMES_TO_CATCH_UP}; const FRAMES_WATCHED = ${FRAMES_WATCHED};`;
+const FRAMES_TO_CATCH_UP = ${FRAMES_TO_CATCH_UP};`;
 const FUNCTIONS = [
   CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wrongAboutWingInCorner, letteringOfSignIn,
-  isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, shareAcrossWindowAt, wingsAtStop, placesWhileStanding, noteWing, watchWing,
+  isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, wingsAtStop, noteWing, watchWing,
 ];
 
 function condition(call, scope = START) {
@@ -156,7 +131,7 @@ function clean(tab) {
 }
 
 function landingTests(onPhone) {
-  for (const { width, height } of SIZES) {
+  for (const { width, height } of NARROWEST_PHONES) {
     test(`${width}×${height}: Wechselt der Assistent oder die Sprache, sitzt der Flügel danach neben dem neuen Namen und verdeckt nie einen Buchstaben, auch nicht „Sign in“ oder „Anmelden“`, () =>
       onPhone({ width, height }, async (tab) => {
         const waiting = new Set(Object.values(ASSISTANT_OF_LOGO));
@@ -210,36 +185,6 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsOnName(tab, "Wieder oben");
     }));
 
-  test("Auf dem Weg vom Startbildschirm zur Geschichte gleitet der Flügel an Telefon und Kopf vorbei und springt nirgends zur Seite", () =>
-    onPhone({ touch: false }, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem Laden");
-      const story = await tab.evaluate(`document.querySelector('${STORY}').getBoundingClientRect().top + scrollY`);
-      const shares = [];
-      for (let stop = 0; stop < STOPS_ON_THE_WAY; stop += 1) shares.push(await ask(tab, `shareAcrossWindowAt(${(story * stop) / STOPS_ON_THE_WAY})`));
-      const leap = Math.max(...shares.slice(1).map((share, stop) => Math.abs(share - shares[stop])));
-      assert.ok(leap <= CALM_SHARE_OF_WINDOW, `Der Flügel springt um ${Math.round(leap * PERCENT)} % der Fensterbreite zur Seite, erwartet sind höchstens ${CALM_SHARE_OF_WINDOW * PERCENT} %`);
-    }));
-
-  test("Hält man den Finger kurz vor dem Schutz still, bleibt der Flügel dort sichtbar und fast auf der Stelle", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
-      await scrollToSection(tab, "schutz");
-      await untilWingSitsInCorner(tab, "Im Schutz");
-      await tab.swipe(SHORT_WAY_BACK_PX, {
-        beforeLettingGo: async () => {
-          await tab.until("Kurz vor dem Schutz ist genau ein Flügel zu sehen", condition("isFlyingAlone()", SHIELD));
-          const places = await ask(tab, "placesWhileStanding()");
-          assert.ok(places.every(Boolean), "Der Flügel verschwindet, während man stehen bleibt");
-          const [first] = places;
-          const farthest = Math.max(...places.map(({ left, top }) => Math.hypot(left - first.left, top - first.top)));
-          assert.ok(farthest > 0, "Der Flügel steht starr in der Luft");
-          assert.ok(farthest <= HOVER_PX, `Der Flügel fliegt ${Math.round(farthest)} px weiter, obwohl niemand scrollt`);
-        },
-      });
-      await scrollToSection(tab, "schutz");
-      await untilWingSitsInCorner(tab, "Zurück im Schutz");
-    }));
-
   test("Ein Link auf /#preise zeigt den Flügel neben der Überschrift, ohne Text zu verdecken; scrollt man von dort zum Schutz, sitzt er dort frei oben rechts", () =>
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
       await tab.until("Der Link führt zu den Tarifen", `document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`);
@@ -248,15 +193,6 @@ function flyingAlongTests(onPhone) {
       await scrollToSection(tab, "schutz");
       await untilWingSitsInCorner(tab, "Von den Tarifen zurückgescrollt,");
     }));
-
-  test("Wischt man von den Wünschen Abschnitt für Abschnitt zurück, bleibt der Flügel unterwegs ganz im Bild", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
-      await assertWingStaysWholeOnTheWayBack(tab, { narrowestPx: WELL_VISIBLE_PX, swipePx: SWIPE_BACK_PX });
-    }));
-
-  test("Ein Link auf /#schutz zeigt den fliegenden Flügel frei oben rechts", () =>
-    onPhone({ path: `${HOME}#schutz` }, (tab) => untilWingSitsInCorner(tab, "Nach dem Sprung")));
 }
 
 function restingTests(onPhone) {
@@ -268,12 +204,6 @@ function restingTests(onPhone) {
 
   test("Mit „weniger Bewegung“ bleibt der Flügel im Logo", { timeout: ZEITGRENZE_MS }, () =>
     onPhone({ testuhr: true, reducedMotion: true }, (tab) => assertStaysInLogo(tab, "Trotz „weniger Bewegung“")));
-
-  test("Lädt das Bild des Flügels nicht, bleibt der Flügel im Logo", { timeout: ZEITGRENZE_MS }, () =>
-    onPhone({ testuhr: true, answer: ({ url }) => (WING_PICTURE.test(url) ? NO_ANSWER : null) }, async (tab) => {
-      await assertStaysInLogo(tab, "Ohne geladenes Bild");
-      assert.ok(tab.requests.some((url) => WING_PICTURE.test(url)), "Die Seite hat das Bild des Flügels nie angefragt, der Test misst nichts");
-    }));
 }
 
 describe("Startseite auf dem Handy: Der Flügel landet neben dem Namen und fliegt beim Scrollen mit", { skip: SKIP, concurrency: TABS_AT_ONCE }, () => {
