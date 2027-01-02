@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   BOOTSTRAP_TENANT_ID,
+  KYC_LEVEL,
   TENANT_STATUS,
   countryForE164,
   periodStartFromEnd,
@@ -305,6 +306,20 @@ export async function seedDefaults(db: Verbindung, tenantId: string): Promise<vo
       );
     }
   }
+}
+
+export async function betreiberEintragen(client: Verbindung, anmeldung: string): Promise<void> {
+  const eigeneAnmeldung = anmeldung.trim();
+  if (eigeneAnmeldung) {
+    await client.query(`UPDATE tenant SET idp_subject = $2 WHERE id = $1 AND COALESCE(idp_subject, '') = ''`, [
+      BOOTSTRAP_TENANT_ID,
+      eigeneAnmeldung,
+    ]);
+  }
+  await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
+    BOOTSTRAP_TENANT_ID,
+    KYC_LEVEL.ID_VERIFIED,
+  ]);
 }
 
 async function seedDefaultsInTenantScope(db: Verbindung, tenantId: string): Promise<void> {

@@ -265,7 +265,7 @@ const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
   speicher: [
-    { datei: "src/store/pg.ts", fabrik: "makePgStore" },
+    { datei: "src/store/speicher-aufbau.ts", fabrik: "macheSpeicher" },
   ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
@@ -531,7 +531,6 @@ const HANDLER_EXPORT_SELECTOR = [
 ].join(", ");
 const ROUTER_FORM_MELDUNG =
   "Eine Route steht in Router-Form: `export function make<Name>Routes(…)` gibt einen `Router()` zurück (Muster: `src/posteingang/routen/api-inbox.ts`); Eingabe prüfst du mit einem Schema über den Helfer `pruefeKoerper`.";
-const CENT_SCHREIBSTELLEN = [`src/store/pg.${ENDUNGEN}`];
 const CENT_REGELN = [
   {
     selector:
@@ -572,7 +571,6 @@ const dateiBloecke = [
   {
     name: "cent-schreibstellen",
     files: SPEICHER_QUELLEN,
-    ignores: CENT_SCHREIBSTELLEN,
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...CENT_REGELN],
     },
@@ -934,7 +932,7 @@ export default [
   {
     name: "uhr-als-wert-quellen-store",
     files: SPEICHER_QUELLEN,
-    ignores: [...UHR_QUELLEN_BESTAND, ...CENT_SCHREIBSTELLEN],
+    ignores: UHR_QUELLEN_BESTAND,
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...CENT_REGELN, UHR_DATUM_REGEL] },
   },
   {

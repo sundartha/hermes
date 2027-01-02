@@ -342,6 +342,7 @@
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
     "^src/store/eingang\\.[jt]s$",
+    "^src/db/ueber-alle-kunden\\.ts$",
     "^src/kundendaten/eingang\\.ts$",
     "^src/anrufdaten/eingang\\.ts$",
     "^src/config\\.[jt]s$",
