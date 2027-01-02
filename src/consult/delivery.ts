@@ -33,7 +33,7 @@ interface WarteAnfrage {
   callId: string;
   tenantId: string;
   afterEventId?: string | null;
-  signal?: AbortSignal;
+  signal?: AbortSignal | null;
 }
 
 export const CONSULT_POLL_HOLD_MS = 22000;

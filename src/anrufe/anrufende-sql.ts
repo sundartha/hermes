@@ -24,7 +24,7 @@ interface Endeoptionen {
   grund?: string | null;
   endedAt?: string;
   abgehobenUm?: string | null;
-  auflegenAusser?: string[] | null;
+  auflegenAusser?: readonly string[] | null;
 }
 
 interface Ende extends Endeoptionen {

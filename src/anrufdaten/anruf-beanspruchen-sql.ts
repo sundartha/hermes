@@ -1,4 +1,4 @@
-import { type AktiverAnruf, type Leser, ANRUF_SPERRE_FRIST_MS } from "../begriffe/eingang.ts";
+import { type AktiverAnruf, type GespeicherterAnruf, type Leser, ANRUF_SPERRE_FRIST_MS } from "../begriffe/eingang.ts";
 import { inEigenerTransaktion, kundeFestlegen, ohneZeitpunkt, pruefeZeitpunkt } from "../store/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
@@ -19,7 +19,7 @@ interface Abhaengigkeiten {
 
 interface Schritt {
   client: Verbindung;
-  leser: Leser;
+  leser: Leser<GespeicherterAnruf>;
   schreibeZeile: () => Promise<unknown>;
   bestaetige: () => void;
 }
@@ -31,7 +31,7 @@ interface Anspruch {
 
 export type AnrufBeanspruchen = (anfrage: { felder: object; tenantId: string }) => Anspruch;
 
-function macheLeser(client: Verbindung, tenantId: string): Leser {
+function macheLeser(client: Verbindung, tenantId: string): Leser<GespeicherterAnruf> {
   return {
     async aktiveAnrufe() {
       try {

@@ -86,7 +86,7 @@ type Anruf = Pick<
 interface Speicher {
   aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: string): Promise<Anruf[]>;
   leseCall(callId: string): Promise<Anruf | null | undefined>;
-  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
+  resolveProfile: (tenantId: string) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
   finishCallLookup(callId: string, seq: number | null, ausgang: { ok: boolean; factCount: number; dauerMs: number }): Promise<unknown>;
   takeOpeningAnswerOrWait(callId: string): Promise<unknown>;

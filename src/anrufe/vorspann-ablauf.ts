@@ -20,7 +20,7 @@ import {
   BUDGET_FAILURE_REASON,
   ELEVENLABS_HOECHSTDAUER_S,
   callFailureReason,
-  type AnrufZustand,
+  type AnrufBeendetZustand,
 } from "../begriffe/eingang.ts";
 import { VERSAEUMTE_FRIST, WARTESTRECKE, imHintergrund, messeWartezeit, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
@@ -34,7 +34,8 @@ import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, stand
 import { beiVorspannFrist, setzeKlingelfrist, setzeVorspannFristen } from "./vorspann-fristen.ts";
 import { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 import type { Bein, Stand, VorspannZustand } from "./vorspann-bruecke.ts";
-import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zeile, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
+import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
+import type { Vorspannzeile } from "./vorspann-zustand-sql.ts";
 
 export const VORSPANN_PFAD = "/voice/vorspann";
 export const EL_BEIN_ABFRAGE = Object.freeze({ bein: "el" });
@@ -115,7 +116,7 @@ async function legeBeinAuf(auflegen: LeitungAuflegen, call: Pick<Bezug, "id" | "
 
 const zustandsRef = (call: Pick<Bezug, "id" | "tenantId">) => ({ tenantId: call.tenantId, callId: call.id });
 
-const zustandVon = (zeile: Zeile | null | undefined): Zustand | null | undefined => zeile && { ...zeile, stand: standAusObjekt(zeile.stand), aufgelegt: new Set(zeile.aufgelegt) };
+const zustandVon = (zeile: Vorspannzeile | undefined): Zustand | undefined => zeile && { ...zeile, stand: standAusObjekt(zeile.stand), aufgelegt: new Set(zeile.aufgelegt) };
 
 const speichereZustand = ({ vorspannZustand, call, zustand }: { vorspannZustand: ZustandsAblage; call: Bezug; zustand: VorspannZustand }) =>
   vorspannZustand
@@ -264,7 +265,7 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
 const schonBeendeteLeitungen = ({ call, zustand, vomElBein, leitungSteht, aufgelegt }: Pick<Aufgelegt, "call" | "zustand" | "vomElBein" | "leitungSteht"> & { aufgelegt: Set<Bein> }) =>
   [leitungSteht ? null : vomElBein ? elBeinVon(call, zustand) : zustand.calleeId, ...aufgelegt].flatMap((bein) => (bein ? [bein] : []));
 
-const endeAngabe = ({ fehlergrund, endStatus, auflegenAuchVerloren, beiEndefehler, meldeErledigt, endeUm, auflegenAusser }: { fehlergrund: string | null; endStatus: AnrufZustand; auflegenAuchVerloren: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined; auflegenAusser: readonly string[] }) => ({
+const endeAngabe = ({ fehlergrund, endStatus, auflegenAuchVerloren, beiEndefehler, meldeErledigt, endeUm, auflegenAusser }: { fehlergrund: string | null; endStatus: AnrufBeendetZustand; auflegenAuchVerloren: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined; auflegenAusser: readonly string[] }) => ({
   endstatus: endStatus,
   ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
   fehlergrund,
@@ -283,7 +284,7 @@ const anderesBeinAuflegen = ({ auflegen, call, zustand, vomElBein, aufgelegt }: 
 
 const elVorBruecke = ({ vomElBein, stand }: { vomElBein: boolean; stand: Stand }) => vomElBein && !stand.has(STAND.BRUECKE) && !stand.has(STAND.ABGEBROCHEN);
 
-const endStatusVon = ({ abgehoben, aufzeichnung }: { abgehoben: boolean | undefined; aufzeichnung: Anruf }): AnrufZustand => (abgehoben && !aufzeichnung.elFallbackAt && !aufzeichnung.failureReason ? "completed" : "failed");
+const endStatusVon = ({ abgehoben, aufzeichnung }: { abgehoben: boolean | undefined; aufzeichnung: Anruf }): AnrufBeendetZustand => (abgehoben && !aufzeichnung.elFallbackAt && !aufzeichnung.failureReason ? "completed" : "failed");
 
 async function pruefeWahl({ call, store, ausgehendGesperrt }: { call: Pick<Anruf, "id">; store: Speicher; ausgehendGesperrt: Abhaengigkeiten["ausgehendGesperrt"] }) {
   const gelesen = gelesenOder(await store.leseCall(call.id), null);

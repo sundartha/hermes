@@ -9,7 +9,7 @@ interface Ref {
   callId: string;
 }
 
-interface Vorspannzeile {
+export interface Vorspannzeile {
   calleeId: string | null;
   token: string;
   text: string;
@@ -27,7 +27,7 @@ export interface VorspannZustandAblage {
   leseText: (ref: Ref) => Promise<string | undefined>;
   loesche: (ref: Ref) => Promise<void>;
   lade: (ref: Ref) => Promise<Vorspannzeile | undefined>;
-  setzeCallee: (ref: Ref & { calleeId: string | undefined }) => Promise<string | null | undefined>;
+  setzeCallee: (ref: Ref & { calleeId: string | null | undefined }) => Promise<string | null | undefined>;
   beanspruecheAbgehoben: (ref: Ref) => Promise<boolean>;
   beanspruecheMarke: (ref: Ref & { marke: string | undefined; ms: number }) => Promise<Record<string, number> | undefined>;
   entnimm: (ref: Ref) => Promise<Vorspannzeile | undefined>;

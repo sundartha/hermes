@@ -1,8 +1,8 @@
-import { ANBIETER_GESPRAECH_DONE, type BeendeterAnruf, beendetMsAus, fertigesAnbieterErgebnis, naechsterAbrufMs } from "../begriffe/eingang.ts";
+import { ANBIETER_GESPRAECH_DONE, type GespeicherterAnruf, beendetMsAus, fertigesAnbieterErgebnis, naechsterAbrufMs } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
 import { fehlerKennung, jetztMs } from "../utils/eingang.ts";
 
-type Anruf = Pick<BeendeterAnruf, "id" | "tenantId" | "endedAt">;
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "endedAt">;
 
 interface Gespraech {
   status?: unknown;

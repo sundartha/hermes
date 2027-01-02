@@ -9,6 +9,7 @@ import {
   type GespeicherterAnruf,
   type HangupDirective,
   type RedirectDirective,
+  type RejectDirective,
   type SayMitStimme,
   PROVIDER_WEBHOOK_HARDCUT_MS,
   TURN_NETWORK_RESERVE_MS,
@@ -17,7 +18,9 @@ import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprec
 import { entferneKlammern } from "../../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
 
-type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
+type OhneText = HangupDirective | RejectDirective | RedirectDirective | DialSipDirective;
+
+type NichtSprechend = OhneText & {
   text?: undefined;
   voiceId?: undefined;
 };
@@ -59,7 +62,7 @@ interface DirektivenSynthAbhaengigkeiten {
 }
 
 interface DirektivenSynth {
-  synthesizeDirectiveAudio: (call: Pick<GespeicherterAnruf, "provider">, directives: Direktive[], eingangMs?: number) => Promise<unknown[]>;
+  synthesizeDirectiveAudio: (call: Pick<GespeicherterAnruf, "provider">, directives: Direktive[], eingangMs?: number) => Promise<(SayMitStimme | OhneText)[]>;
   synthesizeVorspann: (text: string, voiceId: string) => Promise<SynthErgebnis>;
 }
 

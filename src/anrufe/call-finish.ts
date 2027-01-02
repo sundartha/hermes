@@ -3,6 +3,7 @@ import {
   type Auswertung,
   type GespeicherterAnruf,
   type Kundeneinstellungen,
+  type Kundenkontext,
   AT_CAPACITY,
   FAILURE_REASON_BASE_TOKENS,
   failureReasonBase,
@@ -31,6 +32,7 @@ type Anruf = Pick<
   | "direction"
   | "from"
   | "to"
+  | "goal"
   | "status"
   | "language"
   | "costProfile"
@@ -54,10 +56,6 @@ interface Zusammenfassung {
 
 type Einstellungen = Pick<Kundeneinstellungen, "allowSummaries">;
 
-interface Kundenstand {
-  settings: Einstellungen;
-}
-
 interface Speicher {
   ausfall: Ausfallmarken;
   purgeTranscript: (callId: string) => Promise<unknown>;
@@ -66,7 +64,7 @@ interface Speicher {
   zusammenfassungVerbraucht?: (callId: string) => Promise<boolean>;
   ergebnisSchliessen: (call: Anruf, auswertung: Auswertung) => Promise<unknown>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
-  tenantContext: (tenantId: string) => Kundenstand | Promise<Kundenstand>;
+  tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
@@ -210,7 +208,7 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
 
-type Bewerten = (call: Anruf, kunde: Kundenstand, ablage: { imPosteingang: boolean }) => Promise<Zusammenfassung | null>;
+type Bewerten = (call: Anruf, kunde: Kundenkontext, ablage: { imPosteingang: boolean }) => Promise<Zusammenfassung | null>;
 
 interface CallFinishDeps {
   store: Speicher;
@@ -236,7 +234,7 @@ async function meldeErgebnis(store: Speicher, call: Anruf, summary: string): Pro
 type Versuchsausgang = "gemeldet" | "transkript_geschlossen" | "gescheitert";
 
 function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: Bewertungswege) {
-  async function versucheBewertung(call: Anruf, kunde: Kundenstand, imPosteingang: boolean): Promise<Versuchsausgang> {
+  async function versucheBewertung(call: Anruf, kunde: Kundenkontext, imPosteingang: boolean): Promise<Versuchsausgang> {
     try {
       const ergebnis = await summarizeCall(call, kunde, { imPosteingang });
       if (!ergebnis) return "transkript_geschlossen";

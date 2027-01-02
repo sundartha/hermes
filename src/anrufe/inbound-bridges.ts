@@ -11,7 +11,7 @@ export {
 } from "./inbound-fristen.ts";
 
 interface Telefonie {
-  redirectCall?: (sid: Anruf["twilioSid"], url: string) => Promise<unknown>;
+  redirectCall?: ((sid: Anruf["twilioSid"], url: string) => Promise<unknown>) | undefined;
 }
 
 export async function umleitenOderAuflegen({

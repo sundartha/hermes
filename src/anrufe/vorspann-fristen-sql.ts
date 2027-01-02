@@ -15,7 +15,7 @@ export type FaelligeVorspannfrist = FaelligeFrist & { frist: string };
 
 export interface VorspannFristenSpeicher {
   setze: (frist: Vorspannfrist & { faelligAt: string }) => Promise<void>;
-  leere: (frist: Vorspannfrist) => Promise<unknown>;
+  leere: (frist: Omit<Vorspannfrist, "frist"> & { frist: string | undefined }) => Promise<unknown>;
   faellige: (anfrage: Omit<Fristanfrage, "art">) => Promise<FaelligeVorspannfrist[]>;
 }
 

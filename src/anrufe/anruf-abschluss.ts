@@ -1,5 +1,5 @@
 import { cappedEndedAtMs, ELEVENLABS_HOECHSTDAUER_S, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
-import type { AnrufZustand, GespeicherterAnruf } from "../begriffe/eingang.ts";
+import type { AnrufBeendetZustand, GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
@@ -9,7 +9,7 @@ import type { AbrechnungsSchritt, BeendetesErgebnis, EndeSchritt, HangUp, HangUp
 type Anruf = Pick<GespeicherterAnruf, "id">;
 
 interface Ende {
-  endstatus: AnrufZustand;
+  endstatus: AnrufBeendetZustand;
   zeitpunkt?: string;
   grund?: string | null | undefined;
   auflegenAusser?: readonly string[] | undefined;
@@ -23,7 +23,7 @@ interface Endeoptionen {
 type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
 interface Endevermerk {
-  endstatus: AnrufZustand;
+  endstatus: AnrufBeendetZustand;
   abgehobenUm?: string;
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
@@ -42,9 +42,9 @@ interface Abschlussgrund {
 }
 
 export interface Endespeicher<Beendet = BeendetesErgebnis | Promise<BeendetesErgebnis>> {
-  endCallRecord: (callId: string, status: AnrufZustand, optionen?: Endeoptionen) => Beendet;
-  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => Beendet;
-  beendeAnrufMitGrund?: (callId: string, status: AnrufZustand, ende: { endedAt: string } & Endeoptionen) => Beendet;
+  endCallRecord: (callId: string, status: AnrufBeendetZustand, optionen?: Endeoptionen) => Beendet;
+  setCallEndedAt: (callId: string, status: AnrufBeendetZustand, zeitpunkt: string) => Beendet;
+  beendeAnrufMitGrund?: (callId: string, status: AnrufBeendetZustand, ende: { endedAt: string } & Endeoptionen) => Beendet;
   recordFailureReason: (callId: string, grund: string | null) => unknown;
   beendeAnrufEinmal?: Anspruchsspeicher["beendeAnrufEinmal"];
 }

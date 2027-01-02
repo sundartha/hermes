@@ -1,10 +1,10 @@
-import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type AnrufBeendetZustand, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 export const NACHHOLEN_LOG = "[billing] nachholen:";
 
 interface Ende {
-  endstatus: "completed" | "failed";
+  endstatus: AnrufBeendetZustand;
   grund: string | null;
   zeitpunkt: string;
   auflegenAusser?: readonly string[];

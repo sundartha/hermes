@@ -37,7 +37,7 @@ import { callTimeContext } from "./time-context.ts";
 import { begruessungHinweis } from "./begruessung-hinweis.ts";
 import { alsText, gespraechslage, werkzeugTor } from "./gespraechslage.ts";
 import { type GespraechAbruf, macheGespraechAbfrage, macheGespraechAbruf } from "./gespraech-abrufen.ts";
-import { type GespraechBeenden, macheGespraechBeenden } from "./gespraech-beenden.ts";
+import { type Beendeteile, type GespraechBeenden, macheGespraechBeenden } from "./gespraech-beenden.ts";
 import { macheGespraechSichern } from "./gespraech-sichern.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
 import { sprechtext } from "./sprechtext.ts";
@@ -52,6 +52,7 @@ type Anruf = Pick<
   GespeicherterAnruf,
   | "id"
   | "tenantId"
+  | "status"
   | "to"
   | "goal"
   | "constraints"
@@ -66,8 +67,6 @@ type Anruf = Pick<
   | "openingLineSha256"
 > &
   Partial<Pick<GespeicherterAnruf, "language" | "calleeIsOwner">>;
-
-type Anrufstart = Anruf & Pick<GespeicherterAnruf, "from" | "startedAt" | "elevenlabsConversationId" | "callControlId">;
 
 type Profil = ReturnType<typeof resolveProfileFrom>;
 type Zeit = Partial<ReturnType<typeof callTimeContext>>;
@@ -135,10 +134,9 @@ interface Startinhalt {
   environment?: string | undefined;
 }
 
-type Beendeteile = Parameters<typeof macheGespraechBeenden>[0];
 type Abfrageteile = Parameters<typeof macheGespraechAbfrage>[0];
-type Beauftragungsteile = Parameters<typeof makeAnrufBeauftragung<Anrufstart>>[0];
-type Auftragsteile = Parameters<typeof makeAnrufstartAuftrag<Anrufstart>>[0];
+type Beauftragungsteile = Parameters<typeof makeAnrufBeauftragung<GespeicherterAnruf>>[0];
+type Auftragsteile = Parameters<typeof makeAnrufstartAuftrag<GespeicherterAnruf>>[0];
 type Festhalteteile = Parameters<typeof macheAnrufstartFesthalten>[0];
 
 type Verbindung = Pick<Auftragsteile, "starte" | "sperren" | "platz" | "beendeOhneWahl" | "armeTimer" | "jetztMs">;
@@ -162,32 +160,32 @@ interface Inhaltsteile {
   lookupAvailableFor: (call: Anruf) => boolean | Promise<boolean>;
 }
 
-type InitInhaltFor = (call: Anruf, eroeffnungGesagt?: string, kunde?: Kunde) => Promise<Startinhalt>;
+type InitInhaltFor = (call: Anruf, eroeffnungGesagt?: string | null, kunde?: Kunde) => Promise<Startinhalt>;
 
-interface Abhaengigkeiten
-  extends Omit<Beendeteile, "store" | "konto" | "persistProviderResult" | "stimmenAnzahlFuer" | "fetchConversationSoft">,
+type Ablage = Inhaltsteile["store"] &
+  Parameters<typeof macheGespraechBeenden>[0]["store"] &
+  Abfrageteile["store"] &
+  Beauftragungsteile["store"] &
+  Auftragsteile["store"] &
+  Festhalteteile["store"] &
+  Parameters<typeof macheGespraechSichern>[0] &
+  Parameters<typeof ermittleStimmenAnzahl>[0]["store"];
+
+interface Abhaengigkeiten<Speicher extends Ablage, Fertig, Abrechnen, Rechnung>
+  extends Omit<Beendeteile<Speicher, Fertig, Abrechnen, Rechnung>, "konto" | "persistProviderResult" | "stimmenAnzahlFuer" | "fetchConversationSoft">,
     Pick<Abfrageteile, "ergebnisSchreiben">,
     Pick<Beauftragungsteile, "hatAusgang">,
     Pick<Inhaltsteile, "texte" | "config">,
     Partial<Pick<Inhaltsteile, "consultAllowedForCall" | "lookupAvailableFor">>,
     Partial<Pick<Abfrageteile, "umhuelleAbschluss">>,
-    Pick<Festhalteteile, "wendeStartfehlerAn"> {
-  store: Inhaltsteile["store"] &
-    Beendeteile["store"] &
-    Abfrageteile["store"] &
-    Beauftragungsteile["store"] &
-    Auftragsteile["store"] &
-    Festhalteteile["store"] &
-    Parameters<typeof macheGespraechSichern>[0] &
-    Parameters<typeof ermittleStimmenAnzahl>[0]["store"];
-}
+    Pick<Festhalteteile, "wendeStartfehlerAn"> {}
 
 interface ElevenLabsOutbound
   extends Pick<GespraechBeenden, "endActiveCall">,
     Pick<GespraechAbruf, "holeGespraech">,
     Pick<ReturnType<typeof macheGespraechAbfrage>, "uebernimmGespraech" | "abfrageDurchLauf"> {
-  macheAnrufstartAuftrag: (verbindung: Verbindung) => ReturnType<typeof makeAnrufstartAuftrag<Anrufstart>>;
-  anrufBeauftragung: AnrufBeauftragung<Anrufstart>;
+  macheAnrufstartAuftrag: (verbindung: Verbindung) => ReturnType<typeof makeAnrufstartAuftrag<GespeicherterAnruf>>;
+  anrufBeauftragung: AnrufBeauftragung<GespeicherterAnruf>;
   initInhaltFor: InitInhaltFor;
 }
 
@@ -395,7 +393,7 @@ function macheAnrufstartAuftragMit(
   }: Pick<Auftragsteile, "store" | "haltAnrufStartFest"> &
     Pick<GespraechBeenden, "finishWithoutProviderResult"> & { config: Konfiguration; settings: () => Anbieterkonto },
 ) {
-  return makeAnrufstartAuftrag<Anrufstart>({
+  return makeAnrufstartAuftrag<GespeicherterAnruf>({
     ...verbindung,
     store,
     anbieterGespraeche: {
@@ -410,7 +408,7 @@ function macheAnrufstartAuftragMit(
   });
 }
 
-export function makeElevenLabsOutbound({
+export function makeElevenLabsOutbound<Speicher extends Ablage, Fertig, Abrechnen, Rechnung>({
   store,
   texte,
   config,
@@ -425,7 +423,7 @@ export function makeElevenLabsOutbound({
   umhuelleAbschluss = (abschluss) => abschluss,
   wendeStartfehlerAn,
   hatAusgang,
-}: Abhaengigkeiten): ElevenLabsOutbound {
+}: Abhaengigkeiten<Speicher, Fertig, Abrechnen, Rechnung>): ElevenLabsOutbound {
   for (const [name, funktion] of Object.entries<unknown>({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
   const settings = () => config.voice.elevenLabsOutbound;
@@ -464,7 +462,7 @@ export function makeElevenLabsOutbound({
         store, config, settings, haltAnrufStartFest,
         finishWithoutProviderResult: beenden.finishWithoutProviderResult,
       }),
-    anrufBeauftragung: makeAnrufBeauftragung<Anrufstart>({
+    anrufBeauftragung: makeAnrufBeauftragung<GespeicherterAnruf>({
       store,
       konto: settings,
       nurErfunden: () => config.safety.fakeOriginate,

@@ -51,7 +51,7 @@ import { logInboundPath } from "../inbound-path.ts";
 import { beendeAnruf, endeUmAus } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { MeldeErledigt } from "../ende-anspruch.ts";
-import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
+import type { Abrechnungsspeicher, BeendeUndRechneAb, FinishCall, billThunk } from "../call-termination.ts";
 import type { Leitungsende, LeitungAuflegen } from "../leitung-auflegen.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
@@ -70,6 +70,7 @@ import {
 } from "../inbound-rueckfall.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
+import type { VorspannAblauf, Zugang } from "../vorspann-ablauf-typen.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { kommtVonEigenerVerbindung, kostenVonEigenerVerbindung } from "../elevenlabs-waehlt.ts";
 import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
@@ -86,24 +87,7 @@ type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
 type Diagnose = NonNullable<Parameters<typeof callFailureReason>[0]>["diagnostics"];
 
-type Anruf = Pick<
-  GespeicherterAnruf,
-  | "id"
-  | "tenantId"
-  | "to"
-  | "provider"
-  | "status"
-  | "language"
-  | "answeredAt"
-  | "startedAt"
-  | "elBoundAt"
-  | "maxDurationS"
-  | "minutenfaktor"
-  | "costProfile"
-  | "elFallbackAt"
-  | "elevenlabsConversationId"
-  | "streamToken"
->;
+type Anruf = GespeicherterAnruf;
 
 type AnrufOderLeer = Anruf | null | undefined;
 type AnrufTeil = Pick<Anruf, "tenantId" | "provider" | "language" | "costProfile" | "elFallbackAt">;
@@ -133,11 +117,10 @@ type NummernBeleg = NonNullable<Parameters<typeof inboundPfadEntscheidung>[0]["n
 
 type Kundenname = Pick<Kundenkontext, "ownerName">;
 
-interface Speicher extends Endespeicher {
+interface Speicher extends Endespeicher, Abrechnungsspeicher {
   leseCall: (callId: string) => Promise<AnrufOderLeer>;
-  leseCallUngebunden: (callId: string) => Promise<AnrufOderLeer>;
   anrufHierBewacht: (callId: string) => boolean;
-  tenantContext: (tenantId: string | undefined) => Kundenname | Promise<Kundenname>;
+  tenantContext: (tenantId: string) => Promise<Kundenname>;
   handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean>;
   tenantPrivateNumber: (tenantId: string) => Promise<GespeicherterKunde["privateNumber"]>;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => GespeicherterKunde["stripeAboZustand"] }>;
@@ -167,20 +150,18 @@ interface Bruecken {
 }
 
 interface Synthese {
-  synthesizeDirectiveAudio: (call: Anruf, directives: unknown[], eingangMs: unknown) => Promise<unknown[]>;
+  synthesizeDirectiveAudio: (call: Anruf, directives: Direktive[], eingangMs: number | undefined) => Promise<Direktive[]>;
 }
 
-interface VorspannAblauf {
-  behandle: (anfrage: { call: Anruf; ereignis: object; anElAdresse?: boolean; zugang: Zugang; meldeErledigt?: MeldeErledigt; endeUm?: string | undefined }) => Promise<unknown>;
+type Vorspannereignis = Parameters<VorspannAblauf["behandle"]>[0];
+
+interface Vorspannweg {
+  behandle: (anfrage: Omit<Vorspannereignis, "ereignis"> & { ereignis: Omit<Vorspannereignis["ereignis"], "wiedergabeStatus"> & { wiedergabeStatus?: unknown } }) => Promise<void> | undefined;
 }
 
-interface Zugang {
-  username: string;
-  password: string;
-}
-
-type Render = (directives: unknown[], provider: string | null | undefined) => string;
-type SendeXml = (res: Antwort, call: Anruf, directives: unknown[]) => Promise<void>;
+type Direktive = ReturnType<typeof elUebergabeDirektiven | typeof elFehlersatzDirektiven>[number] | ReturnType<typeof rejectD>;
+type Render = (directives: Direktive[], provider: string | null | undefined) => string;
+type SendeXml = (res: Antwort, call: Anruf, directives: Direktive[]) => Promise<void>;
 interface Aufruf {
   query: { callId?: unknown; quelle?: unknown; bein?: unknown };
   body: unknown;
@@ -198,9 +179,9 @@ interface VoiceDeps {
   directiveSynth: Synthese;
   render: Render;
   sendVoiceXml: SendeXml;
-  vorspannAblauf: VorspannAblauf;
+  vorspannAblauf: Vorspannweg;
   auflegen?: LeitungAuflegen | undefined;
-  finishCall: Parameters<typeof billThunk>[0];
+  finishCall: FinishCall;
   terminateAndBillCall: BeendeUndRechneAb;
   billThunk: typeof billThunk;
 }
@@ -253,7 +234,7 @@ interface RueckfallWeg {
   antworteNachFehler: (fall: { res: Antwort; call: AnrufOderLeer }, deps: VoiceDeps) => void | Promise<void>;
 }
 
-const RUNNING_DOCUMENT_UNTOUCHED: unknown[] = [];
+const RUNNING_DOCUMENT_UNTOUCHED: Direktive[] = [];
 
 function repeatDeliveryXml(call: AnrufTeil, deps: VoiceDeps): string | Promise<string> {
   if (inboundAbgewiesen(call)) return fehlersatzOhneAufloesungXml({ call }, deps);
@@ -755,9 +736,9 @@ interface VoiceRoutenParameter {
   audit: Protokoll;
   voiceRender: { render: Render };
   directiveSynth: Synthese;
-  ttsStore: { takeOnce: (token: string | undefined) => Promise<{ contentType: string; bytes: Buffer } | null | undefined> };
+  ttsStore: { takeOnce: (token: string) => Promise<{ contentType: string; bytes: Uint8Array } | null | undefined> };
   lifecycle: Lebenszyklus;
-  finishCall: Parameters<typeof billThunk>[0];
+  finishCall: FinishCall;
   webhookEvents: VoiceDeps["webhookEvents"];
   providerFromHeaders: (headers: Request["headers"]) => string | null | undefined;
   inboundSignatureVerifier: () => {
@@ -772,7 +753,7 @@ interface VoiceRoutenParameter {
   auflegen?: LeitungAuflegen | undefined;
   billThunk: typeof billThunk;
   inboundBridges: Bruecken;
-  vorspannAblauf: VorspannAblauf;
+  vorspannAblauf: Vorspannweg;
 }
 
 type EingangDeps = VoiceDeps & Pick<VoiceRoutenParameter, "audit" | "providerFromHeaders">;

@@ -1,3 +1,4 @@
+import type { CallLifecycle } from "./call-lifecycle.ts";
 import { uebernehmeOhneArmierung } from "./reattach.ts";
 import { MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imHintergrund, jetztMs, messeFristenRunde } from "../utils/eingang.ts";
@@ -13,7 +14,8 @@ const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
 const ABFRAGE_MINDEST_LEASE_MS = 15_000;
 
-type Anruf = Pick<GespeicherterAnruf, "id" | "status" | "direction" | "answeredAt">;
+type Beendbar = Parameters<CallLifecycle["terminateExpiredCall"]>[0];
+type Anruf = Beendbar & Pick<GespeicherterAnruf, "direction">;
 
 interface Treffer {
   callId: string;
@@ -24,7 +26,7 @@ interface Treffer {
 
 interface MinutenAbhaengigkeiten {
   erschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
-  beende: (call: Anruf) => Promise<unknown>;
+  beende: (call: Beendbar) => Promise<unknown>;
 }
 
 interface AbfrageAbhaengigkeiten {
@@ -36,7 +38,7 @@ interface UebergabeAbhaengigkeiten {
 }
 
 interface BeginnAbhaengigkeiten {
-  beende: (call: Anruf) => Promise<unknown>;
+  beende: (call: Beendbar) => Promise<unknown>;
 }
 
 interface VorspannAbhaengigkeiten {
@@ -53,7 +55,7 @@ interface FristenLaufAbhaengigkeiten {
     setzeUebergabeFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
     leereVorspannFrist: (frist: { callId: string; tenantId: string; frist: string | undefined }) => Promise<unknown>;
   };
-  beende: (call: Anruf) => Promise<unknown>;
+  beende: (call: Beendbar) => Promise<unknown>;
   minuten?: MinutenAbhaengigkeiten;
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
@@ -62,7 +64,7 @@ interface FristenLaufAbhaengigkeiten {
   auflegen?: () => Promise<unknown>;
   nachfragen?: () => Promise<unknown>;
   nachholen?: () => Promise<unknown>;
-  abgelaufeneHier?: () => Anruf[];
+  abgelaufeneHier?: () => Beendbar[];
   limitJeMandant: number;
   leaseMs: number;
 }
@@ -74,8 +76,8 @@ interface TaktErgebnis {
 }
 
 async function beendeAlle(
-  anrufe: Anruf[],
-  beende: (call: Anruf) => Promise<unknown>,
+  anrufe: Beendbar[],
+  beende: (call: Beendbar) => Promise<unknown>,
 ): Promise<{ beendet: number; offen: number }> {
   const ergebnisse = await Promise.all(
     anrufe.map(async (call) => {
@@ -138,7 +140,7 @@ export function makeFristenLauf({
   async function bearbeite(
     treffer: Treffer,
     faellig: (treffer: Treffer) => Promise<boolean>,
-    beendeAnruf: (call: Anruf) => Promise<unknown>,
+    beendeAnruf: (call: Beendbar) => Promise<unknown>,
   ): Promise<"beendet" | "offen" | "weg"> {
     const { callId, versuche } = treffer;
     try {

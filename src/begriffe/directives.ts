@@ -46,8 +46,8 @@ export interface DialSipDirective {
   username: string | undefined;
   password: string | undefined;
   callerId: string | null | undefined;
-  timeoutS: number | undefined;
-  timeLimitS: number | undefined;
+  timeoutS: number;
+  timeLimitS: number;
   statusCallbackUrl: string | undefined;
   answerOnBridge: boolean | undefined;
   ringbackAudioUrl: string | undefined;
@@ -100,8 +100,8 @@ export const dialSip = ({
   username?: string;
   password?: string;
   callerId?: string | null;
-  timeoutS?: number;
-  timeLimitS?: number;
+  timeoutS: number;
+  timeLimitS: number;
   statusCallbackUrl?: string;
   answerOnBridge?: boolean;
   ringbackAudioUrl?: string | undefined;

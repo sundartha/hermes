@@ -115,7 +115,7 @@ export function elUebergabeDirektiven({
   zugang: Zugang;
   publicUrl: string;
   begruessungslautUrl?: string | undefined;
-}): unknown[] {
+}): (ReturnType<typeof dialSip> | ReturnType<typeof redirect>)[] {
   return [
     dialSip({
       uri: elSipUri({ did, token: call.streamToken }),
@@ -132,6 +132,6 @@ export function elUebergabeDirektiven({
   ];
 }
 
-export function elFehlersatzDirektiven(fehlersatz: Parameters<typeof sayWithVoiceId>[0]): unknown[] {
+export function elFehlersatzDirektiven(fehlersatz: Parameters<typeof sayWithVoiceId>[0]): (ReturnType<typeof sayWithVoiceId> | ReturnType<typeof hangup>)[] {
   return [sayWithVoiceId(fehlersatz), hangup()];
 }

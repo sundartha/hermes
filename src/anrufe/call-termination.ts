@@ -1,4 +1,4 @@
-import { type BeendeterAnruf, type GespeicherterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { type GespeicherterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
@@ -8,7 +8,7 @@ type Call = Pick<GespeicherterAnruf, "id" | "tenantId" | "provider" | "callContr
 
 export type HangUp = ((beendet?: BeendetesErgebnis) => Promise<unknown>) | null | undefined;
 
-export type BeendetesErgebnis = BeendeterAnruf | null | undefined;
+export type BeendetesErgebnis = GespeicherterAnruf | null | undefined;
 
 export type EndeSchritt = () => BeendetesErgebnis | Promise<BeendetesErgebnis> | Promise<void>;
 
@@ -93,19 +93,21 @@ function abhebezeitVon(beendet: unknown): string | undefined {
   return typeof abgehoben === "string" ? abgehoben : undefined;
 }
 
-function mitAbhebezeit(zeile: unknown, beendet: unknown): unknown {
+export interface Abrechnungsspeicher {
+  leseCallUngebunden: (callId: string) => Promise<BeendetesErgebnis>;
+}
+
+export type FinishCall = (call: BeendetesErgebnis) => void | Promise<void>;
+
+function mitAbhebezeit(zeile: BeendetesErgebnis, beendet: unknown): BeendetesErgebnis {
   const abgehoben = abhebezeitVon(beendet);
   if (typeof zeile !== "object" || !zeile || !abgehoben || Reflect.get(zeile, "answeredAt")) return zeile;
   return { ...zeile, answeredAt: abgehoben };
 }
 
-export function billThunk(
-  finishCall: (call: unknown) => void | Promise<void>,
-  store: { leseCallUngebunden: (callId: string) => Promise<unknown> },
-  callId: string,
-): AbrechnungsSchritt {
+export function billThunk(finishCall: FinishCall, store: Abrechnungsspeicher, callId: string): AbrechnungsSchritt {
   return (beendet) => {
-    const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
+    const fertigMit = (gelesen: BeendetesErgebnis) => finishCall(mitAbhebezeit(gelesen, beendet));
     const lese = () => store.leseCallUngebunden(callId);
     return lese().catch(lese).then(fertigMit);
   };

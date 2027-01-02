@@ -25,16 +25,16 @@ const ATTACH_STATUS = { attachStatus: true };
 type Antwort = Awaited<ReturnType<typeof anfrage>>;
 type Ende = { stand: "unbekannt" } | { stand: "beendet"; endeUm: string };
 
-interface Wahl {
-  to: string;
-  from: string;
+export interface Wahl {
+  to: string | null;
+  from: string | null;
   connectionId?: string | undefined;
   webhookUrl?: string | undefined;
   timeLimitS?: number | undefined;
   commandId?: string | undefined;
   timeoutS?: number | undefined;
-  linkTo?: string | undefined;
-  customHeaders?: { name: string; value: string }[] | undefined;
+  linkTo?: string | null | undefined;
+  customHeaders?: { name: string; value: string | undefined }[] | undefined;
   sipAuthUsername?: string | undefined;
   sipAuthPassword?: string | undefined;
   sipTransportProtocol?: string | undefined;

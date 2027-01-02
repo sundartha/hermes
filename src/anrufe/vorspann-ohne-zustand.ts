@@ -3,6 +3,7 @@ import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { auflegenNachEnde, hangUpAction } from "./call-termination.ts";
+import type { Abrechnungsspeicher, FinishCall } from "./call-termination.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
@@ -14,15 +15,16 @@ type LogFehler = (schritt: string, callId: string, fehler: unknown) => void;
 
 interface Ereignis {
   ereignis?: string;
-  callControlId?: string;
+  callControlId?: string | null;
 }
 
 type Speicher = Endespeicher &
+  Abrechnungsspeicher &
   Anspruchsspeicher & {
     leseCallAusDatenbank: (callId: string) => Promise<Pick<GespeicherterAnruf, "status"> | null | undefined>;
   };
 
-type Abrechnung = Abschlusswege<unknown, Speicher>;
+type Abrechnung = Abschlusswege<FinishCall, Speicher>;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
   beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;

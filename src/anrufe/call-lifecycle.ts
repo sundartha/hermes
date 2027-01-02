@@ -6,7 +6,7 @@ import {
   CAP_FAILURE_REASON,
   ELEVENLABS_HOECHSTDAUER_S,
   MINUTEN_LESEN_FRIST_MS,
-  type AnrufZustand,
+  type AnrufBeendetZustand,
   type GespeicherterAnruf,
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
@@ -28,8 +28,9 @@ import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, elevenLabsHangUpAction, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
-import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
+import type { Abrechnungsspeicher, BeendeUndRechneAb, FinishCall, HangUp, billThunk } from "./call-termination.ts";
 import { inDatenbankBeendet } from "./reattach.ts";
+import type { reattachActiveCall } from "./reattach.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import { zeitenLautElevenLabs } from "./elevenlabs-waehlt.ts";
 import type { AnbieterGespraech } from "./elevenlabs-waehlt.ts";
@@ -69,6 +70,8 @@ type Call = Pick<
   | "elFallbackAt"
 >;
 
+type Fristanruf = Pick<Call, "id" | "tenantId" | "answeredAt">;
+
 interface FristEintrag {
   callId: string;
   tenantId: string;
@@ -77,51 +80,42 @@ interface FristEintrag {
 
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
-interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
+interface Store extends Endespeicher, Abrechnungsspeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
   bewachteAnrufe: () => Call[];
   leseCall: (callId: string) => Promise<Call | null | undefined>;
-  attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
+  attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<GespeicherterAnruf | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
 }
-
-type HangUp = (() => Promise<unknown>) | null | undefined;
 
 interface TerminateRequest {
   callId: string;
   providerCallSid: Call["twilioSid"];
-  status: AnrufZustand;
+  status: AnrufBeendetZustand;
   failureReason: string;
 }
 
 type TerminateActiveCall = (request: TerminateRequest) => Promise<void>;
-interface ReattachResult {
-  call?: Call | null;
-}
+type ReattachResult = Awaited<ReturnType<typeof reattachActiveCall>>;
 
 interface CallLifecycleDeps {
   store: Store;
   config: {
     billing: { minutenJeTarif: MinutenJeTarif };
   };
-  finishCall: unknown;
+  finishCall: FinishCall;
   auflegen: LeitungAuflegen;
-  terminateAndBillCall: (request: {
-    persistEnd: EndeSchritt;
-    hangUp: HangUp;
-    bill: AbrechnungsSchritt;
-    callId: string;
-  }) => Promise<void>;
+  terminateAndBillCall: BeendeUndRechneAb;
   hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: Call["twilioSid"]) => HangUp;
-  billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
+  billThunk: typeof billThunk;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   holeGespraech: (call: Call) => Promise<AnbieterGespraech | null>;
-  reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
+  reattachActiveCallCore: typeof reattachActiveCall;
   cappedEndedAtMs: (call: Call, endeMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
 }
 
-interface CallLifecycle {
-  armMaxDurationTimer: (call: Call, providerCallSid: Call["twilioSid"]) => void;
+export interface CallLifecycle {
+  armMaxDurationTimer: (call: Call, providerCallSid: Call["twilioSid"] | undefined) => void;
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   beendeNichtAbgehoben: (call: Call) => Promise<void>;
@@ -140,7 +134,7 @@ interface FristZiel {
   fehlerText: string;
 }
 
-function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: number): void {
+function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Fristanruf, ms: number): void {
   const faelligAt = new Date(jetztMs() + ms).toISOString();
   imHintergrund(
     () => schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt }),
@@ -258,7 +252,7 @@ export function makeCallLifecycle({
     }
   }
 
-  async function terminateCappedCall(callId: string, providerCallSid: Call["twilioSid"], status: AnrufZustand): Promise<void> {
+  async function terminateCappedCall(callId: string, providerCallSid: Call["twilioSid"], status: AnrufBeendetZustand): Promise<void> {
     await terminateActiveCall({ callId, providerCallSid, status, failureReason: CAP_FAILURE_REASON });
   }
 
@@ -278,7 +272,7 @@ export function makeCallLifecycle({
 
   async function beendeOhneAbhebemeldung(
     call: Call,
-    ende: { endstatus: AnrufZustand; fehlergrund: string | null; zeitpunkt: string; abgehobenUm?: string },
+    ende: { endstatus: AnrufBeendetZustand; fehlergrund: string | null; zeitpunkt: string; abgehobenUm?: string },
   ): Promise<void> {
     await beendeAnruf(
       { id: call.id },
@@ -304,13 +298,13 @@ export function makeCallLifecycle({
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 
-  function scheduleMaxDurationEnd(call: Call, providerCallSid: Call["twilioSid"], ms: number): void {
+  function scheduleMaxDurationEnd(call: Fristanruf, providerCallSid: Call["twilioSid"] | undefined, ms: number): void {
     const abgehobenMs = Date.parse(call.answeredAt ?? "");
     const bisFrist = Number.isFinite(abgehobenMs) ? Math.max(0, abgehobenMs + ms - jetztMs()) : ms;
     schreibeFrist({ schreibe: (frist) => store.setzeHoechstdauerFrist?.(frist), fehlerText: FRIST_FEHLER }, call, bisFrist);
   }
 
-  function armMaxDurationTimer(call: Call, providerCallSid: Call["twilioSid"]): void {
+  function armMaxDurationTimer(call: Call, providerCallSid: Call["twilioSid"] | undefined): void {
     if (!call.maxDurationS) return;
     scheduleMaxDurationEnd(call, providerCallSid, callMaxDurationMs(call));
   }

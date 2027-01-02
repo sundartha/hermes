@@ -23,8 +23,7 @@ export const WACHE_FELDER = [
 
 type WacheFeld = (typeof WACHE_FELDER)[number];
 type Quelle = Pick<GespeicherterAnruf, WacheFeld>;
-type Auszug = Partial<Record<WacheFeld, unknown>>;
-export type WacheEintrag = Auszug & Pick<GespeicherterAnruf, "id"> & { angelegtBestaetigt: boolean };
+export type WacheEintrag = Quelle & { angelegtBestaetigt: boolean };
 
 export interface WacheRegister {
   eintragen: (quelle: Quelle, angelegtBestaetigt: boolean) => void;
@@ -43,11 +42,12 @@ export interface WacheRegister {
   bewachte: () => WacheEintrag[];
 }
 
-function auszug(quelle: Quelle, felder: readonly WacheFeld[]): Auszug {
+function auszug(quelle: Quelle, felder: typeof WACHE_FELDER): Quelle;
+function auszug(quelle: Quelle, felder: typeof WACHE_FELDER): Partial<Record<WacheFeld, unknown>> {
   return Object.fromEntries(felder.map((feld) => [feld, quelle[feld]]));
 }
 
-function mitBestehendemAbheben(neu: Auszug, alt: Auszug | undefined): Auszug {
+function mitBestehendemAbheben(neu: Quelle, alt: Quelle | undefined): Quelle {
   return neu.answeredAt || !alt?.answeredAt ? neu : { ...neu, answeredAt: alt.answeredAt };
 }
 
