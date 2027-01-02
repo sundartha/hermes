@@ -10,8 +10,12 @@
 // `hidden`. Die Frage liegt nie ueber der Seite, sie steht immer in ihr:
 // - Erster Besuch: am Platz [data-consent-platz]. Auf der Startseite ist sie eine der
 //   Stimmen im Streifen unter Caesar, gestellt von Sokrates.
-// - Einstellungen aus dem Fuss ([data-consent-open]): sie klappen dort auf, wo diese
-//   Komponente steht (layouts/Rahmen.astro).
+// - Einstellungen aus dem Fuss ([data-consent-open]): sie klappen im Fuss am Platz
+//   [data-consent-fuss] auf (layouts/Rahmen.astro).
+// Die Frage steht schon im HTML an ihrem Platz, und scripts/gestaltung/cookie-frage.js zeigt
+// sie vor dem ersten Zeichnen. Sonst springt die Seite, sobald die Skripte geladen sind.
+// Neben ihr darf am Platz nichts anderes stehen, auch kein <script>: Die Regeln in start.css
+// fragen nach einem Kind ohne `hidden`. Deshalb laedt layouts/Rahmen.astro scripts/consent.js.
 // Ablehnen und Zustimmen sehen gleich aus.
 //
 // data-consent-log: Ziel des Einwilligungs-Protokolls (lib/routes.js). Absolut auf
@@ -29,7 +33,7 @@ const zeilen = [
 ];
 ---
 
-<div class="consent" data-consent-root data-prefs="0" data-form="fuss" data-consent-log={COOKIE_CONSENT_URL} hidden>
+<div class="consent" data-consent-root data-prefs="0" data-form="streifen" data-consent-log={COOKIE_CONSENT_URL} hidden>
   <section class="consent__card" aria-labelledby="consent-title" aria-describedby="consent-zitat" tabindex="-1">
     <h2 class="consent__title" id="consent-title" data-i18n="ckTitle">{t("ckTitle", "en")}</h2>
     <span class="consent__bild" aria-hidden="true">
@@ -67,8 +71,3 @@ const zeilen = [
     </div>
   </section>
 </div>
-
-<script>
-  // Hoisted: Astro buendelt es als externes, same-origin Modul (CSP-konform).
-  import "../../scripts/consent.js";
-</script>

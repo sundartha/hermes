@@ -1,3 +1,4 @@
+export const CONSENT_KEY = "hermes.consent";
 export const CONSENT_VERSION = 2;
 export const CONSENT_CATEGORIES = Object.freeze(["statistics", "marketing"]);
 export const MAX_LOG_ATTEMPTS = 5;
