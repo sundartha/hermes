@@ -37,9 +37,9 @@ export const BOOTSTRAP_HEAL = Object.freeze({
 
 interface BootstrapHealFall {
   activeNumberPresent: boolean;
-  numberPresent: boolean;
-  foreignTenantPresent: boolean;
-  callPresent: boolean;
+  numberPresent?: boolean;
+  foreignTenantPresent?: boolean;
+  callPresent?: boolean;
   e164: string;
   provider: string;
 }
@@ -119,7 +119,7 @@ export function unpricedModels(modelIds: string[], modelPricesUsd: object): stri
   return modelIds.filter((id) => !Object.hasOwn(modelPricesUsd, id));
 }
 
-export function unpricedPlanSlugs(slugs: string[], priceIdOf: (slug: string) => unknown): string[] {
+export function unpricedPlanSlugs(slugs: readonly string[], priceIdOf: (slug: string) => unknown): string[] {
   return slugs.filter((slug) => !priceIdOf(slug));
 }
 
@@ -204,7 +204,7 @@ export const KOSTEN_ALARM_FINDING = Object.freeze({
   NO_TARGET: "kosten_alarm_ohne_ziel",
 });
 
-export function kostenAlarmFindings({ billing, mail }: AlarmEingabe): Befund[] {
+export function kostenAlarmFindings({ billing, mail }: AlarmEingabe): (Befund & { code: string })[] {
   if (billing.betterstackAlertUrl || betreiberAlarmKanaele({ billing, mail }).length > 0)
     return [];
   return [{

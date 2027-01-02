@@ -26,7 +26,7 @@
       "zweck": "Baut den Dienst zusammen und startet ihn.",
       "quellen": [
         "src/server.js",
-        "src/boot.js",
+        "src/boot.ts",
         "src/abschalten.ts",
         "src/abschaltweiche.ts",
         "src/zeitsteuerung.ts",
@@ -356,7 +356,6 @@
     "^src/kundenkonto/geo/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
-    "src/boot.js",
     "src/server.js"
   ]
 }

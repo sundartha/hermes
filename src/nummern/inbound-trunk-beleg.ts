@@ -84,7 +84,6 @@ interface SweepConfig {
       sipUser: string | undefined;
       sipPassword: string | undefined;
       initWebhookToken: string | undefined;
-      scope: string;
     };
     elevenLabsOutbound: {
       apiKey?: unknown;

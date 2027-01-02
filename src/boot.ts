@@ -1,3 +1,4 @@
+import type { Express } from "express";
 import { z } from "zod";
 import {
   alarmEingangFindings,
@@ -22,9 +23,12 @@ import {
   platformAlertSenderFindings,
   elInboundAccessFindings,
   angekuendigterOriginFindings,
+  type config as hermesKonfiguration,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs, type Zeitplaner } from "./utils/eingang.ts";
+import type * as speicher from "./store/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.ts";
+import type { anrufdaten } from "./anrufdaten/eingang.ts";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import {
@@ -42,8 +46,8 @@ import {
   hasOpenInCallConsult,
 } from "./begriffe/eingang.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
-import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
-import { elevenlabsNummern, runNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
+import { probeMailBoot, starteLebenszeichen, type macheBetriebsdaten } from "./betrieb/eingang.ts";
+import { elevenlabsNummern, runNummerntausch, loeschtaktBefund, type nummerndaten } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.ts";
 import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, starteNummerntausch, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.ts";
@@ -58,9 +62,77 @@ const HEILUNG_WARTE_FRIST_MS = 30_000;
 const HEILUNG_WARTE_TAKT_MS = 100;
 const HEILUNG_UEBERSPRUNGEN_ZEILE = "[bootstrap-heal] uebersprungen: andere Instanz";
 
-const hasPrunedSomething = (removed) => Object.values(removed).some((count) => count > 0);
+type Konfiguration = typeof hermesKonfiguration;
+type Nummerndaten = typeof nummerndaten;
+type Anrufdaten = typeof anrufdaten;
+type Anruf = Awaited<ReturnType<Anrufdaten["aktiveAnrufeAlle"]>>[number];
+type Befunde = ReturnType<typeof sttProfileFindings>;
+type Absender = Awaited<ReturnType<typeof resolveBootstrapAlertSender>>;
+type Fristen = Parameters<typeof starteFristenTakt>[0];
+type Waechter = Parameters<typeof starteSweepTakt>[1];
+type Abschaltteile = Parameters<typeof makeGracefulShutdown>[0];
+type Nummerntausch = Parameters<typeof runNummerntausch>[0];
 
-async function runRetention(store, config) {
+interface Hintergrundteile {
+  config: Konfiguration;
+  provisioning: { reconcileOrphanedProvisioning: () => Promise<unknown> };
+  priceDriftWatch: { runBootProbe: () => Promise<unknown> };
+  nachbuchlauf: Waechter["nachbuchlauf"];
+  preislisteLauf: Parameters<typeof pruefePreislisteBeimStart>[0];
+  minutenverbrauch: Parameters<typeof pruefePreislisteBeimStart>[1];
+}
+
+interface Warteschlange {
+  startQueue: () => Promise<unknown>;
+  stopQueue: () => Promise<unknown>;
+}
+
+interface Abrechnungsende {
+  warteAufOffeneAbrechnungen: () => Promise<unknown>;
+}
+
+type Heilspeicher = Pick<Nummerndaten, "aktiveNummerVorhanden" | "nummernVorhanden" | "startBestand" | "bootstrapTenant"> &
+  Pick<typeof speicher, "mitStartSperre">;
+type Uebernahmespeicher = Pick<Anrufdaten, "uebernimmAnruf" | "aktiveAnrufeAlle" | "expireOpenConsults"> &
+  Pick<typeof speicher, "besitzLage">;
+type Startspeicher = Heilspeicher &
+  Uebernahmespeicher &
+  Pick<Nummerndaten, "aktiveNummerVon" | "plattformBindungenAbgleichen"> &
+  Pick<Anrufdaten, "pruneOldData" | "transkripteAufraeumen"> &
+  Pick<ReturnType<typeof macheBetriebsdaten>, "starteZustellungsLoeschtakt" | "kundenkennzahlenFesthalten"> &
+  Pick<typeof speicher, "starteInstanzTakt"> &
+  Pick<Waechter, "vorspannZustand"> &
+  Abschaltteile["store"] &
+  Fristen["store"] &
+  Nummerntausch["store"];
+
+interface Startteile extends Hintergrundteile {
+  app: Pick<Express, "listen">;
+  store: Startspeicher;
+  lifecycle: Fristen["lifecycle"];
+  provisioning: Hintergrundteile["provisioning"] & Waechter["provisioning"] & Warteschlange & Zeitplaner;
+  durableAudit: (aktion: string, anfrage: null, detail: string) => void;
+  outageWatch: Waechter["outageWatch"];
+  priceDriftWatch: Hintergrundteile["priceDriftWatch"] & Waechter["priceDriftWatch"];
+  anrufkostenLauf: Parameters<typeof starteAnrufkosten>[0];
+  nachholliste: { nachholen: Fristen["nachholen"] };
+  consultDelivery: { releaseOpenPolls: () => void };
+  elevenLabsOutbound: { abfrageDurchLauf: Fristen["abfrage"]["pollen"] };
+  vorspannAblauf: { beiFrist: Fristen["vorspann"]["bei"] };
+  auflegen: { takt: Fristen["auflegen"] };
+  leitungNachfrage: { takt: Fristen["nachfragen"] };
+  inboundBridges: { uebergabeDurchLauf: Fristen["uebergabe"]["umleiten"] };
+  inboundTrunkSweep: Parameters<typeof starteNummernpruefung>[0];
+  auditStore?: Nummerntausch["audit"];
+  abschaltweiche: NonNullable<Abschaltteile["abschaltweiche"]>;
+  abschluesse: NonNullable<Abschaltteile["abschluesse"]>;
+  zeitplaeneAnmelden?: (() => Promise<unknown>) | undefined;
+  abrechnungsverfolgung?: Abrechnungsende;
+}
+
+const hasPrunedSomething = (removed: Awaited<ReturnType<Anrufdaten["pruneOldData"]>>): boolean => Object.values(removed).some((count) => count > 0);
+
+async function runRetention(store: Pick<Anrufdaten, "pruneOldData">, config: Konfiguration): Promise<void> {
   const removed = await store.pruneOldData();
   if (!hasPrunedSomething(removed)) return;
   console.log(
@@ -70,7 +142,7 @@ async function runRetention(store, config) {
   );
 }
 
-function assertPricedModels(config) {
+function assertPricedModels(config: Konfiguration): void {
   const unpriced = unpricedModels([config.llm.llmModel, config.llm.briefingModel], config.llm.modelPricesUsd);
   if (!unpriced.length) return;
   console.error(
@@ -82,7 +154,7 @@ function assertPricedModels(config) {
   process.exit(1);
 }
 
-function assertPricedPlans(config) {
+function assertPricedPlans(config: Konfiguration): void {
   const unpriced = unpricedPlanSlugs(CATALOG_SLUGS, (slug) => priceIdForPlan(slug, config));
   if (!unpriced.length) return;
   console.error(
@@ -93,32 +165,32 @@ function assertPricedPlans(config) {
   process.exit(1);
 }
 
-function warnStaleModelPrices(config) {
+function warnStaleModelPrices(config: Konfiguration): void {
   for (const finding of stalePriceFindings(config.llm.modelPricesUsd, todayIsoDate()))
     console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
 
-function assertProviderRateInBand(config) {
+function assertProviderRateInBand(config: Konfiguration): void {
   abortOnFatal(providerRateOutOfBand(config.billing.providerToBucketRateMicro));
 }
 
-function assertSttProfile(config) {
+function assertSttProfile(config: Konfiguration): void {
   abortOnFatal(sttProfileFindings(config.voice.sttProfile));
 }
 
-function abortOnFatal(findings) {
+function abortOnFatal(findings: Befunde): void {
   const fatal = findings.find((finding) => finding.fatal);
   if (!fatal) return;
   console.error(`[boot] Start abgebrochen: ${fatal.message}`);
   process.exit(1);
 }
 
-function applyBootFindings(findings) {
+function applyBootFindings(findings: Befunde): void {
   abortOnFatal(findings);
   for (const finding of findings) console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
 
-function warnAlertChannelUnset(config) {
+function warnAlertChannelUnset(config: Konfiguration): void {
   const alertChannelConfig = alertChannelInputs({
     billing: config.billing,
     mail: config.mail,
@@ -127,7 +199,7 @@ function warnAlertChannelUnset(config) {
     console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
 
-function warnAlarmEingangUnset(config) {
+function warnAlarmEingangUnset(config: Konfiguration): void {
   for (const finding of alarmEingangFindings({
     betterstackAlertUrl: config.billing.betterstackAlertUrl,
     isProduction: config.server.isProduction,
@@ -136,14 +208,14 @@ function warnAlarmEingangUnset(config) {
     console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
 
-function warnKostenAlarmZielUnset(config, durableAudit) {
+function warnKostenAlarmZielUnset(config: Konfiguration, durableAudit: Startteile["durableAudit"]): void {
   const [finding] = kostenAlarmFindings({ billing: config.billing, mail: config.mail });
   if (!finding) return;
   console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
   durableAudit(finding.code, null, `kanaele=${ALARM_KANAL.KEINE}`);
 }
 
-function warnTurnBudgetOverrun(config) {
+function warnTurnBudgetOverrun(config: Konfiguration): void {
   const finding = turnBudgetOverrun({
     requestTimeoutMs: config.llm.llmRequestTimeoutMs,
     maxRetries: config.llm.llmMaxRetries,
@@ -158,7 +230,7 @@ function warnTurnBudgetOverrun(config) {
   );
 }
 
-function warnMissingProvisioningConnection(config) {
+function warnMissingProvisioningConnection(config: Konfiguration): void {
   if (!config.provisioning.provisioningEnabled || config.telephony.telnyxConnectionId) return;
   console.warn(
     "[boot] Konfig-Warnung: PROVISIONING_ENABLED=true ohne TELNYX_CONNECTION_ID - gekaufte Nummern " +
@@ -166,7 +238,7 @@ function warnMissingProvisioningConnection(config) {
   );
 }
 
-function warnTelnyxSignaturSchluessel(config) {
+function warnTelnyxSignaturSchluessel(config: Konfiguration): void {
   if (inboundSignatureVerifier().schluesselGueltig(config.telephony.telnyxPublicKey)) return;
   console.warn(
     "[boot] Konfig-Warnung: TELNYX_PUBLIC_KEY ist leer oder kein Ed25519-Schluessel - jede " +
@@ -174,7 +246,7 @@ function warnTelnyxSignaturSchluessel(config) {
   );
 }
 
-function warnApiSchluesselLeer(config) {
+function warnApiSchluesselLeer(config: Konfiguration): void {
   const schluessel = {
     TELNYX_API_KEY: config.telephony.telnyxApiKey,
     ELEVENLABS_API_KEY: config.voice.elevenLabsOutbound.apiKey,
@@ -185,7 +257,7 @@ function warnApiSchluesselLeer(config) {
   }
 }
 
-function warnTrunkZugangLeer(config) {
+function warnTrunkZugangLeer(config: Konfiguration): void {
   const zugang = {
     TELNYX_SIP_TRUNK_USERNAME: config.voice.elevenLabsOutbound.trunkBenutzer,
     TELNYX_SIP_TRUNK_PASSWORD: config.voice.elevenLabsOutbound.trunkPasswort,
@@ -196,7 +268,7 @@ function warnTrunkZugangLeer(config) {
   }
 }
 
-function meldeElNummernregistrierung(config) {
+function meldeElNummernregistrierung(config: Konfiguration): void {
   if (!elevenlabsNummern().sipRegistrarWennAktiv(config)) {
     console.warn(
       "[boot] Konfig-Warnung: ElevenLabs-Nummernregistrierung NICHT eingehaengt " +
@@ -208,7 +280,7 @@ function meldeElNummernregistrierung(config) {
   console.log("[boot] ElevenLabs-Nummernregistrierung: eingehaengt (neue DIDs werden registriert)");
 }
 
-function assertLatentCostPaths(config) {
+function assertLatentCostPaths(config: Konfiguration): void {
   const elInboundPflichtTraeger = pflichtTraegerFuerProfil(KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   applyBootFindings(
     latentCostPathFindings({
@@ -218,11 +290,11 @@ function assertLatentCostPaths(config) {
   );
 }
 
-function assertElInboundAccess(config) {
+function assertElInboundAccess(config: Konfiguration): void {
   applyBootFindings(elInboundAccessFindings(config.voice.elevenLabsInbound));
 }
 
-function assertAngekuendigterOrigin(config) {
+function assertAngekuendigterOrigin(config: Konfiguration): void {
   applyBootFindings(
     angekuendigterOriginFindings({
       publicUrl: config.server.publicUrl,
@@ -233,7 +305,11 @@ function assertAngekuendigterOrigin(config) {
   );
 }
 
-async function assertBootGates(config, store, durableAudit) {
+async function assertBootGates(
+  config: Konfiguration,
+  store: Pick<Nummerndaten, "aktiveNummerVorhanden">,
+  durableAudit: Startteile["durableAudit"],
+): Promise<void> {
   const ok = assertConfig();
   if (!ok) {
     console.error("[boot] Start abgebrochen: Safety-/Pflicht-Konfiguration ungueltig (siehe oben).");
@@ -280,7 +356,7 @@ async function assertBootGates(config, store, durableAudit) {
   meldeElNummernregistrierung(config);
 }
 
-function assertLoeschtakt(config) {
+function assertLoeschtakt(config: Konfiguration): void {
   const taktBefund = loeschtaktBefund(config);
   if (taktBefund) {
     console.error(`[boot] ${taktBefund} Kein Start.`);
@@ -288,7 +364,7 @@ function assertLoeschtakt(config) {
   }
 }
 
-export function inboundSprechpfadBannerLine(voice) {
+export function inboundSprechpfadBannerLine(voice: Pick<Konfiguration["voice"], "elevenLabsPlayTts">): string {
   return probeLine(
     "Inbound-Sprechpfad",
     `${armedInboundSprechpfad(voice.elevenLabsPlayTts)} (ELEVENLABS_PLAY_TTS_ENABLED=${String(voice.elevenLabsPlayTts.enabled)})`,
@@ -297,23 +373,23 @@ export function inboundSprechpfadBannerLine(voice) {
   );
 }
 
-export function inCallConsultBannerLine(tenancy) {
+export function inCallConsultBannerLine(tenancy: Pick<Konfiguration["tenancy"], "inCallConsultEnabled">): string {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
 }
 
-function envState(envKey, value, active) {
+function envState(envKey: string, value: boolean, active: boolean): string {
   return `${active ? "AKTIV" : "aus"} (${envKey}=${String(value)})`;
 }
 
-function envFlagState(envKey, on) {
+function envFlagState(envKey: string, on: boolean): string {
   return envState(envKey, on, on);
 }
 
-function probeLine(label, state, remainingConditions) {
+function probeLine(label: string, state: string, remainingConditions: string): string {
   return `${label}: ${state} - ${remainingConditions}`;
 }
 
-function precallBriefingProbeLine(tenancy) {
+function precallBriefingProbeLine(tenancy: Konfiguration["tenancy"]): string {
   return probeLine(
     "Vorab-Briefing",
     envFlagState("PRECALL_BRIEFING_ENABLED", tenancy.precallBriefingEnabled),
@@ -321,7 +397,7 @@ function precallBriefingProbeLine(tenancy) {
   );
 }
 
-function researchProbeLine(research) {
+function researchProbeLine(research: Konfiguration["research"]): string {
   return probeLine(
     "Vorab-Recherche",
     envFlagState("RESEARCH_ENABLED", research.researchEnabled),
@@ -329,11 +405,11 @@ function researchProbeLine(research) {
   );
 }
 
-function lookupProbeLine(research) {
+function lookupProbeLine(research: Konfiguration["research"]): string {
   return `In-Call-Nachschlag: ${research.exaApiKey ? "AKTIV (EXA_API_KEY gesetzt)" : "aus (EXA_API_KEY fehlt)"}`;
 }
 
-function consultProbeLine(tenancy) {
+function consultProbeLine(tenancy: Konfiguration["tenancy"]): string {
   return probeLine(
     "Consult-Kanal",
     envFlagState("CONSULT_ENABLED", tenancy.consultEnabled),
@@ -341,7 +417,7 @@ function consultProbeLine(tenancy) {
   );
 }
 
-export function capabilityProbeLines({ tenancy, research }) {
+export function capabilityProbeLines({ tenancy, research }: Pick<Konfiguration, "tenancy" | "research">): string[] {
   return [
     precallBriefingProbeLine(tenancy),
     researchProbeLine(research),
@@ -352,8 +428,8 @@ export function capabilityProbeLines({ tenancy, research }) {
 
 const NO_NEXT_SCHEDULE_LABEL = "keine";
 
-export function modelPriceScheduleBannerLine(llm) {
-  const label = (modelId) => {
+export function modelPriceScheduleBannerLine(llm: Pick<Konfiguration["llm"], "modelPricesUsd" | "llmModel" | "briefingModel">): string {
+  const label = (modelId: string): string => {
     const price = llm.modelPricesUsd[modelId];
     if (!price) throw new Error(`Modell ohne Preis: ${modelId}`);
     if (price.validFrom === null) return `${modelId} aus ${price.source}`;
@@ -362,11 +438,11 @@ export function modelPriceScheduleBannerLine(llm) {
   return `Preisstaffeln: LLM_MODEL=${label(llm.llmModel)} | PRECALL_BRIEFING_MODEL=${label(llm.briefingModel)}`;
 }
 
-function publicUrlOrHint(server) {
+function publicUrlOrHint(server: Konfiguration["server"]): string {
   return server.publicUrl || "PUBLIC_URL fehlt!";
 }
 
-function logBootBanner(config, port) {
+function logBootBanner(config: Konfiguration, port: number): void {
   console.log(`  [boot] deployed commit=${config.server.deployedCommit}`);
   console.log(`  [boot] configHash=${configFingerprint(config)}`);
   console.log(`\n  Hermes Gateway laeuft auf ${gatewayUrlForPort(port)}`);
@@ -392,7 +468,7 @@ function logBootBanner(config, port) {
   console.log(`  ${modelPriceScheduleBannerLine(config.llm)}`);
 }
 
-async function heileUnterSperre({ config, store }) {
+async function heileUnterSperre({ config, store }: { config: Konfiguration; store: Heilspeicher }): Promise<boolean> {
   if (await store.nummernVorhanden()) return false;
   await store.bootstrapTenant(
     normNum(config.provisioning.bootstrapE164),
@@ -411,17 +487,19 @@ async function heileUnterSperre({ config, store }) {
   return true;
 }
 
-async function warteAufHeilungDerAnderenInstanz(store, sperreBelegt) {
+async function warteAufHeilungDerAnderenInstanz(store: Heilspeicher, sperreBelegt: boolean): Promise<void> {
   const frist = jetztMs() + HEILUNG_WARTE_FRIST_MS;
   while (sperreBelegt && !(await store.nummernVorhanden()) && jetztMs() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
 }
 
-async function startLage(store) {
+async function startLage(
+  store: Heilspeicher,
+): Promise<{ activeNumberPresent: boolean } & Partial<Awaited<ReturnType<Heilspeicher["startBestand"]>>>> {
   if (await store.aktiveNummerVorhanden()) return { activeNumberPresent: true };
   return { activeNumberPresent: false, ...(await store.startBestand()) };
 }
 
-export async function healBootstrapStore({ config, store }) {
+export async function healBootstrapStore({ config, store }: { config: Konfiguration; store: Heilspeicher }): Promise<string> {
   const decision = bootstrapHealDecision({
     ...(await startLage(store)),
     e164: config.provisioning.bootstrapE164,
@@ -454,12 +532,15 @@ export async function healBootstrapStore({ config, store }) {
   return decision;
 }
 
-function anbieterOderStandard(alertSender) {
+function anbieterOderStandard(alertSender: Absender): string {
   if (!alertSender?.provider) return DEFAULT_PROVIDER;
   return alertSender.provider;
 }
 
-export function derivePlatformNumberBindings({ store, alertSender }) {
+export function derivePlatformNumberBindings({ store, alertSender }: {
+  store: Pick<Nummerndaten, "plattformBindungenAbgleichen">;
+  alertSender: Absender;
+}): ReturnType<Nummerndaten["plattformBindungenAbgleichen"]> {
   const e164 = alertSender?.e164 ?? "";
   const provider = anbieterOderStandard(alertSender);
   return store.plattformBindungenAbgleichen([
@@ -478,7 +559,7 @@ export function derivePlatformNumberBindings({ store, alertSender }) {
   ]);
 }
 
-async function uebernimmAnrufVonAusgefallenem(store, call) {
+async function uebernimmAnrufVonAusgefallenem(store: Uebernahmespeicher, call: Anruf): Promise<boolean> {
   try {
     return await store.uebernimmAnruf({ callId: call.id, tenantId: call.tenantId, alt: call.instanz });
   } catch (err) {
@@ -487,7 +568,7 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
   }
 }
 
-async function expireOrphanedConsults(store) {
+async function expireOrphanedConsults(store: Uebernahmespeicher): Promise<void> {
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>
@@ -495,7 +576,7 @@ async function expireOrphanedConsults(store) {
       call.instanz !== lage.eigene &&
       !arbeitGehoertLebenderFremder(call.instanz, lage),
   );
-  const uebernommen = [];
+  const uebernommen: Anruf[] = [];
   for (const call of fremde) if (await uebernimmAnrufVonAusgefallenem(store, call)) uebernommen.push(call);
   const orphaned = uebernommen.filter(hasOpenInCallConsult);
   if (!orphaned.length) return;
@@ -503,13 +584,13 @@ async function expireOrphanedConsults(store) {
   console.log(`[boot] verwaiste Rueckfragen geschlossen: ${String(orphaned.length)} Anrufe`);
 }
 
-const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => async () => {
+const stoppeQueueMitAbrechnungen = (provisioning: Warteschlange, abrechnungsverfolgung: Abrechnungsende) => async (): Promise<unknown> => {
   const gestoppt = await provisioning.stopQueue();
   await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
   return gestoppt;
 };
 
-async function starteWarteschlange(provisioning) {
+async function starteWarteschlange(provisioning: Warteschlange): Promise<void> {
   try {
     await provisioning.startQueue();
   } catch (err) {
@@ -518,13 +599,13 @@ async function starteWarteschlange(provisioning) {
   }
 }
 
-const meldeStartlaufFehler = (kennzeichen) => (fehler) => {
+const meldeStartlaufFehler = (kennzeichen: string) => (fehler: unknown): void => {
   console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
 };
 
-const fehlerMarke = (fehler) => Reflect.get(Object(fehler), "code") ?? Reflect.get(Object(fehler), "name") ?? "unbekannt";
+const fehlerMarke = (fehler: unknown): unknown => Reflect.get(Object(fehler), "code") ?? Reflect.get(Object(fehler), "name") ?? "unbekannt";
 
-function starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch }) {
+function starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch }: Hintergrundteile): void {
   imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
   imHintergrund(() => probeMailBoot(config), (fehler) => {
     console.error("[mail] Sonde unerwartet gescheitert", fehlerMarke(fehler));
@@ -560,7 +641,7 @@ export async function bootServer({
   abschaltweiche, abschluesse,
   zeitplaeneAnmelden,
   abrechnungsverfolgung,
-}) {
+}: Startteile): Promise<void> {
   if (!abrechnungsverfolgung) throw new Error("bootServer: abrechnungsverfolgung (aus start) fehlt");
   await healBootstrapStore({ config, store });
   const alertSender = await resolveBootstrapAlertSender(store);
@@ -618,7 +699,7 @@ export async function bootServer({
     logBootBanner(config, port);
     starteHintergrundlaeufe({ config, provisioning, priceDriftWatch, nachbuchlauf, preislisteLauf, minutenverbrauch });
   });
-  const beendeBeiFehlerBeimBelegen = (err) => {
+  const beendeBeiFehlerBeimBelegen = (err: Error): void => {
     console.error(`[boot] Port ${String(config.server.port)} nicht belegbar - fail-closed, kein Start: ${fehlerText(err)}`);
     process.exit(1);
   };
@@ -634,7 +715,7 @@ export async function bootServer({
     abschluesse,
     instanzTakt,
   });
-  const schalteAb = (signal) => {
+  const schalteAb = (signal: string): void => {
     imHintergrund(() => gracefulShutdown(signal), (fehler) => {
       console.error("[shutdown] Abschalten fehlgeschlagen:", fehlerText(fehler));
     });
