@@ -67,4 +67,20 @@ export function isOnLogo(wing) {
   return Math.hypot(here.left - logo.left, here.top - logo.top) < logoPlace.height;
 }
 
-export const WING_FUNCTIONS = [opacityOf, logoWing, assistantName, letteringOf, sitsBesideName, lettersUnderWing, isInSight, fixedWingsInSight, middleOf, isOnLogo];
+export function atEndOfEachFrame(look) {
+  const begin = () => {
+    const probe = document.createElement("i");
+    probe.style.cssText = "position: fixed; visibility: hidden; height: 1px; width: 1px";
+    document.documentElement.append(probe);
+    new ResizeObserver(look).observe(probe);
+    const nextFrame = () => {
+      requestAnimationFrame(nextFrame);
+      probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+    };
+    nextFrame();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin, { once: true });
+  else begin();
+}
+
+export const WING_FUNCTIONS = [opacityOf, logoWing, assistantName, letteringOf, sitsBesideName, lettersUnderWing, isInSight, fixedWingsInSight, middleOf, isOnLogo, atEndOfEachFrame];

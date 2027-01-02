@@ -96,7 +96,6 @@
     "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "querVon": 0.34, "querBis": 0.82, "tiefBis": 0.42, "hoechstensAnheben": 0.9, "bogen": 0.4, "kleiner": 0.4 }
   },
   "flug": {
-    "maxDt": 0.05,
     "nachlauf": 14,
     "traegheit": 8,
     "tempoMax": 1600,

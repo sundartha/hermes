@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { warteAufErgebnis } from "../../../test/gemeinsam/instanz-ausgabe.js";
 
 const DATA_REQUESTS = Object.freeze(["XHR", "Fetch"]);
+const SMOOTH_FRAME_MS = 16;
 
-function installClock(start) {
+function installClock(start, frameMs) {
   if (window !== window.top) return;
-  const FRAME_MS = 16;
   const FIRST_OWN_ID = 1_000_000_000;
   const RealDate = Date;
   const real = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), requestAnimationFrame: window.requestAnimationFrame.bind(window), fetch: window.fetch.bind(window) };
@@ -47,7 +47,7 @@ function installClock(start) {
     const every = Math.max(1, wholeMs(ms));
     return wait({ due: now + every, every, run: () => callback(...given) });
   };
-  window.requestAnimationFrame = (callback) => wait({ due: now - (now % FRAME_MS) + FRAME_MS, run: () => callback(sinceLoad()) });
+  window.requestAnimationFrame = (callback) => wait({ due: now - (now % frameMs) + frameMs, run: () => callback(sinceLoad()) });
   window.clearTimeout = forget;
   window.clearInterval = forget;
   window.cancelAnimationFrame = (id) => { waiting.delete(id); };
@@ -185,13 +185,13 @@ export function browserClock({ send, loads, onFinalPage, requests }) {
 
   const assertStopped = () => assert.notEqual(target, null, "Die Uhr des Browsers läuft noch: zuerst uhr.anhalten() aufrufen, vor open()");
 
-  async function anhalten() {
+  async function anhalten({ frameMs = SMOOTH_FRAME_MS } = {}) {
     if (target !== null) return;
     assert.equal(loads(), 0, "Die Seite ist schon geladen und läuft in echter Zeit: uhr.anhalten() muss vor open() stehen");
     target = Date.now();
     await send("Network.enable");
     for (const { identifier } of pageScripts) await removeScript(identifier);
-    await addScript(`(${installClock})(${target});`);
+    await addScript(`(${installClock})(${target}, ${frameMs});`);
     for (const { source } of pageScripts) await addScript(source);
   }
 
