@@ -363,7 +363,7 @@ core.
 ## Table B - tool count and exact name set per configuration
 
 The counts are **measured on the real wire** (HTTP `/mcp` and the stdio child process
-`src/mcp-server.js`), not derived from Table A by hand.
+`src/mcp-server.ts`), not derived from Table A by hand.
 
 | K | transport | identity/profile | switches | count |
 |---|---|---|---|---|
@@ -372,7 +372,7 @@ The counts are **measured on the real wire** (HTTP `/mcp` and the stdio child pr
 | K3 | HTTP (OAuth) | Account without a stored profile (`src/begriffe/profil.ts#DEFAULT_PROFILE`) | Consult on | 10 |
 | K4 | HTTP (OAuth) | Account with the paid-plan profile (`planProfileFor("starter")`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE`, `#planProfileFor`) | Consult on | 12 |
 | K5 | HTTP (OAuth) | Account with the same paid-plan profile | Consult off | 10 |
-| K6 | stdio (`src/mcp-server.js`) | no account (defaults `consultAllowed = false`, `src/mcp/mcp-tools.ts#registerTools`) | not applicable (stdio never registers the consult tools) | 10 |
+| K6 | stdio (`src/mcp-server.ts`) | no account (defaults `consultAllowed = false`, `src/mcp/mcp-tools.ts#registerTools`) | not applicable (stdio never registers the consult tools) | 10 |
 
 The count still depends on exactly one thing: whether the consult channel is available.
 K1 and K4 both have it and both count 12; K2, K3, K5 and K6 all lack it and all count 10 -
@@ -406,11 +406,11 @@ with - it is not a fixed catalog:
 - Every account without the consult channel available - no stored profile, a paid plan with
   consult switched off, or the bootstrap owner with consult switched off - reaches 10.
 - The stdio entry point (Claude Desktop, or any local MCP client that launches
-  `src/mcp-server.js`) never registers the two consult tools and so always reaches 10. The
+  `src/mcp-server.ts`) never registers the two consult tools and so always reaches 10. The
   reasons in the code: stdio has no client model that polls (`src/mcp/mcp-tools.ts#registerTools`), the
   process calls `registerTools()` without `consultAllowed` (default `false`), and it has no
   store from which an account's consult permission could be resolved
-  (`src/mcp-server.js#STDIO_CONSULT_LOOP`).
+  (`src/mcp-server.ts#STDIO_CONSULT_LOOP`).
 
 The **live values of the platform switches** (`CONSULT_ENABLED`, `ASSISTANT_CONTEXT_ENABLED`)
 are maintained in the hosting dashboard and are **not** recorded in this document - the

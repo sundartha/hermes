@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import "./process-guards.js";
+import "./process-guards.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { erzeugeTexte, makeSpeicherTexteErzeugt } from "./anrufe/eingang.ts";

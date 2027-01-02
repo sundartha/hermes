@@ -221,14 +221,14 @@ export function makeFristenLauf({
   };
 }
 
-interface Uhr<Takt extends { unref: () => unknown }> {
-  setzeTakt: (aufgabe: () => void, ms: number) => Takt;
-  loescheTakt: (takt: Takt) => void;
+interface Uhr {
+  setzeTakt: (aufgabe: () => void, ms: number) => NodeJS.Timeout;
+  loescheTakt: (takt: NodeJS.Timeout) => void;
 }
 
-interface FristenTaktAbhaengigkeiten<Takt extends { unref: () => unknown }> extends FristenLaufAbhaengigkeiten {
+interface FristenTaktAbhaengigkeiten extends FristenLaufAbhaengigkeiten {
   taktMs: number;
-  uhr: Uhr<Takt>;
+  uhr: Uhr;
 }
 
 const losgeloest = (name: string, takt: () => Promise<unknown>) => (): Promise<void> => {
@@ -265,11 +265,11 @@ async function alleRunden(lauf: {
   if (fehler.length > 0) throw fehler[fehler.length - 1];
 }
 
-export function starteFristenTakt<Takt extends { unref: () => unknown }>({
+export function starteFristenTakt({
   taktMs,
   uhr,
   ...abhaengigkeiten
-}: FristenTaktAbhaengigkeiten<Takt>): { stoppen: () => void } {
+}: FristenTaktAbhaengigkeiten): { stoppen: () => void } {
   const lauf = makeFristenLauf(abhaengigkeiten);
   let laeuft = false;
   const takt = uhr.setzeTakt(() => {

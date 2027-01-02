@@ -1,4 +1,4 @@
-import "./process-guards.js";
+import "./process-guards.ts";
 import { config, fristenEinstellungen } from "./config.ts";
 import { anrufedaten, beendeAnruf, erzeugeTexte, macheAnrufAnspruch, macheAnrufende } from "./anrufe/eingang.ts";
 import * as speicher from "./store/eingang.ts";
@@ -68,9 +68,9 @@ import {
   rueckfragedaten,
 } from "./consult/eingang.ts";
 import { buildApp } from "./app.js";
-import { makeAbschaltweiche } from "./abschaltweiche.js";
+import { makeAbschaltweiche } from "./abschaltweiche.ts";
 import { bootServer } from "./boot.js";
-import { zaehleAbschluesse } from "./abschalten.js";
+import { zaehleAbschluesse } from "./abschalten.ts";
 
 await speicher.oeffneSpeicher();
 const betriebsdaten = macheBetriebsdaten({

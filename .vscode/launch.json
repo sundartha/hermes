@@ -11,10 +11,10 @@
       "console": "integratedTerminal"
     },
     {
-      "name": "MCP-Server (src/mcp-server.js)",
+      "name": "MCP-Server (src/mcp-server.ts)",
       "type": "node",
       "request": "launch",
-      "program": "${workspaceFolder}/src/mcp-server.js",
+      "program": "${workspaceFolder}/src/mcp-server.ts",
       "envFile": "${workspaceFolder}/.env",
       "skipFiles": ["<node_internals>/**"],
       "console": "integratedTerminal"

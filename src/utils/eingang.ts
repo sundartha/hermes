@@ -1,6 +1,6 @@
-export { HERMES_ICON_DATA_URI, HERMES_ICON_SIZE } from "./brand-icon-data.js";
+export { HERMES_ICON_DATA_URI, HERMES_ICON_SIZE } from "./brand-icon-data.ts";
 export { makeChainMutex, makeKeyedChainMutex } from "./chain-mutex.ts";
-export { configFingerprint } from "./config-fingerprint.js";
+export { configFingerprint } from "./config-fingerprint.ts";
 export { DATENBANKZAHL } from "./datenbankzahl.ts";
 export {
   RATE_LIMIT_BODY,
