@@ -25,7 +25,7 @@
       "baustein": "start",
       "zweck": "Baut den Dienst zusammen und startet ihn.",
       "quellen": [
-        "src/server.js",
+        "src/server.ts",
         "src/boot.ts",
         "src/abschalten.ts",
         "src/abschaltweiche.ts",
@@ -355,7 +355,5 @@
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
     "^src/kundenkonto/geo/registry\\.[jt]s$"
   ],
-  "javascriptBestand": [
-    "src/server.js"
-  ]
+  "javascriptBestand": []
 }

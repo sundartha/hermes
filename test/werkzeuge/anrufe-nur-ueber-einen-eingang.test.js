@@ -23,7 +23,7 @@ const TORE_VOR_DEM_ANRUF = "src/anrufe/outbound-gates.ts";
 const FRISTEN_LAUF = "src/anrufe/fristen-lauf.ts";
 const AUSFALL_WAECHTER = "src/anrufe/outage-report.ts";
 const PREISDRIFT_WACHE = "src/billing/price-drift-watch.ts";
-const SERVER = "src/server.js";
+const SERVER = "src/server.ts";
 
 const wortMeldungen = regelMeldungen("hermes/wort-nur-in");
 
@@ -87,12 +87,12 @@ test("Anrufe-Eingang: importiert ein Test die Sperren vor dem Anruf direkt statt
   assert.deepEqual(verstoesse, ["tests-nur-ueber-eingaenge: test/anrufe/direkt.test.js"]);
 });
 
-test("Anrufe-Eingang: importiert src/server.js den Ausfallwächter, ist die Architekturprüfung grün", ZEITGRENZE, async (t) => {
+test("Anrufe-Eingang: importiert src/server.ts den Ausfallwächter, ist die Architekturprüfung grün", ZEITGRENZE, async (t) => {
   const verstoesse = await architekturVerstoesse(t, { ...WAECHTER, [SERVER]: `import "./anrufe/outage-report.ts";\n${PREISDRIFT_IMPORT}` });
   assert.deepEqual(verstoesse, []);
 });
 
-test("Anrufe-Eingang: fehlt in src/server.js der Import des Ausfallwächters, ist die Architekturprüfung rot", ZEITGRENZE, async (t) => {
+test("Anrufe-Eingang: fehlt in src/server.ts der Import des Ausfallwächters, ist die Architekturprüfung rot", ZEITGRENZE, async (t) => {
   const verstoesse = await architekturVerstoesse(t, { ...WAECHTER, [SERVER]: PREISDRIFT_IMPORT });
   assert.deepEqual(verstoesse, [`server-baut-ausfall-meldung: ${SERVER}`], `ohne ${AUSFALL_WAECHTER} meldet der laufende Dienst keine Ausfälle`);
 });

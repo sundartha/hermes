@@ -26,7 +26,7 @@ echo "Tunnel aktiv: $URL"
 node scripts/set-public-url.js "$URL" || { read -r; exit 1; }
 echo "! Telnyx-TeXML-App voice_url auf $URL/voice/incoming stellen (Portal), sonst klingelt nichts."
 
-pkill -f "node src/server.js" 2>/dev/null; sleep 1
+pkill -f "node src/server.ts" 2>/dev/null; sleep 1
 nohup npm start > /tmp/vodafone-agent.log 2>&1 &
 sleep 3
 curl -s --max-time 3 localhost:3000/api/state >/dev/null || { echo "FEHLER: Server startet nicht (siehe /tmp/vodafone-agent.log)"; read -r; exit 1; }

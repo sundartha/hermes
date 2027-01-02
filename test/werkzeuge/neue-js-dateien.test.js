@@ -9,7 +9,6 @@ import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const KARTE = "tools/bausteine.json";
 const NEUE_DATEI = "src/betrieb/routen/neue-probe.js";
-const JS = /\.js$/;
 
 function roh() {
   return JSON.parse(readFileSync(join(WURZEL, KARTE), "utf8"));
@@ -40,11 +39,4 @@ test("ein Listeneintrag ohne Datei lässt die Prüfung rot werden und sagt, dass
   assert.equal(javascript.length, 1);
   assert.ok(javascript[0].includes(verwaist));
   assert.match(javascript[0], /aus der Liste streichen/);
-});
-
-test("eine aus der Liste gestrichene und nach .ts umbenannte Datei lässt die Prüfung grün", () => {
-  const umbenannt = "src/server.js";
-  const karte = { ...roh(), javascriptBestand: roh().javascriptBestand.filter((pfad) => pfad !== umbenannt) };
-  const dateien = quelldateien().map((pfad) => (pfad === umbenannt ? umbenannt.replace(JS, ".ts") : pfad));
-  assert.deepEqual(pruefe(karte, dateien).javascript, []);
 });
