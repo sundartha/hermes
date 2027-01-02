@@ -4,7 +4,7 @@ import { config } from "../../src/config.ts";
 import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/eingang.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,

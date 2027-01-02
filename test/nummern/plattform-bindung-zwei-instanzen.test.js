@@ -11,7 +11,7 @@ import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { runNummerntausch, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 
 const KUNDE = "t_pnu_kunde";

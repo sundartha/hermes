@@ -4,12 +4,12 @@ import { schlafe } from "../utils/eingang.ts";
 
 interface Store {
   aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
-  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string) => Promise<string>;
+  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string>;
   setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 
 interface Billing {
-  createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string }>;
+  createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string | undefined }>;
 }
 
 const defaultSleep = (ms: number) => schlafe(ms);

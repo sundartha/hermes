@@ -1,5 +1,5 @@
 import express from "express";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";

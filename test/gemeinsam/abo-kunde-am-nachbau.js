@@ -159,7 +159,7 @@ const ladeHermes = (nachbau) =>
   importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
-    () => import("../../src/wiring/web-login.js"),
+    () => import("../../src/wiring/web-login.ts"),
     () => import("../../src/kundenkonto/eingang.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { selectMailer } from "../../src/wiring/web-login.js";
+import { selectMailer } from "../../src/wiring/web-login.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const VERSENDER = {

@@ -5,7 +5,7 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore } from "../pg-helpers.js";

@@ -278,7 +278,7 @@ export const KOSTENARTEN = Object.freeze({
   [KOSTENART.MAIL_ZUSAMMENFASSUNG]: {
     quelle:
       "Anbieterdienst, ZWEI moegliche Kanaele (Brevo HTTP vor SMTP, selectMailer, " +
-      "wiring/web-login.js), Ausloeser call-finish.js je beendetem Anruf",
+      "wiring/web-login.ts), Ausloeser call-finish.js je beendetem Anruf",
     waehrung: "USD",
     pflicht: false,
     preisquelle:

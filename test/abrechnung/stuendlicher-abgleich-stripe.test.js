@@ -14,7 +14,7 @@ import { kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestell
 const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestStore }, { jetztMs }, nummernEingang, { numberProvisioning }] = await importNachUmgebung(
   {},
   () => import("../../src/config.ts"),
-  () => import("../../src/wiring/web-login.js"),
+  () => import("../../src/wiring/web-login.ts"),
   () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),

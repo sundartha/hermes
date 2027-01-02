@@ -19,7 +19,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling } from "../helpers.js";
 import { legeMandantAn, legeNummernAn, makePgTestStore, nummernIn, warteBis } from "../pg-helpers.js";
 import { tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";

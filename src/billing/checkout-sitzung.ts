@@ -3,7 +3,7 @@ import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre
 import { startCheckoutWithStaleCustomerHeal } from "./card-setup.ts";
 
 interface Billing {
-  createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string }>;
+  createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string | undefined }>;
   listOpenCheckoutSessions: (customerId: string) => Promise<{ id: string }[]>;
   expireCheckoutSession: (sessionId: string) => Promise<unknown>;
   retrieveCheckoutSession: (sessionId: string) => Promise<{ status: string }>;
@@ -25,7 +25,7 @@ export async function machUngueltig(billing: Pick<Billing, "expireCheckoutSessio
 
 interface Store extends SperreStore {
   aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
-  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string) => Promise<string>;
+  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string>;
   setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 

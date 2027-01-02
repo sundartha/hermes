@@ -8,7 +8,7 @@ import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 
 const KUNDE = "t_freigabe_db";

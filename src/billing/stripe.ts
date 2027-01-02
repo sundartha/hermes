@@ -409,7 +409,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async listCustomerInvoices(
     customerId: string,
-    nur: { subscription?: string; status?: "open" } = {},
+    nur: { subscription?: string; status?: "open" | "paid" } = {},
   ): Promise<unknown> {
     const abfrage = new URLSearchParams({ customer: customerId, limit: "100", ...nur });
     const json = await stripeJson("listCustomerInvoices", `${INVOICES_PATH}?${abfrage.toString()}`);

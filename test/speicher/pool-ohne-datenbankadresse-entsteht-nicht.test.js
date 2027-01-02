@@ -5,7 +5,7 @@ import express from "express";
 import pg from "pg";
 
 import { config } from "../../src/config.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { BASE_ENV, ROOT, makeConfigOverrides, tempDataDir } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
