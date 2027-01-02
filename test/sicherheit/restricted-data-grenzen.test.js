@@ -127,6 +127,7 @@ const MASKEN_TABELLE = [
   ["„PIN Code“ mit Leerzeichen wird verdeckt", "PIN Code 1234", "PIN Code [restricted-credential]"],
   ["TAN mit mehr als vier Ziffern wird ganz verdeckt", "TAN 123456", "TAN [restricted-credential]"],
   ["Telefonnummer hinter dem Nachnamen Tan bleibt lesbar", "Ruf Herrn Tan 03012345678 an", "Ruf Herrn Tan 03012345678 an"],
+  ["Telefonnummer mit zwei Leerzeichen hinter dem Nachnamen Tan bleibt lesbar", "Ruf Herrn Tan  03012345678 an", "Ruf Herrn Tan  03012345678 an"],
   ["Telefonnummer in Gruppen hinter dem Nachnamen Tan bleibt lesbar", "Frau Tan 6123 4567 bittet um Rückruf", "Frau Tan 6123 4567 bittet um Rückruf"],
   ["als „Tan“ geschriebene TAN mit Doppelpunkt wird verdeckt", "Tan: 123456", "Tan: [restricted-credential]"],
   ["als „Tan“ geschriebene TAN mit „ist“ wird verdeckt", "Die Tan ist 123456", "Die Tan ist [restricted-credential]"],
@@ -151,13 +152,17 @@ test("restricted-data-grenzen: Maskierung, TAN direkt hinter einer leeren PIN-An
   assert.doesNotMatch(maskRestrictedText("pin number : TAN= 1234"), /1234/);
 });
 
-test(
-  "restricted-data-grenzen: Maskierung, eine Million Satzzeichen im Kennwort halten den Server nicht auf",
-  { timeout: 30_000 },
-  async (t) => {
-    assert.equal(await maskiereAbbrechbar(t, `PIN: ${".".repeat(1_000_000)}x`), "PIN: [restricted-credential]");
-  },
-);
+const SERVER_ANTWORTET_TABELLE = [
+  ["eine Million Satzzeichen im Kennwort halten den Server nicht auf", `PIN: ${".".repeat(1_000_000)}x`, "PIN: [restricted-credential]"],
+  ["250.000 PIN-Beschriftungen ohne Leerzeichen halten den Server nicht auf", `${"PIN:".repeat(250_000)}1234`, "PIN:[restricted-credential]"],
+  ["PIN-Feld nur aus Punkten bleibt lesbar und hält den Server nicht auf", "PIN: .......... bitte erfragen", "PIN: .......... bitte erfragen"],
+];
+
+for (const [name, text, erwartet] of SERVER_ANTWORTET_TABELLE) {
+  test(`restricted-data-grenzen: Maskierung, ${name}`, { timeout: 30_000 }, async (t) => {
+    assert.equal(await maskiereAbbrechbar(t, text), erwartet);
+  });
+}
 
 const ZUGANGSDATEN_IM_AUFTRAG = { category: "credential_secret", field: "objective" };
 
