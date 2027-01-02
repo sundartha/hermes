@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { kurzesSatzendeVerbinden } from "../src/lib/satzende.js";
+import { kurzesSatzendeVerbinden, letztesKurzesWortAnbinden } from "../src/lib/satzende.js";
 
-const sichtbar = (text) => text.replaceAll("\u00a0", "⍽");
+const sichtbar = (text) => text.replaceAll("\u00a0", "⍽").replaceAll("\u00ad", "·");
+const mitTrennstellen = (text) => text.replaceAll("·", "\u00ad");
 
 const SCHLUESSE = [
   { absatz: "Hermes ist nur für dich da.", verbunden: "Hermes ist nur für dich⍽da.", weil: "zwei kurze letzte Wörter bleiben zusammen" },
@@ -16,5 +17,21 @@ const SCHLUESSE = [
 for (const { absatz, verbunden, weil } of SCHLUESSE) {
   test(`Schluss eines Rechtstexts „${absatz}“: ${weil}`, () => {
     assert.equal(sichtbar(kurzesSatzendeVerbinden(absatz)), verbunden);
+  });
+}
+
+const ABSATZENDEN = [
+  { absatz: "die Um·lei·tung vor·her aus.", verbunden: "die Um·lei·tung vor·her⍽aus.", weil: "„aus.“ steht nie allein in der letzten Zeile" },
+  { absatz: "off be·fore then.", verbunden: "off be·fore⍽then.", weil: "„then.“ steht nie allein in der letzten Zeile" },
+  { absatz: "dei·ner Da·ten“ un·ten.", verbunden: "dei·ner Da·ten“⍽unten.", weil: "9 Zeichen passen, und das kurze letzte Wort bleibt ganz" },
+  { absatz: "form·los per E-Mail.", verbunden: "form·los per⍽E-Mail.", weil: "der Bindestrich zählt nicht, 9 Zeichen passen" },
+  { absatz: "its date and time.", verbunden: "its date and⍽time.", weil: "8 Zeichen passen" },
+  { absatz: "Be·stä·ti·gung kommt noch.", verbunden: "Be·stä·ti·gung kommt noch.", weil: "10 untrennbare Zeichen rissen die Zeile davor auf" },
+  { absatz: "der Ver·trag ge·kün·digt.", verbunden: "der Ver·trag ge·kün·digt.", weil: "ein langes letztes Wort bleibt trennbar und für sich" },
+];
+
+for (const { absatz, verbunden, weil } of ABSATZENDEN) {
+  test(`Schluss eines Absatzes auf den Unterseiten „${absatz}“: ${weil}`, () => {
+    assert.equal(sichtbar(letztesKurzesWortAnbinden(mitTrennstellen(absatz))), verbunden);
   });
 }

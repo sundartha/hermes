@@ -82,8 +82,6 @@ const WITHDRAWAL_FIELDS = {
 const SENTENCE_BESIDE_BUTTON = [
   { path: "/widerruf/rueckgaengig", browserLanguage: "de-DE", button: "Widerruf rückgängig machen" },
   { path: "/widerruf/rueckgaengig", browserLanguage: "en-US", button: "Undo withdrawal" },
-  { path: UNKNOWN_ADDRESS, browserLanguage: "de-DE", button: "Zur Startseite" },
-  { path: UNKNOWN_ADDRESS, browserLanguage: "en-US", button: "To the homepage" },
 ];
 
 const WITHDRAW = { path: "/widerruf", button: "Widerruf bestätigen", sending: "Dein Widerruf wird gesendet …" };
