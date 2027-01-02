@@ -43,6 +43,12 @@ test("Die Webhooks der Telefonanbieter unter /voice/ sind vom Limit ausgenommen"
   assert.deepEqual(await statusVon(LIMIT + 2, webhook), [200, 200, 200, 200, 200]);
 });
 
+test("Die Anmeldeauskunft unter /.well-known/ ist vom Limit ausgenommen, damit sich viele neue Kunden über dieselbe Adresse verbinden können", async () => {
+  const anmeldeauskunft = () =>
+    abrufMitFrist(`${srv.localUrl}/.well-known/oauth-protected-resource`, { headers: { "X-Forwarded-For": "203.0.113.53" } });
+  assert.deepEqual(await statusVon(LIMIT + 2, anmeldeauskunft), [200, 200, 200, 200, 200]);
+});
+
 test("Hinter dem Proxy von Render zählt das Limit je Absender: Der vierte Aufruf bekommt 429, ein anderer Absender kommt weiter durch", async () => {
   assert.deepEqual(await statusVon(LIMIT + 1, () => rufeAufVon("203.0.113.50")), [200, 200, 200, 429]);
   assert.equal((await rufeAufVon("203.0.113.51")).status, 200);

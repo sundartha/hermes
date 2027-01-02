@@ -43,9 +43,7 @@ Kein Secret, kein Token, kein Cookie - weder als Argument, aus der Umgebung
 noch in der Ausgabe. Alle drei abgefragten Dokumente sind oeffentliche
 Discovery-Metadata. Der Schritt "POST /mcp ohne Token" (F3) sendet keinen
 Koerper und liest den Antwortkoerper **nie** - nur Statuszeile und
-`WWW-Authenticate`-Header werden ausgewertet. Jeder Lauf erzeugt eine
-`auth_failed`-Audit-Zeile am Gateway (der 401 auf `/mcp`) - das ist erwartet,
-keine Alarmkette haengt daran.
+`WWW-Authenticate`-Header werden ausgewertet.
 
 Exit-Codes: `0` = alle PFLICHT-Zeilen PASS · `1` = mindestens eine
 PFLICHT-Zeile nicht PASS (ein 404 auf einem Discovery-Pfad eingeschlossen,

@@ -163,9 +163,7 @@ function makeVerifyOauth(ablehnungsDrossel: AblehnungsDrossel): (req: Request, r
   return async function verifyOauth(req: Request, res: Response, next: NextFunction): Promise<void> {
     const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
     if (!token) {
-      mitAblehnungsDrossel({ req, res, ablehnungsDrossel, grund: "path=/mcp grund=kein_token" }, () => {
-        deny401(res, "Kein Token");
-      });
+      deny401(res, "Kein Token");
       return;
     }
     try {

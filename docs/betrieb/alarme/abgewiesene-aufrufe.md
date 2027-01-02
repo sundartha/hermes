@@ -27,7 +27,7 @@ Hermes weist gehäuft Aufrufe mit 429 ab. Besucher, Kunden oder angebundene Dien
 Weist eine Grenze ab, bevor Hermes die Route gefunden hat, steht in `route` ein Muster des Pfads:
 
 - Lange Pfade enden nach drei Teilen mit `…`. Gute Antworten auf demselben Weg können deshalb etwas anders heißen, zum Beispiel `/api/calls/:callId` statt `/api/calls/:id`.
-- `:id` ersetzt Werte, aber auch feste Pfadteile ab 16 Zeichen. `/api/:id` kann `/api/minutenverbrauch` sein, `/.well-known/:id` die OAuth-Auskunft. `:id` ist also kein Zeichen für einen Angriff.
+- `:id` ersetzt Werte, aber auch feste Pfadteile ab 16 Zeichen. `/api/:id` kann `/api/minutenverbrauch` sein. `:id` ist also kein Zeichen für einen Angriff.
 - `andere` heißt: Seit dem Start wurden schon 50 verschiedene unbekannte Pfade abgewiesen, und auch diesen Pfad kannte Hermes noch nicht. Das spricht für einen Scan. Schon erreichte Routen und ausgelieferte Webseiten behalten in der Regel ihren Namen.
 
 Adressen von Besuchern stehen bewusst nicht in den Messwerten.

@@ -6,12 +6,15 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TENANT_REJECT } from "../../src/kundenkonto/eingang.ts";
 import { ablehnungsSchluessel, mandantSchluessel } from "../../src/mcp/mcp-rate-limit.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 
 const GRENZE_JE_MINUTE = 3;
 const GROSSER_KOERPER_BYTES = 150_000;
 const STATISCHES_TOKEN = "t0p-secret";
 const ERLAUBTER_ORIGIN = "https://agent.test";
 const FREMDER_ORIGIN = "https://evil.example";
+
+const HINWEIS_AUF_ANMELDEAUSKUNFT = 'resource_metadata="https://agent.test/.well-known/oauth-protected-resource"';
 
 const INITIALISIEREN = { jsonrpc: "2.0", id: 1, method: "initialize" };
 
@@ -81,6 +84,7 @@ describe("POST /mcp mit OAuth, drei Anfragen je Minute erlaubt", () => {
       env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, RATE_LIMIT_PER_MIN: String(GRENZE_JE_MINUTE) },
       seed: seed(),
     });
+    await uhrAnhalten(srv);
   });
   after(async () => {
     await srv?.stop();
@@ -116,9 +120,27 @@ describe("POST /mcp mit OAuth, drei Anfragen je Minute erlaubt", () => {
     assert.deepEqual(await statusNacheinander(mal(3, mitAbgelaufenem("kollege-1"))), [401, 401, 429]);
   });
 
-  test("Anfragen ohne Token werden nach drei Versuchen je IP gebremst", async () => {
+  test("Verbinden sich viele neue Kunden über dieselbe IP, bekommt jeder 401 mit dem Hinweis auf die Anmeldeauskunft, auch über der Grenze", async () => {
     const ip = "203.0.113.16";
-    assert.deepEqual(await statusNacheinander(mal(4, () => anMcp(srv, { ip }))), [401, 401, 401, 429]);
+    const antworten = [];
+    for (const anfrage of mal(5, () => anMcp(srv, { ip }))) antworten.push(await anfrage());
+    assert.deepEqual(antworten.map(({ status }) => status), [401, 401, 401, 401, 401]);
+    for (const { headers } of antworten) {
+      const kopfzeile = headers.get("www-authenticate") ?? "";
+      assert.ok(kopfzeile.includes(HINWEIS_AUF_ANMELDEAUSKUNFT), `WWW-Authenticate nennt ${HINWEIS_AUF_ANMELDEAUSKUNFT}, war: ${kopfzeile}`);
+    }
+  });
+
+  test("Hat jemand mit falsch signierten Tokens die Grenze einer IP verbraucht, bekommt ein neuer Kunde ohne Token dort trotzdem 401", async () => {
+    const ip = "203.0.113.32";
+    assert.deepEqual(await statusNacheinander(mal(4, async () => anMcp(srv, { ip, token: await falschSigniert("rater") }))), [401, 401, 401, 429]);
+    assert.equal((await anMcp(srv, { ip })).status, 401);
+  });
+
+  test("Anfragen ohne Token verbrauchen die Grenze für falsch signierte Tokens derselben IP nicht: erst das vierte falsche Token bekommt 429", async () => {
+    const ip = "203.0.113.33";
+    await statusNacheinander(mal(4, () => anMcp(srv, { ip })));
+    assert.deepEqual(await statusNacheinander(mal(4, async () => anMcp(srv, { ip, token: await falschSigniert("rater") }))), [401, 401, 401, 429]);
   });
 
   test("Tokens ohne die nötige Berechtigung werden je Identität gebremst, nicht je IP", async () => {
