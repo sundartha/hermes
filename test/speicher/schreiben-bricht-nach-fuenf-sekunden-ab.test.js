@@ -27,6 +27,26 @@ test("eine Gebuehr wird unter dem Kunden gebucht, den sie betrifft, und das Buch
   assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
 });
 
+test("ein bestelltes Minutenpaket wird unter dem Kunden gespeichert, der es bestellt, und das Speichern bricht nach 5 Sekunden ab, statt die Verbindung zu blockieren", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  await db.exec(beobachtungSql("INSERT ON minutenpaket"));
+  await alsKunde(db, ANDERER);
+
+  await store.minutenpaketAnlegen(KUNDE, {
+    rechnung: "in_schreibfrist",
+    auftrag: "3d1f0c52-8a4e-4b57-9c43-5a1f6b1d8c22",
+    paket: "small",
+    minuten: 10,
+    preisCents: 599,
+    sprache: "de",
+    bestelltAt: new Date("2026-01-01T10:00:00.000Z"),
+    zustimmungWortlaut: "Zustimmung",
+  });
+
+  assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
+});
+
 test("die Zustellung einer Rueckfrage wird unter dem Kunden des Anrufs vermerkt, und das Vermerken bricht nach 5 Sekunden ab, statt die Verbindung zu blockieren", async () => {
   const db = await datenbankMitKunde(KUNDE);
   const { store } = await instanzAuf(db);
