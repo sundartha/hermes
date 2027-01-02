@@ -8,7 +8,6 @@ import { GATEWAY_URL, builtSite, removeBuild, withoutShadowContent } from "./geb
 import { STRINGS } from "../src/lib/i18n.js";
 import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
-const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { workDir, distDir: DIST_DIR } = builtSite();
 const TOOL_TEXTS = fileURLToPath(new URL("../../../test/sicherheit/werkzeugtexte.json", import.meta.url));
 
@@ -107,12 +106,31 @@ for (const page of NOT_FOR_SEARCH_ENGINES) {
   test(`Suchmaschinen sollen ${page} nicht aufnehmen`, () => assert.match(robotsOf(page), /\bnoindex\b/));
 }
 
+const addressesInSitemap = () => [...readDist("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => address);
+const pageAt = (address) => join(new URL(address).pathname, "index.html").slice(1);
+const canonicalOf = (page) => pageDocument(page).querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "keine Hauptadresse";
+
 test("sitemap.xml nennt nur Seiten, die es gibt und die Suchmaschinen aufnehmen dürfen", () => {
-  const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
-  const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => join(new URL(address).pathname, "index.html").slice(1));
-  assert.ok(listed.includes("index.html"), "sitemap.xml nennt die Startseite nicht");
-  assert.ok(listed.includes("minutenverbrauch/index.html"), "sitemap.xml nennt die Übersicht zum Minutenverbrauch nicht");
-  assert.deepEqual(listed.filter((page) => !FOR_SEARCH_ENGINES.includes(page)), []);
+  assert.deepEqual(addressesInSitemap().map(pageAt).filter((page) => !FOR_SEARCH_ENGINES.includes(page)), []);
+});
+
+test("sitemap.xml nennt Suchmaschinen genau diese sieben Adressen, jede einmal", () => {
+  assert.deepEqual(addressesInSitemap().sort(), [
+    "https://sundartha.com/",
+    "https://sundartha.com/agb/",
+    "https://sundartha.com/datenschutz/",
+    "https://sundartha.com/de/",
+    "https://sundartha.com/impressum/",
+    "https://sundartha.com/minutenverbrauch/",
+    "https://sundartha.com/support/",
+  ]);
+});
+
+test("sitemap.xml nennt jede Seite genau unter der Hauptadresse, die die Seite selbst angibt", () => {
+  const deviations = addressesInSitemap()
+    .map((address) => ({ inSitemap: address, onPage: canonicalOf(pageAt(address)) }))
+    .filter(({ inSitemap, onPage }) => inSitemap !== onPage);
+  assert.deepEqual(deviations, [], "Adressen der Sitemap, die von der Hauptadresse ihrer Seite abweichen");
 });
 
 test("Weichen: /so-funktionierts führt zu „Loslegen“, /preise und /registrieren führen zu den Preisen der Startseite", () => {
@@ -316,7 +334,6 @@ test("Ohne PUBLIC_PIRSCH_CODE ist auf keiner öffentlichen Seite eine Statistik 
 });
 
 const SUPPORT_PAGE = "support/index.html";
-const SUPPORT_CANONICAL = "https://sundartha.com/support";
 const PUBLIC_CONTACT = "kontakt@sundartha.com";
 const PUBLISHER_HOST = "sundartha.com";
 const UNBACKED_PROMISE = /24\/7|\bSLA\b|within \d+|business days|\+\d{2}[\s\d]{6,}/i;
@@ -400,11 +417,6 @@ test("Auf jeder öffentlichen Seite steht im Fuß, wie man uns erreicht", () => 
   for (const page of PUBLIC_PAGES) {
     assert.ok(pageDocument(page).querySelector(`footer a[href="mailto:${PUBLIC_CONTACT}"]`), `${page}: Kontakt fehlt im Fuß`);
   }
-});
-
-test("Sitemap enthaelt die Support-Seite", () => {
-  const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
-  assert.ok(sitemap.includes(`<loc>${SUPPORT_CANONICAL}</loc>`), "sitemap.xml fehlt /support");
 });
 
 const AGENT_GUIDE = "agents.md";
