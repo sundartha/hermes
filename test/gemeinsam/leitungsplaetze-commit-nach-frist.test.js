@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
-import { bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { bisDatenbankRuhig, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { stoereDatenbank } from "./datenbank-stoerung.js";
 
 const CALL_ID = "call_commit_nach_frist";
@@ -38,8 +37,8 @@ async function belegenMitGehaltenemCommit(t, { stoerung } = {}) {
       return client.query(text, werte);
     },
   });
-  const plaetze = makePostgresLeitungsplaetze({ withClient: (arbeit) => runner.withClient((client) => arbeit(haeltCommit(client))) });
-  const antwort = plaetze.belegenAusgehend(BELEGEN);
+  const { leitungsplaetze } = makePgStore({ withClient: (arbeit) => runner.withClient((client) => arbeit(haeltCommit(client))) });
+  const antwort = leitungsplaetze.belegenAusgehend(BELEGEN);
   await warteBis(t, { quellen: [ereignisse] }, () => commitWartet);
   return {
     antwort,

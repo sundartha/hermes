@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
+import { makePgStore } from "../pg-helpers.js";
 
 const KUNDE = "t_schreibfrist";
 const ANDERER = "t_schreibfrist_anderer";
@@ -23,6 +23,26 @@ test("eine Gebuehr wird unter dem Kunden gebucht, den sie betrifft, und das Buch
   await alsKunde(db, ANDERER);
 
   await store.addResearchFeeCostCents(KUNDE, 7);
+
+  assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
+});
+
+test("ein bestelltes Minutenpaket wird unter dem Kunden gespeichert, der es bestellt, und das Speichern bricht nach 5 Sekunden ab, statt die Verbindung zu blockieren", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  await db.exec(beobachtungSql("INSERT ON minutenpaket"));
+  await alsKunde(db, ANDERER);
+
+  await store.minutenpaketAnlegen(KUNDE, {
+    rechnung: "in_schreibfrist",
+    auftrag: "3d1f0c52-8a4e-4b57-9c43-5a1f6b1d8c22",
+    paket: "small",
+    minuten: 10,
+    preisCents: 599,
+    sprache: "de",
+    bestelltAt: new Date("2026-01-01T10:00:00.000Z"),
+    zustimmungWortlaut: "Zustimmung",
+  });
 
   assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
 });
@@ -63,8 +83,8 @@ test("das Belegen der zwei Plaetze eines ausgehenden Anrufs bricht nach 5 Sekund
   const callId = await gespeicherterAnruf(store, KUNDE);
   await db.exec(beobachtungSql("INSERT ON leitungsplatz"));
 
-  const plaetze = makePostgresLeitungsplaetze({ withClient: (arbeit) => arbeit(db) });
-  const ergebnis = await plaetze.belegenAusgehend({ callId, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 });
+  const { leitungsplaetze } = makePgStore({ withClient: (arbeit) => arbeit(db) });
+  const ergebnis = await leitungsplaetze.belegenAusgehend({ callId, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 });
 
   assert.deepEqual(ergebnis, { entscheidung: "frei" });
   const fristen = (await beobachtet(db)).map(({ anweisung, sperre }) => ({ anweisung, sperre }));

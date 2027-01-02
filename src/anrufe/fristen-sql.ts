@@ -6,6 +6,7 @@ import { beanspruecheJeKunde, imMandanten, imMandantenArbeit, type leseVerbindun
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 
 export type Laeufer = typeof leseVerbindung;
+export type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
 
 interface Abfrage {
   versatzMs?: number;

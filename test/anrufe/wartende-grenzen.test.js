@@ -8,9 +8,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { beendeAnrufOhneLeitung } from "./laufender-anruf.js";
-import * as speicher from "../../src/store/eingang.js";
+import { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/anrufe/eingang.ts";
 
-const { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG } = speicher;
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_TOO_MANY = 429;
@@ -27,6 +26,11 @@ const WARTEPLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION warteplatz_defekt() RE
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER warteplatz_defekt BEFORE INSERT ON leitungsplatz FOR EACH ROW EXECUTE FUNCTION warteplatz_defekt()`;
 const WARTEPLATZ_HEIL_SQL = "DROP TRIGGER warteplatz_defekt ON leitungsplatz; DROP FUNCTION warteplatz_defekt()";
+const PLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION platz_defekt() RETURNS trigger AS $$ BEGIN
+  IF NEW.richtung = 'ausgehend' THEN RAISE EXCEPTION 'Platz nicht belegbar'; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER platz_defekt BEFORE INSERT ON leitungsplatz FOR EACH ROW EXECUTE FUNCTION platz_defekt()`;
+const PLATZ_HEIL_SQL = "DROP TRIGGER platz_defekt ON leitungsplatz; DROP FUNCTION platz_defekt()";
 const LEEREN_SQL = "TRUNCATE call, leitungsplatz CASCADE";
 
 schalteNebenkanaeleAb();
@@ -52,7 +56,7 @@ async function leereAnbieter(sql) {
 }
 
 async function baueStore() {
-  const { store: echt, runner, db } = await makePgTestStore();
+  const { store: echt, db } = await makePgTestStore();
   for (const kunde of ["kunde_a", "kunde_b", "kunde_neu", ...FREMDE_KUNDEN, ...FUENF_KUNDEN]) await legeMandantAn(echt, kunde);
   const basis = {
     countOutboundCallsSince: () => 0,
@@ -86,7 +90,7 @@ async function baueStore() {
     recordFailureReason: () => {},
     endCallRecord: () => {},
   };
-  return { store: mitSperreGelesen(Object.assign(echt, basis)), runner, db };
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), db };
 }
 
 function konfig() {
@@ -111,9 +115,9 @@ function konfig() {
 async function mitRoute({ wandle = (plaetze) => plaetze, lauf }) {
   const protokoll = { angerufen: [], eingereiht: [] };
   const attrappe = vorspannDiAttrappe();
-  const { store, runner, db } = gemeinsam;
+  const { store, db } = gemeinsam;
   await db.exec(LEEREN_SQL);
-  const plaetze = speicher.makePostgresLeitungsplaetze(runner);
+  const plaetze = store.leitungsplaetze;
   const sql = (text, werte) => db.query(text, werte);
   await fuelleAnbieter(store);
   const leitungsplaetze = wandle(plaetze);
@@ -264,6 +268,24 @@ test("Sind die Wartenden nicht zaehlbar, lehnt die Route mit 503 ab, legt keinen
       assert.equal(await angelegt(), 0);
       assert.deepEqual(protokoll.eingereiht, []);
       assert.deepEqual(attrappe.gewaehlt, []);
+    },
+  });
+});
+
+test("Kann die Datenbank einem ausgehenden Anruf keinen Platz eintragen, obwohl Plaetze frei sind, bleibt er gespeichert und wartet, statt gewaehlt zu werden", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await mitRoute({
+    lauf: async ({ rufe, protokoll, attrappe, angelegt, db, sql }) => {
+      await leereAnbieter(sql);
+      await db.exec(PLATZ_DEFEKT_SQL);
+      t.after(() => db.exec(PLATZ_HEIL_SQL));
+      const antwort = await rufe("kunde_a");
+      assert.equal(antwort.status, HTTP_OK);
+      assert.equal(await angelegt(), 1);
+      assert.deepEqual(protokoll.eingereiht, [antwort.body.callId]);
+      assert.deepEqual(attrappe.gewaehlt, []);
+      const { rows } = await db.query("SELECT call_id, richtung FROM leitungsplatz");
+      assert.deepEqual(rows, [{ call_id: antwort.body.callId, richtung: "wartend" }]);
     },
   });
 });

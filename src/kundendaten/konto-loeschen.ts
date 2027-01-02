@@ -2,8 +2,10 @@ import { z } from "zod";
 
 import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, type KontoLoeschKandidat, type KontoLoeschStand } from "../begriffe/eingang.ts";
 import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import type { Verbindung } from "./verbindung.ts";
 
 type Laeufer = typeof leseVerbindung;
+export type PlaetzeUndFristenLoeschen = (client: Verbindung, tenantId: string) => Promise<void>;
 
 export interface LoeschAbhaengigkeiten {
   lesend: Laeufer;
@@ -13,7 +15,11 @@ export interface LoeschAbhaengigkeiten {
 interface KontoLoeschen {
   kontoLoeschKandidaten: () => Promise<KontoLoeschKandidat[]>;
   kontoLoeschStand: (tenantId: string) => Promise<KontoLoeschStand | null>;
-  kontoLoeschen: (tenantId: string, suspendedAt: KontoLoeschKandidat["suspendedAt"]) => Promise<boolean>;
+  kontoLoeschen: (
+    tenantId: string,
+    suspendedAt: KontoLoeschKandidat["suspendedAt"],
+    plaetzeUndFristenLoeschen: PlaetzeUndFristenLoeschen,
+  ) => Promise<boolean>;
 }
 
 const KANDIDATEN = z.array(z.object({ id: z.string(), suspended_at: z.string() }));
@@ -25,8 +31,6 @@ const STAND = z.array(
   }),
 );
 const KONTEN = z.array(z.object({ sub: z.string() }));
-
-const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "anruf_frist"];
 
 const BEDINGUNG = `t.id <> '${BOOTSTRAP_TENANT_ID}' AND t.abo_zustand = '${KUNDENZUSTAND.BEENDET}' AND t.suspended_at IS NOT NULL AND t.number_release_pending IS NOT TRUE`;
 const FREIGEGEBEN = `NOT EXISTS (SELECT 1 FROM number n WHERE n.tenant_id = t.id AND n.status <> 'released')
@@ -64,12 +68,12 @@ export function macheKontoLoeschen({ lesend, nachLaufendenSchreibern }: LoeschAb
         }),
       ),
 
-    kontoLoeschen: (tenantId, suspendedAt) =>
+    kontoLoeschen: (tenantId, suspendedAt, plaetzeUndFristenLoeschen) =>
       nachLaufendenSchreibern(tenantId, () =>
         lesend.withClient((client) =>
           imMandantenArbeit(client, { tenantId }, async () => {
             if ((await client.query(SPERREN_SQL, [tenantId, suspendedAt])).rows.length === 0) return false;
-            for (const tabelle of TABELLEN_OHNE_FREMDSCHLUESSEL) await client.query(`DELETE FROM ${tabelle} WHERE tenant_id = $1`, [tenantId]);
+            await plaetzeUndFristenLoeschen(client, tenantId);
             await client.query(`DELETE FROM profile WHERE tenant_id = $1`, [tenantId]);
             await client.query(`DELETE FROM tenant WHERE id = $1`, [tenantId]);
             return true;

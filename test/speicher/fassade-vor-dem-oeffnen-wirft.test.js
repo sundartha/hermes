@@ -11,11 +11,7 @@ const ERGEBNIS_ZEILE = "ERGEBNIS ";
 const AUFRUFE = [
   ["anrufdaten.leseCall", 'anrufdaten.leseCall("x")'],
   ["newId", 'fassade.newId("x")'],
-  ["leitungsplaetze.belegung", "fassade.leitungsplaetze.belegung()"],
-  [
-    "leitungsplaetze.pruefenAusgehend",
-    'fassade.leitungsplaetze.pruefenAusgehend({ tenantId: "t", weg: fassade.ANBIETER.ELEVENLABS, hoechstzahlKunde: fassade.AUSGEHEND_JE_KUNDE })',
-  ],
+  ["leitungsplaetze.belegung", "anrufedaten.leitungsplaetze.belegung()"],
   ["anrufstartMarker.lies", 'anrufedaten.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'anrufedaten.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
   ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],

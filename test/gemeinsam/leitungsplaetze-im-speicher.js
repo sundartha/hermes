@@ -1,4 +1,4 @@
-import { BEDARF, LEITUNGSPLATZ_ENTSCHEIDUNG, PLATZART, belegungAus, entscheideAus, ladeGrenzen } from "../../src/store/eingang.js";
+import { BEDARF, LEITUNGSPLATZ_ENTSCHEIDUNG, PLATZART, belegungAus, entscheideAus, ladeGrenzen } from "../../src/anrufe/eingang.ts";
 
 export function makeLeitungsplaetze() {
   const zeilen = new Map();

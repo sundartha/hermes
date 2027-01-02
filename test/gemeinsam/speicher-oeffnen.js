@@ -2,7 +2,7 @@ export async function oeffneSpeicherAn(modul) {
   await modul.oeffneSpeicher();
   const { macheKundendaten } = await import("../../src/kundendaten/eingang.ts");
   const { macheAnrufAnlegen, macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
-  const { macheAnrufedaten } = await import("../../src/anrufe/eingang.ts");
+  const { macheAnrufAnspruch, macheAnrufedaten } = await import("../../src/anrufe/eingang.ts");
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
   const { macheRueckfragedaten } = await import("../../src/consult/eingang.ts");
   const { machePosteingangsdaten } = await import("../../src/posteingang/eingang.ts");
@@ -12,6 +12,7 @@ export async function oeffneSpeicherAn(modul) {
   const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern });
   const anrufdaten = macheAnrufdaten({ lesend, schreibend, schreibvorgaenge, schreibreihe, wache, nachLaufendenSchreibern });
   const anrufAnlegen = macheAnrufAnlegen({ runner: lesend, schreiber: schreibend, schreibvorgaenge, schreibreihe, wache, anrufZaehlen });
+  const anrufAnspruch = macheAnrufAnspruch({ schreibvorgaenge, schreibreihe, anrufBeanspruchen: anrufAnlegen.anrufBeanspruchen });
   const anrufedaten = macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnruf: schreibreihe.schreibeJeAnruf });
   const nummerndaten = macheNummerndaten({ ...modul, ...anrufdaten, lesend, schreibend, kundendaten });
   const rueckfragedaten = macheRueckfragedaten({ lesend });
@@ -23,5 +24,5 @@ export async function oeffneSpeicherAn(modul) {
   });
   const betriebsdaten = macheBetriebsdaten({ lesend, schreibend, eigeneKennung });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: lesend, schreiber: schreibend });
-  return { ...modul, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
+  return { ...modul, ...kundendaten, ...anrufdaten, ...anrufAnlegen, ...anrufAnspruch, ...anrufedaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 }

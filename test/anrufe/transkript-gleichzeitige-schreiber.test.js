@@ -26,12 +26,14 @@ async function verzoegern() {
   for (let runde = 0; runde < RUNDEN_JE_SPEICHERUNG; runde++) await new Promise((weiter) => setImmediate(weiter));
 }
 
-function baueElMitLangsamemSpeicher(state) {
+function baueElMitLangsamemSpeicher(state, { ausfaelle = 0 } = {}) {
   const basis = baueStore(state, {});
+  let offeneAusfaelle = ausfaelle;
   return baueElMitStore({
     ...basis,
     addTranscript: async (callId, role, text) => {
       await verzoegern();
+      if (offeneAusfaelle-- > 0) throw new Error("Datenbank nicht erreichbar");
       return basis.addTranscript(callId, role, text);
     },
   });
@@ -74,6 +76,16 @@ test("Kommt ein dritter Abruf dazu, während der zweite noch speichert, steht je
     await Promise.all([zweiter, el.endActiveCall(call.id)]);
   });
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);
+});
+
+test("Scheitert bei zwei gleichzeitigen Abrufen das Speichern des ersten an der Datenbank, schreibt der zweite das Transkript trotzdem vollständig", async () => {
+  const { call, state } = seedLaufenden();
+  const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
+  const el = baueElMitLangsamemSpeicher(state, { ausfaelle: 1 });
+  await mitAnbieter({ state, anbieter }, () =>
+    Promise.allSettled([el.endActiveCall(call.id), el.endActiveCall(call.id)]),
+  );
+  assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo."]);
 });
 
 test("Beendet Hermes einen Anruf, wird das Gespräch gespeichert", async () => {

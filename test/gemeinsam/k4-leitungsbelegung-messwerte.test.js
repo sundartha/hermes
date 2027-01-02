@@ -2,7 +2,8 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
-import { leitungsplaetze, oeffneSpeicher } from "../../src/store/eingang.js";
+import { anrufedaten } from "../../src/anrufe/eingang.ts";
+import { oeffneSpeicher } from "../../src/store/eingang.js";
 import { mitVerbindung } from ".././gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from ".././gemeinsam/test-rolle.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
@@ -60,7 +61,7 @@ async function postgresPlaetze(lebensdauer) {
   const verwaltung = new URL(process.env.HERMES_TEST_POSTGRES_URL);
   verwaltung.pathname = new URL(db.adresse).pathname;
   return {
-    plaetze: leitungsplaetze,
+    plaetze: anrufedaten.leitungsplaetze,
     sql: (text, parameter) => mitVerbindung(verwaltung.href, async (verbindung) => {
       const abfrage = (anweisung, werte) => verbindung.query(anweisung, werte);
       await verwaltungArbeitetFuer(abfrage, KUNDE);

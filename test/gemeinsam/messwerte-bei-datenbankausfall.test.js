@@ -30,6 +30,7 @@ const DATENBANKZUSTAND = [
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
+const { anrufedaten } = await import("../../src/anrufe/eingang.ts");
 const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
 const betriebsdaten = macheBetriebsdaten({
   lesend: speicher.leseVerbindung,
@@ -156,7 +157,7 @@ test("Fällt die Datenbank aus, fehlen die Anrufe des Tages im Export, statt mit
 
 test("Fällt die Datenbank aus, fehlen die belegten Leitungen im Export, statt mit dem alten Wert weiterzulaufen, und nach dem Ausfall stimmen sie wieder", ZEITGRENZE, async (t) => {
   await belegeTelnyxLeitung("leitung-vor-dem-ausfall");
-  const naechsterExport = await starteMessung(t, { leitungsplaetzeBelegung: speicher.leitungsplaetze.belegung });
+  const naechsterExport = await starteMessung(t, { leitungsplaetzeBelegung: anrufedaten.leitungsplaetze.belegung });
   const datenbank = datenbankAusfall(t);
   assert.equal(gemeldet(await naechsterExport(), LEITUNGEN, "telnyx"), 1, "belegte Leitungen vor dem Ausfall");
 

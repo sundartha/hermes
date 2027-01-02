@@ -111,7 +111,7 @@ const IM_POSTEINGANG = [
 
 const LOESCHWEGE = [
   { name: "seiner Daten", loesche: ({ store }, tenantId) => store.anrufeDesKundenLoeschen(tenantId) },
-  { name: "seines Kontos", loesche: ({ store }, tenantId) => store.kontoLoeschen(tenantId, GESPERRT_SEIT) },
+  { name: "seines Kontos", loesche: ({ store }, tenantId) => store.kontoLoeschen(tenantId, GESPERRT_SEIT, store.plaetzeUndFristenLoeschen) },
 ];
 
 async function haltenderSchreibvorgang(lage, { schreibt, haeltNachKunde = false, vorher, starte }) {

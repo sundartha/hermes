@@ -1,3 +1,4 @@
+import { ANRUFE_KOPF } from "../../src/begriffe/betriebswege.ts";
 import { Abbruch, ausgabeAnlegen, COMMIT_MUSTER } from "../../tools/deploy-weg/ausgabe.mjs";
 import { stagingBauenAusloesen } from "../../tools/deploy-weg/staging.mjs";
 import { abwarten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
@@ -11,7 +12,6 @@ import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
 import { antwortText, leseHealthz, leseRenderZugang, pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
 import { abbruch, LastlaufAbbruch } from "./ziel.mjs";
 
-const ANRUFE_KOPF = "x-hermes-anrufe";
 const OHNE_ECHTE_TELEFONIE = "attrappe";
 const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;

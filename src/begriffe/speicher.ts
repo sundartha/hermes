@@ -45,16 +45,18 @@ export interface Messung {
   teil: <T>(name: "ms_speichern" | "ms_platz", lauf: () => Promise<T>) => Promise<T>;
 }
 
+export type Leitungsanbieter = "telnyx" | "elevenlabs";
+
 export interface Platzanfrage {
   tenantId: string;
-  weg: "telnyx" | "elevenlabs";
+  weg: Leitungsanbieter;
   hoechstzahlKunde: number;
 }
 
 export interface EingehendAnfrage {
   felder: object;
   tenantId: string;
-  weg: "telnyx" | "elevenlabs";
+  weg: Leitungsanbieter;
 }
 
 export interface AnspruchAnfrage<A = unknown, V = object> {

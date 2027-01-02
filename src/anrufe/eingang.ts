@@ -7,10 +7,12 @@ import {
   type Fristanfrage,
   type FristenSpeicher,
   type Laeufer,
+  type Verbindung,
   macheFristenSql,
 } from "./fristen-sql.ts";
 import { type LeitungAuflegenSpeicher, macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { type LeitungNachfrageSpeicher, macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
+import { type Leitungsplaetze, macheLeitungsplaetzeSql, plaetzeUndFristenLoeschen } from "./leitungsplaetze-sql.ts";
 import { type FaelligeVorspannfrist, macheVorspannFristenSql, type VorspannFristenSpeicher } from "./vorspann-fristen-sql.ts";
 import { macheVorspannZustandSql, type VorspannZustandAblage } from "./vorspann-zustand-sql.ts";
 
@@ -86,6 +88,19 @@ export {
 export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON } from "../begriffe/eingang.ts";
 export { makeCallLifecycle } from "./call-lifecycle.ts";
 export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";
+export { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
+export {
+  ANBIETER,
+  AUSGEHEND_JE_KUNDE,
+  BEDARF,
+  LEITUNGSPLATZ_ENTSCHEIDUNG,
+  belegungAus,
+  entscheideAus,
+  entscheideEingehendAus,
+  entscheideWartendeAus,
+  ladeGrenzen,
+} from "./leitungsplaetze.ts";
+export { PLATZART } from "./leitungsplaetze-sql.ts";
 
 type Abhaengigkeiten = Omit<Fristenabhaengigkeiten, "runner"> & { lesend: Laeufer; schreibend: Laeufer };
 
@@ -100,6 +115,8 @@ interface Anrufedaten extends LeitungAuflegenSpeicher, LeitungNachfrageSpeicher 
   vorspannZustand: VorspannZustandAblage;
   anrufstartMarker: AnrufstartMarker;
   anrufstartFehler: AnrufstartFehlerAblage;
+  leitungsplaetze: Leitungsplaetze;
+  plaetzeUndFristenLoeschen: (client: Verbindung, tenantId: string) => Promise<void>;
 }
 
 export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnruf }: Abhaengigkeiten): Anrufedaten {
@@ -125,6 +142,8 @@ export function macheAnrufedaten({ lesend, schreibend, besitzLage, schreibeJeAnr
     vermerkeLeitungLebt: nachfrage.vermerkeLeitungLebt,
     anrufstartMarker: macheAnrufstartMarkerSql(schreibend),
     anrufstartFehler: macheAnrufstartFehlerSql(schreibend),
+    leitungsplaetze: macheLeitungsplaetzeSql(schreibend),
+    plaetzeUndFristenLoeschen,
   };
 }
 

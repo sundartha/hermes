@@ -1,4 +1,4 @@
-import type { KontoLoeschKandidat, KontoLoeschStand } from "../begriffe/eingang.ts";
+import type { macheKundendaten, PlaetzeUndFristenLoeschen } from "../kundendaten/eingang.ts";
 import { kundenzustandAus, KUNDENZUSTAND } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
@@ -17,12 +17,13 @@ export function fristAbgelaufen(suspendedAt: string, jetzt: Date): boolean {
   return seit !== null && jetzt.getTime() >= monthsForward(seit, KONTO_LOESCHFRIST_MONATE).getTime();
 }
 
+type Kundendaten = ReturnType<typeof macheKundendaten>;
+
 interface Abhaengigkeiten {
-  store: SperreStore & {
-    kontoLoeschKandidaten: () => Promise<KontoLoeschKandidat[]>;
-    kontoLoeschStand: (tenantId: string) => Promise<KontoLoeschStand | null>;
-    kontoLoeschen: (tenantId: string, suspendedAt: KontoLoeschKandidat["suspendedAt"]) => Promise<boolean>;
-  };
+  store: SperreStore &
+    Pick<Kundendaten, "kontoLoeschKandidaten" | "kontoLoeschStand" | "kontoLoeschen"> & {
+      plaetzeUndFristenLoeschen: PlaetzeUndFristenLoeschen;
+    };
   billing: {
     listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
     listOpenCheckoutSessions: (customerId: string) => Promise<unknown[]>;
@@ -42,7 +43,7 @@ async function pruefenUndLoeschen(id: string, geprueft: string, { store, billing
   const zustand = kundenzustandAus(abos, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: stand.stripeSubscriptionId });
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) return;
   for (const kennung of stand.workosKennungen) await workos.deleteUser(kennung);
-  if (!(await store.kontoLoeschen(id, geprueft))) {
+  if (!(await store.kontoLoeschen(id, geprueft, store.plaetzeUndFristenLoeschen))) {
     console.warn(`[konto-loeschen] tenant=${id} grund=nach_workos_nicht_mehr_loeschbar`);
     return;
   }
