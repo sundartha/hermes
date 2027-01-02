@@ -13,7 +13,7 @@ const DEPCRUISE = join(WURZEL, "node_modules/.bin/depcruise");
 const ZEITGRENZE = { timeout: 120_000 };
 const EINGANG = "src/anrufe/eingang.ts";
 const WAEHLENDE_ROUTE = "src/anrufe/routen/api-calls.ts";
-const DARF_NICHT_WAEHLEN = ["src/routes/api-calls.ts", "src/anrufe/routen/voice.ts", "src/anrufe/routen/webhooks-elevenlabs.ts", EINGANG];
+const DARF_NICHT_WAEHLEN = ["src/betrieb/routen/api-calls.ts", "src/anrufe/routen/voice.ts", "src/anrufe/routen/webhooks-elevenlabs.ts", EINGANG];
 const WAHLWEGE = [
   { aufruf: "originateCall", sperre: "anruf-starten" },
   { aufruf: "originateElevenLabsCall", sperre: "anruf-starten" },

@@ -1,23 +1,14 @@
-import { z } from "zod";
-
 import {
   type AnspruchAnfrage,
   type AnspruchErgebnis,
   type EingehendAnfrage,
   type GespeicherterAnruf,
-  ANRUF_AKTIV,
   BESTAETIGTE_ZEITZONE_SPALTEN,
   DEFAULT_PROVIDER,
   NUTZUNG_DB_FRIST_MS,
   bestaetigteZeitzoneWerte,
 } from "../begriffe/eingang.ts";
-import {
-  ENDE_NACHTRAG_SQL,
-  ENDE_NACHTRAG_WERTE,
-  imMandantenArbeit,
-  neuerAnruf,
-  ohneZeitpunkt,
-} from "../store/eingang.js";
+import { imMandantenArbeit, neuerAnruf, ohneZeitpunkt } from "../store/eingang.js";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";
@@ -41,10 +32,7 @@ const ANLEGEN_SQL = `INSERT INTO call
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name, minutenfaktor)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62)
-       RETURNING status`;
-
-const ANGELEGT = z.tuple([z.object({ status: z.string() })]);
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62)`;
 
 const alsJson = (wert: object | null): string | null => (wert ? JSON.stringify(wert) : null);
 
@@ -79,9 +67,8 @@ function leitungWerte(call: GespeicherterAnruf): unknown[] {
   ];
 }
 
-async function schreibeAnrufZeile(client: Verbindung, call: GespeicherterAnruf): Promise<string> {
-  const { rows } = await client.query(ANLEGEN_SQL, [...auftragWerte(call), ...ergebnisWerte(call), ...leitungWerte(call)]);
-  return ANGELEGT.parse(rows)[0].status;
+async function schreibeAnrufZeile(client: Verbindung, call: GespeicherterAnruf): Promise<void> {
+  await client.query(ANLEGEN_SQL, [...auftragWerte(call), ...ergebnisWerte(call), ...leitungWerte(call)]);
 }
 
 interface Zaehllaeufer {
@@ -91,10 +78,7 @@ interface Zaehllaeufer {
 const aufVerbindung = (client: Verbindung): Zaehllaeufer => ({ withClient: (arbeit) => arbeit(client) });
 
 async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf): Promise<void> {
-  await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
-    const status = await schreibeAnrufZeile(client, call);
-    if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
-  });
+  await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, () => schreibeAnrufZeile(client, call));
 }
 
 const eigenerAnruf = (felder: object): NeuerAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });

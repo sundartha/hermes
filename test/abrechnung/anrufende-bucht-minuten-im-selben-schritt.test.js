@@ -73,24 +73,6 @@ async function zweiteInstanz(speicher) {
   return zweite;
 }
 
-async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, minutenfaktor }) {
-  const call = speicher.store.createCall({
-    direction: "outbound",
-    from: "+4915112345678",
-    to: "+4915199999999",
-    goal: "Test",
-    tenantId: MANDANT,
-    provider: "telnyx",
-    minutenfaktor,
-  });
-  Object.assign(call, { status: "completed", answeredAt: angenommen, endedAt: ende });
-  await assert.doesNotReject(
-    speicher.store.persistCall(call.id),
-    "ein schon beendeter Anruf lässt sich in die Datenbank einfügen",
-  );
-  return call.id;
-}
-
 async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN, minutenfaktor } = {}) {
   const call = speicher.store.createCall({
     direction: "outbound",
@@ -292,83 +274,6 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
       assert.deepEqual({ status: zeile.status, ende: zeile.ended_at }, { status: "completed", ende });
     });
   }
-});
-
-describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit dem Einfügen gebucht", () => {
-  test("61 s Gespräch: nach dem Einfügen steht genau ein Ereignis ue_voice_<id> mit 2 Minuten in der Tabelle, ein weiteres Ende ändert es nicht", async () => {
-    const ende = nachSekunden(ANGENOMMEN, 61);
-
-    const callId = await schonBeendetAngelegterAnruf(speicher, { angenommen: ANGENOMMEN, ende });
-
-    const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
-    assert.deepEqual(
-      await speicher.anruf(callId),
-      { status: "completed", answered_at: ANGENOMMEN, ended_at: ende, billed_at: null },
-      "Vorbedingung: die Zeile ist beendet eingefügt, der Abschluss lief noch nicht",
-    );
-    assert.deepEqual(
-      await speicher.ereignisse(callId),
-      [minutenEreignis(erwartet)],
-      "ein beendet eingefügter Anruf hat sein Ereignis voice_minute",
-    );
-
-    await speicher.store.setCallEndedAt(callId, "completed", EIN_ENDE_SPAETER);
-
-    assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
-  });
-
-  test("3:20 Minuten Gespräch mit Faktor 3 sind mit dem Einfügen als 12 Minuten gebucht", async () => {
-    const callId = await schonBeendetAngelegterAnruf(speicher, {
-      angenommen: ANGENOMMEN,
-      ende: nachSekunden(ANGENOMMEN, 200),
-      minutenfaktor: 3,
-    });
-
-    assert.deepEqual(await speicher.ereignisse(callId), [
-      minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 12 }),
-    ]);
-  });
-
-  test("Ohne Abhebezeit wird der beendete Anruf eingefügt, ohne ein Ereignis zu schreiben", async () => {
-    const callId = await schonBeendetAngelegterAnruf(speicher, {
-      angenommen: null,
-      ende: nachSekunden(ANGENOMMEN, 61),
-    });
-
-    assert.equal((await speicher.anruf(callId)).status, "completed");
-    assert.deepEqual(await speicher.ereignisse(callId), []);
-  });
-
-  test("Lehnt die Datenbank das Ereignis beim Einfügen ab, scheitert das Anlegen mit Fehler, und es gibt weder Zeile noch Ereignis für den Anruf", async () => {
-    const gestoerterSpeicher = await speicherMitMandant();
-    for (const anweisung of EREIGNIS_STOERUNG) await gestoerterSpeicher.db.exec(anweisung);
-    const call = gestoerterSpeicher.store.createCall({
-      direction: "outbound",
-      from: "+4915112345678",
-      to: "+4915199999999",
-      goal: "Test",
-      tenantId: MANDANT,
-      provider: "telnyx",
-    });
-    Object.assign(call, {
-      status: "completed",
-      answeredAt: ANGENOMMEN,
-      endedAt: nachSekunden(ANGENOMMEN, 61),
-    });
-
-    await assert.rejects(
-      gestoerterSpeicher.store.persistCall(call.id),
-      "scheitert das Ereignis beim Anlegen eines beendeten Anrufs, scheitert das Anlegen mit Fehler",
-    );
-    await Promise.allSettled([gestoerterSpeicher.store.schreibvorgaengeAbwarten()]);
-
-    assert.equal(
-      await gestoerterSpeicher.anruf(call.id),
-      undefined,
-      "es gibt keine Zeile für den Anruf, weder beendet ohne Ereignis noch aktiv ohne echtes Ende",
-    );
-    assert.deepEqual(await gestoerterSpeicher.ereignisse(call.id), []);
-  });
 });
 
 test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert; nach der Heilung bucht das nächste Ende genau ein Ereignis", async () => {
