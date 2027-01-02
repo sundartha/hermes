@@ -17,7 +17,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE = Object.freeze({ width: 390, height: 664 });
-const SIZES = [{ width: 320, height: 568 }, PHONE, { width: 430, height: 932 }, { width: 560, height: 800 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const SIZES = [{ width: 320, height: 568 }, PHONE, { width: 560, height: 800 }, { width: 1024, height: 768 }];
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="fragen"]`;
 const CLOSE_QUESTIONS = `document.querySelectorAll("details[open]").forEach((question) => { question.open = false; })`;

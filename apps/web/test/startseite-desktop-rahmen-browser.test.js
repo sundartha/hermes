@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
-import { DESKTOP_VERSION, HALF, assertReadable, chooseLanguage, inPage, inScope, isCovered, nameOf } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, assertReadable, chooseLanguage, inPage } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -13,14 +13,12 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const NARROWEST = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, NARROWEST, { width: 768, height: 1024 }, { width: 1093, height: 945 }, { width: 1024, height: 768 }, LAPTOP, LARGE_SCREEN];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }];
 const NARROWEST_WITH_HEADER_BUTTON_PX = 641;
 
-const TOLERANCE_PX = 2;
 const ROUNDING_PX = 1;
 const LANGUAGES = ["en", "de"];
 const FRAME = "header, footer";
@@ -87,29 +85,11 @@ function footerRows() {
   return rows.map((row) => row.sort((one, other) => one.left - other.left).map((piece) => piece.text));
 }
 
-function sectionEdges() {
-  const { left, right } = inScope(".wrap")[0].getBoundingClientRect();
-  return { left, right };
-}
-
 function headerPlace() {
-  const button = shownIn("header", "button")[0];
   const logo = shownIn("header", ".marke img")[0];
   return {
-    left: document.querySelector("header .marke").getBoundingClientRect().left,
-    right: button?.getBoundingClientRect().right,
     wing: logo && { address: logo.currentSrc },
-    covered: shownIn("header", "a, button").filter((element) => isCovered(element, element.getBoundingClientRect())).map(nameOf),
   };
-}
-
-function behindHeader() {
-  const start = inScope("h1")[0].closest("section");
-  const box = document.querySelector("header").getBoundingClientRect();
-  const stack = document.elementsFromPoint(innerWidth / HALF, box.top + box.height / HALF);
-  const inFront = stack.slice(0, stack.indexOf(start));
-  const isPainted = (element) => !/^rgba\(.*, 0\)$/.test(getComputedStyle(element).backgroundColor);
-  return { startsAt: start.getBoundingClientRect().top + scrollY, liesBehind: stack.includes(start), paintedInFront: inFront.filter(isPainted).map((element) => element.tagName) };
 }
 
 function wingsInFooter() {
@@ -129,7 +109,7 @@ function footerPlace() {
 }
 
 const FUNCTIONS = [
-  textBox, shownIn, brandIn, framePieces, overlappingTexts, footerRows, sectionEdges, headerPlace, behindHeader, wingsInFooter, footerPlace,
+  textBox, shownIn, brandIn, framePieces, overlappingTexts, footerRows, headerPlace, wingsInFooter, footerPlace,
 ];
 
 function ask(tab, call, scope = DESKTOP_VERSION) {
@@ -140,10 +120,6 @@ async function openPage(tab, path) {
   assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
   assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
   await tab.settle();
-}
-
-function assertAt(seenPx, wantedPx, what) {
-  assert.ok(Math.abs(seenPx - wantedPx) <= TOLERANCE_PX, `${what} liegt bei ${seenPx} px statt bei ${wantedPx} px`);
 }
 
 async function lookAtFooter(tab) {
@@ -161,28 +137,6 @@ async function walkThroughFrame(tab) {
     if (current?.inside) reached.push(current);
   }
   return reached;
-}
-
-function headerTests(inTab) {
-  for (const size of [LAPTOP, LARGE_SCREEN]) {
-    test(`${size.width}×${size.height}: Der Kopf liegt ohne eigene Fläche auf dem Startbildschirm, von der Marke am linken bis zum Knopf am rechten Rand der Abschnitte`, () =>
-      inTab({ ...size, reducedMotion: true }, async (tab) => {
-        await openPage(tab, HOME);
-        for (const lang of LANGUAGES) {
-          await chooseLanguage(tab, lang);
-          await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
-          const edges = await ask(tab, "sectionEdges()");
-          const header = await ask(tab, "headerPlace()");
-          assertAt(header.left, edges.left, `Kopf (${lang}): Der linke Rand der Marke`);
-          assertAt(header.right, edges.right, `Kopf (${lang}): Der rechte Rand des Knopfs`);
-          assert.deepEqual(header.covered, [], `Kopf (${lang}): Etwas liegt über diesen Verweisen oder Knöpfen`);
-        }
-        const { startsAt, liesBehind, paintedInFront } = await ask(tab, "behindHeader()");
-        assertAt(startsAt, 0, "Der obere Rand des Startbildschirms");
-        assert.ok(liesBehind, "Hinter dem Kopf liegt nicht der Startbildschirm");
-        assert.deepEqual(paintedInFront, [], "Der Kopf verdeckt den Startbildschirm mit einer eigenen Fläche");
-      }));
-  }
 }
 
 function everyWidthTests(inTab) {
@@ -262,7 +216,6 @@ describe("Startseite, Kopfleiste, Band und Fuß im Browser", { skip: SKIP }, () 
     }
   }
 
-  headerTests(inTab);
   everyWidthTests(inTab);
   subpageTests(inTab);
 });

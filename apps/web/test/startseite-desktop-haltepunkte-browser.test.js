@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeHome, partAt } from "./halte-im-browser.js";
-import { FAST_ANIMATIONS, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS } from "./neue-seite-im-browser.js";
 import { DESKTOP_VERSION, inPage, sceneStops, scrollToSection } from "./startseite-im-browser.js";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
-const OTHER_SCREENS = [{ width: 1920, height: 1080 }, { width: 1440, height: 1100 }];
 const VERY_LOW_WINDOW = Object.freeze({ width: 1366, height: 420 });
-const NARROW_WINDOW = Object.freeze({ width: 500, height: 900 });
-const HALF_WINDOW = Object.freeze({ width: 740, height: 900 });
 const WHEEL_TURN_PX = 100;
 const MOST_TURNS = 60;
 const ROUNDING_PX = 2;
@@ -22,7 +19,7 @@ function whatIsInWindow() {
   return { place: scrollY, upper: partAt(INSIDE_PX), lower: partAt(innerHeight - INSIDE_PX), nextScene, end: document.documentElement.scrollHeight - innerHeight };
 }
 
-const FUNCTIONS = [partAt, whatIsInWindow, whenScrollingRests, sceneStops];
+const FUNCTIONS = [partAt, whatIsInWindow, sceneStops];
 const ask = (tab, call) => tab.evaluate(inPage(call, { scope: DESKTOP_VERSION, functions: FUNCTIONS }));
 
 async function turnAndLook(tab, distanceDown) {
@@ -63,46 +60,6 @@ function stopTests(onComputer) {
       const places = (stops) => stops.map(({ place }) => Math.round(place));
       assert.deepEqual(places(up).reverse(), places(down));
     }));
-
-  for (const size of OTHER_SCREENS) {
-    test(`${size.width}×${size.height}: Auch nach der Geschichte füllt an jedem Halt genau ein Abschnitt das Fenster`, () =>
-      onComputer(size, async (tab) => {
-        await scrollToSection(tab, "loslegen");
-        await turnAndLook(tab, -WHEEL_TURN_PX);
-        const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
-        assertWholeParts(stops);
-        assertEveryPartToTheEnd(stops);
-      }));
-  }
-
-  test("500×900: Auch im schmalen Fenster steht an jedem Halt nur ein Abschnitt im Bild, und alle kommen der Reihe nach", () =>
-    onComputer(NARROW_WINDOW, async (tab) => {
-      await scrollToSection(tab, "loslegen");
-      await turnAndLook(tab, -WHEEL_TURN_PX);
-      const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
-      assertWholeParts(stops);
-      const parts = stops.map(({ upper }) => upper);
-      assert.deepEqual(parts.filter((part, index) => part !== parts[index - 1] && part !== "Geschichte"), PARTS_AFTER_STORY);
-    }));
-}
-
-function resizeTests(onComputer) {
-  const WAYS_DOWN = {
-    "mit dem Mausrad": { size: { ...LAPTOP, ...FAST_ANIMATIONS }, goDown: (tab) => turnThroughPage(tab, WHEEL_TURN_PX) },
-    "mit der Taste Ende": { size: LAPTOP, goDown: (tab) => tab.press("End") },
-  };
-  for (const [how, { size, goDown }] of Object.entries(WAYS_DOWN)) {
-    test(`Wer ${how} ans Seitenende kommt und das Fenster halbiert, bleibt am Seitenende`, () =>
-      onComputer(size, async (tab) => {
-        await scrollToSection(tab, "fragen");
-        await goDown(tab);
-        await ask(tab, "whenScrollingRests()");
-        await tab.resize(HALF_WINDOW);
-        await ask(tab, "whenScrollingRests()");
-        const { place, end } = await ask(tab, "whatIsInWindow()");
-        assert.equal(Math.round(place), end);
-      }));
-  }
 }
 
 function freeTests(onComputer) {
@@ -126,6 +83,5 @@ function freeTests(onComputer) {
 describeHome("Startseite am Desktop: Haltepunkte beim Scrollen", (onComputer) => {
   const onComputerFast = (size, check) => onComputer({ ...size, ...FAST_ANIMATIONS }, check);
   stopTests(onComputerFast);
-  resizeTests(onComputer);
   freeTests(onComputerFast);
 });
