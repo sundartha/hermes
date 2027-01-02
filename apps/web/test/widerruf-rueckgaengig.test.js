@@ -74,6 +74,10 @@ const OTHER_LANGUAGE = {
   en: /\b(der|die|das|dein|deine|du|wir|bitte|nicht|widerruf|rückgängig)\b/i,
 };
 
+const WITHOUT_SCRIPTS = {
+  en: "This page needs JavaScript for that. Otherwise write to us at kontakt@sundartha.com.",
+};
+
 const undoneAnswer = (message) => json(HTTP_OK, { status: "undone", message });
 const UNDONE = undoneAnswer("Der Widerruf ist rückgängig gemacht.");
 
@@ -475,10 +479,11 @@ onEachPage("Wählt jemand in einem anderen Tab Englisch, bleibt die offene deuts
 onEachPage("Ohne JavaScript nennt die Seite kontakt@sundartha.com, weil der Knopf dann nichts tun kann", async (withPage, { langWithoutScripts }) => {
   await withPage((page) => {
     assert.ok(shownContacts(page).length > 0, "ohne JavaScript steht die Kontaktadresse nicht da");
-    const texts = page.main.textContent;
-    assert.match(texts, /JavaScript/, "die Seite sagt nicht, dass sie JavaScript braucht");
+    const { textContent: hint } = page.main.querySelector("noscript");
+    const wording = hint.replaceAll("\u00AD", "").replace(/\s+/g, " ");
+    assert.equal(wording.trim(), WITHOUT_SCRIPTS[langWithoutScripts]);
     assert.equal(page.document.documentElement.lang, langWithoutScripts);
-    assert.doesNotMatch(texts, OTHER_LANGUAGE[langWithoutScripts], "ohne JavaScript steht Text in der anderen Sprache da");
+    assert.doesNotMatch(page.text(), OTHER_LANGUAGE[langWithoutScripts], "ohne JavaScript steht Text in der anderen Sprache da");
   }, { scripts: false });
 });
 

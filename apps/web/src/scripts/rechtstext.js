@@ -1,8 +1,9 @@
+import "./kopieren.js";
+
 const NEBEN_DEM_TEXT = "screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px)";
 const LESEZEILE = 0.25;
 const RESTPIXEL = 4;
 const BLAETTERN = 0.8;
-const WEICHE_TRENNSTELLE = "\u00AD";
 
 const inhalt = document.querySelector(".rt-inhalt");
 const blatt = document.querySelector(".rt-blatt");
@@ -51,15 +52,6 @@ function waehle(event) {
   geheZu(eintrag.hash);
   text.focus({ preventScroll: true });
 }
-
-function kopiereWortlaut(event) {
-  const auswahl = String(getSelection());
-  if (!auswahl.includes(WEICHE_TRENNSTELLE)) return;
-  event.clipboardData.setData("text/plain", auswahl.replaceAll(WEICHE_TRENNSTELLE, ""));
-  event.preventDefault();
-}
-
-document.addEventListener("copy", kopiereWortlaut);
 
 if (inhalt) {
   zeigeInhalt();

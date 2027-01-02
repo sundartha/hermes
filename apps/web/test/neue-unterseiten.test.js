@@ -6,6 +6,7 @@ import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { sharedPages } from "./gemeinsame-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { assertClearOfCutout, findChrome, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { assertCalmGaps, GAP_LIMITS, PRINTED_LINES } from "./zeilen-im-browser.js";
 import { LEGAL_TRANSLATION_NOTICE } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -517,46 +518,14 @@ const CUT_OFF_ENTRIES = `${SHOWN_ENTRIES}.filter((entry) => {
 }).map((entry) => entry.innerText.trim())`;
 
 const PHONE_UPRIGHT = Object.freeze({ width: 402, height: 714 });
-const WIDEST_GAP_PX = 28;
-const CALM_GAP_PX = 15;
-const MOST_RESTLESS_PERCENT = 3;
 const PHONE_WIDTHS = [{ width: 336 }, { width: 360 }, { width: 400 }, { width: 404 }, { width: 440 }];
-const PERCENT = 100;
 
-function widestGapPerLine() {
-  const invisible = ["\u00AD", "\u200B"];
-  const justified = [...document.querySelectorAll(".rechtstext :is(p, li)")].filter((text) => text.checkVisibility() && getComputedStyle(text).textAlign === "justify");
-  return justified.flatMap((text) => {
-    const lines = [];
-    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-    const letter = document.createRange();
-    let previous = null;
-    let afterSpace = false;
-    while (walker.nextNode()) {
-      const node = walker.currentNode;
-      for (let index = 0; index < node.length; index += 1) {
-        const sign = node.data[index];
-        if (invisible.includes(sign)) continue;
-        if (/\s/.test(sign)) {
-          afterSpace = true;
-          continue;
-        }
-        letter.setStart(node, index);
-        letter.setEnd(node, index + 1);
-        const { left, right } = letter.getBoundingClientRect();
-        if (!previous || left < previous.left) lines.push({ text: "", gap: 0 });
-        else if (afterSpace) {
-          lines.at(-1).gap = Math.max(lines.at(-1).gap, left - previous.right);
-          lines.at(-1).text += " ";
-        }
-        lines.at(-1).text += sign;
-        previous = { left, right };
-        afterSpace = false;
-      }
-    }
-    return lines.filter((line) => line.text.includes(" "));
-  });
-}
+const LINES_IN_LEGAL_TEXT = `(() => {
+  ${PRINTED_LINES}
+  return [...document.querySelectorAll(".rechtstext :is(p, li)")]
+    .filter((text) => text.checkVisibility() && getComputedStyle(text).textAlign === "justify")
+    .flatMap(printedLines);
+})()`;
 
 function splitAbbreviations() {
   const lettersBefore = 25;
@@ -616,18 +585,14 @@ async function copyAndPaste(tab, element) {
 
 function syllableTests(visit) {
   for (const { lang, browserLanguage } of LANGUAGES) {
-    test(`Impressum, Datenschutz und AGB am Handy (402 px), Browser spricht „${lang}“: Keine Wortlücke ist über ${WIDEST_GAP_PX} px, höchstens ${MOST_RESTLESS_PERCENT} von 100 Zeilen haben eine über ${CALM_GAP_PX} px`, async () => {
+    test(`Impressum, Datenschutz und AGB am Handy (402 px), Browser spricht „${lang}“: ${GAP_LIMITS}`, async () => {
       const lines = [];
       for (const path of Object.keys(LEGAL_PAGES)) {
-        const measured = await visit(path, { ...PHONE_UPRIGHT, browserLanguage }, (tab) => tab.evaluate(`(${widestGapPerLine})()`));
+        const measured = await visit(path, { ...PHONE_UPRIGHT, browserLanguage }, (tab) => tab.evaluate(LINES_IN_LEGAL_TEXT));
         assert.ok(measured.length > 0, `${path}: keine Zeile im Blocksatz gefunden, der Test misst nichts`);
-        lines.push(...measured.map((line) => ({ ...line, path })));
+        lines.push(...measured.map((line) => ({ ...line, where: path })));
       }
-      const over = (limit) => lines.filter(({ gap }) => gap > limit).map(({ path, text, gap }) => `${path}: ${gap.toFixed(1)} px in „${text}“`);
-      assert.deepEqual(over(WIDEST_GAP_PX), [], `Wortlücken über ${WIDEST_GAP_PX} px:\n${over(WIDEST_GAP_PX).join("\n")}`);
-      const restless = over(CALM_GAP_PX);
-      const percent = (restless.length / lines.length) * PERCENT;
-      assert.ok(percent <= MOST_RESTLESS_PERCENT, `${restless.length} von ${lines.length} Zeilen (${percent.toFixed(1)} %) haben eine Lücke über ${CALM_GAP_PX} px, erlaubt sind ${MOST_RESTLESS_PERCENT} %:\n${restless.join("\n")}`);
+      assertCalmGaps(lines);
     });
 
     test(`Impressum, Datenschutz und AGB, Browser spricht „${lang}“: Mail- und Webadressen und Telefonnummern stehen ohne Trennstelle da und führen ans richtige Ziel`, async () => {
@@ -652,6 +617,13 @@ function syllableTests(visit) {
     visit("/datenschutz", { ...PHONE_UPRIGHT, browserLanguage: "de-DE" }, async (tab) => {
       const wording = legalDocument("privacy", "de").sections.flatMap(absaetzeVon).find((line) => line.includes(LONG_WORD));
       const pasted = await copyAndPaste(tab, PARAGRAPH_WITH_LONG_WORD);
+      assert.equal(pasted.replaceAll("\u00AD", "·").replace(/\s+/g, " ").trim(), wording);
+    }));
+
+  test(`${CANCEL_PATH}: Wer den ersten Absatz kopiert und einfügt, bekommt genau den Wortlaut ohne unsichtbare Trennzeichen`, () =>
+    visit(CANCEL_PATH, { ...PHONE_UPRIGHT, browserLanguage: "de-DE" }, async (tab) => {
+      const pasted = await copyAndPaste(tab, `[...document.querySelectorAll("main p")].find((text) => text.checkVisibility())`);
+      const wording = "Du kannst deinen Hermes-Vertrag jederzeit kündigen — über deinen Kundenbereich oder formlos per E-Mail.";
       assert.equal(pasted.replaceAll("\u00AD", "·").replace(/\s+/g, " ").trim(), wording);
     }));
 

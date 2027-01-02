@@ -1,14 +1,14 @@
 ---
 // Eine Zeile eines Rechtstexts: fette Stellen, Mailadresse, Telefonnummern und Adressen im Netz zum Antippen, der Wortlaut bleibt.
-// Lange Wörter tragen weiche Trennstellen, scripts/rechtstext.js nimmt sie beim Kopieren wieder heraus.
+// Lange Wörter tragen weiche Trennstellen, scripts/kopieren.js nimmt sie beim Kopieren wieder heraus.
 // Eine lange Adresse bricht ohne Trennstrich um, sonst reißt sie im Blocksatz die Zeile davor auseinander
-// oder das Satzzeichen dahinter rutscht am Handy allein in die nächste Zeile.
+// oder das Satzzeichen dahinter rutscht am Handy allein in die nächste Zeile. Umbrechen darf sie nach / und @, vor einem Punkt
+// und in einem Wort mit je drei Buchstaben davor und danach. Telefonnummern bleiben ganz.
 // Zwei kurze letzte Wörter bleiben zusammen, damit keines allein in der letzten Zeile steht.
+import { UMBRUCH_IN_ADRESSE } from "../../lib/fliesstext.js";
 import { kurzesSatzendeVerbinden } from "../../lib/satzende.js";
 import { silbenTrennbar } from "../../lib/silben.js";
 
-// Nach / und @, vor einem Punkt und in einem Wort mit je drei Buchstaben davor und danach. Telefonnummern bleiben ganz.
-const UMBRUCH_IN_ADRESSE = /(?<=[/@])(?=\w)|(?=\.)|(?<=[a-z]{3})(?=[a-z]{3})/;
 // Diesen Namen nennt auch die englische Fassung auf Deutsch.
 const DEUTSCHER_NAME = /(Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein-Westfalen)/;
 const { teile, lang } = Astro.props;

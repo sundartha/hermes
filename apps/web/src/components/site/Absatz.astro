@@ -1,0 +1,13 @@
+---
+// Ein Absatz der Unterseiten im Blocksatz. Der Wortlaut steht im Slot, die Umbruchstellen setzt lib/fliesstext.js beim Bauen:
+// Die Muster zum Trennen sind für den Browser zu groß. scripts/kopieren.js nimmt die Trennstellen beim Kopieren wieder heraus.
+// Das Satzende hat eine eigene Regel (lib/satzende.js): Die der Rechtstexte lässt hier „aus.“ allein stehen, und ein längeres
+// untrennbares Stück risse in den schmalen Spalten die Zeile davor auf. Mit dieser Regel brächen die Rechtstexte anders um.
+// Endet der Absatz mit der Mailadresse, bricht sie vor „.com“ nicht um, sonst stünde „.com.“ allein in der letzten Zeile.
+import { fliesstext } from "../../lib/fliesstext.js";
+
+const { lang, tag: Element = "p", ...rest } = Astro.props;
+const html = await Astro.slots.render("default");
+---
+
+<Element {...rest} set:html={fliesstext(html, lang)} />
