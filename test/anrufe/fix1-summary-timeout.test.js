@@ -67,7 +67,7 @@ after(async () => {
 
 async function stelleZusammenfassungAn(id) {
   const anfrage = once(angekommen, "anfrage");
-  const zusammenfassung = summarizeCall(await speicher.leseCall(id));
+  const zusammenfassung = summarizeCall(await speicher.leseCall(id), null, { imPosteingang: false });
   const [res] = await anfrage;
   return { zusammenfassung, res };
 }

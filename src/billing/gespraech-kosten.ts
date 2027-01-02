@@ -1,4 +1,5 @@
 import {
+  type Anrufbezug,
   KOSTENART,
   MIKRO_CENT_JE_MIKRO_USD,
   fertigesAnbieterErgebnis,
@@ -10,12 +11,7 @@ import { KOSTEN_QUELLE, fehlerText } from "../utils/eingang.ts";
 import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 import { meldeFehlt, meldeSpeicherfehler } from "./kosten-fehlen.ts";
 
-interface Anruf {
-  tenantId: string;
-  callId: string;
-}
-
-interface GemeldeteKosten extends Anruf {
+interface GemeldeteKosten extends Anrufbezug {
   gespraech: { status?: unknown; metadata?: unknown };
 }
 
@@ -85,7 +81,7 @@ export async function gespraechskostenErfassen({ tenantId, callId, gespraech }: 
   }
 }
 
-export async function gespraechskostenFehlen({ tenantId, callId, grund }: Anruf & { grund: string }): Promise<void> {
+export async function gespraechskostenFehlen({ tenantId, callId, grund }: Anrufbezug & { grund: string }): Promise<void> {
   try {
     if (await abrechnungsdaten.anrufkosten.elevenlabsFehltVermerken({ tenantId, callId })) meldeFehlt(KOSTEN_QUELLE.elevenlabs, grund, callId);
   } catch (fehler) {

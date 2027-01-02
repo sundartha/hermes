@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { MIKRO_USD_JE_USD } from "../begriffe/eingang.ts";
+import { type Anrufbezug, MIKRO_USD_JE_USD } from "../begriffe/eingang.ts";
 import { KOSTEN_QUELLE, zaehleKostenFehlend, fehlerText } from "../utils/eingang.ts";
 import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 
-interface Erfassung {
-  tenantId: string;
-  callId: string;
+interface Erfassung extends Anrufbezug {
   kostenUsd: unknown;
 }
 

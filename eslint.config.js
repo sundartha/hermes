@@ -154,7 +154,7 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "sprachkosten-buchen",
     art: "aufruf",
-    nurIn: ["src/billing/metering.ts", "src/store/pg.js"],
+    nurIn: ["src/billing/metering.ts"],
     meldung:
       "Sprachkosten bucht nur src/billing/metering.ts über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
   },

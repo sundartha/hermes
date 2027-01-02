@@ -14,11 +14,8 @@ const MS_PRO_S = 1000;
 const DATUM_LAENGE = 10;
 const NUMMER_OHNE = new Set<string>([NUMBER_DISPLAY_STATUS.NONE, NUMBER_STATUS.RELEASED]);
 
-export interface StatuszeilenEingabe {
+export interface StatuszeilenEingabe extends Pick<KundenAbo, "zustand" | "cancelAtPeriodEnd" | "endetAm"> {
   sprache: unknown;
-  zustand: string | null | undefined;
-  cancelAtPeriodEnd: boolean | null | undefined;
-  endetAm: number | null | undefined;
   nummer: string | null | undefined;
   numberStatus: string | null | undefined;
   restanteil: number | null | undefined;
@@ -29,7 +26,7 @@ const datumVon = (sekunden: number): string => new Date(sekunden * MS_PRO_S).toI
 function zustandTeile(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): { zustand: string; naechster: string } {
   switch (eingabe.zustand) {
     case KUNDENZUSTAND.AKTIV:
-      return eingabe.cancelAtPeriodEnd === true && typeof eingabe.endetAm === "number"
+      return eingabe.cancelAtPeriodEnd && typeof eingabe.endetAm === "number"
         ? { zustand: texte.zustand.aktivBis(datumVon(eingabe.endetAm)), naechster: texte.naechster.aktivGekuendigt }
         : { zustand: texte.zustand.aktiv, naechster: texte.naechster.aktiv };
     case KUNDENZUSTAND.ZAHLUNG_OFFEN:

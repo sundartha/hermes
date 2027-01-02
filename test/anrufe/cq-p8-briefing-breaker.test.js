@@ -120,7 +120,7 @@ test("BR2 der Gespraechs-Breaker bleibt UNBERUEHRT: summarizeCall liefert weiter
 
   mode = "summary";
   const call = await store.leseCall(CALL_ID);
-  const result = await summarizeCall(call);
+  const result = await summarizeCall(call, null, { imPosteingang: false });
   assert.ok(result, "summarizeCall darf NICHT durch den fremden (Briefing-)Breaker blockiert werden");
   assert.equal((await store.leseCall(CALL_ID)).summary, SUMMARY_DECISION.summary);
 });

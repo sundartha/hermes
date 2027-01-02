@@ -1,4 +1,4 @@
-import { KUNDENZUSTAND, type Freigabespeicher, type Freigabevermerk, type KundenAbo } from "../begriffe/eingang.ts";
+import { KUNDENZUSTAND, type Freigabespeicher, type Freigabevermerk, type GespeicherterKunde, type KundenAbo } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 type Logger = Console;
@@ -15,7 +15,7 @@ interface AuditStore {
 interface Store extends Freigabespeicher {
   tenantSubscription: (tenantId: string) => Promise<Pick<KundenAbo, "zustand">>;
   setContractEndCleanupPending: (tenantId: string, pending: Freigabevermerk) => Promise<unknown>;
-  tenantsPendingContractEndCleanup: () => Promise<{ id: string }[]>;
+  tenantsPendingContractEndCleanup: () => Promise<Pick<GespeicherterKunde, "id">[]>;
 }
 
 interface NumberProvisioner {

@@ -7,6 +7,7 @@ import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzus
 import {
   tenantGeoForCountry,
   tenantHasLiveNumber,
+  type GespeicherterKunde,
   type KundenAbo,
   type KundenStripe,
 } from "../begriffe/eingang.ts";
@@ -32,7 +33,7 @@ export interface GeleseneAbos {
   gelesenAm: string;
 }
 
-type Kaufmandant = { id?: string | undefined; gelesen?: GeleseneAbos | undefined } | null | undefined;
+type Kaufmandant = { id?: GespeicherterKunde["id"] | undefined; gelesen?: GeleseneAbos | undefined } | null | undefined;
 
 export type MandantFuerStripeKunde = (kunde: string) => Promise<Kaufmandant> | Kaufmandant;
 

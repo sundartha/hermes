@@ -1,4 +1,4 @@
-import { ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf, resolvePeriodStartIso, type KundenAbo } from "../begriffe/eingang.ts";
+import { type Anrufbezug, ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, type GespeicherterAnruf, resolvePeriodStartIso, type KundenAbo } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { gespraechsgrenzeS, kontingentFuerTarif, mitZusatzminuten, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
@@ -79,7 +79,7 @@ interface GrenzAuftrag {
 }
 
 export interface HoechstdauerSpeicher extends RestminutenSpeicher {
-  setzeHoechstdauerFrist?: (frist: { callId: string; tenantId: string; faelligAt: string; maxDurationS: number }) => Promise<unknown>;
+  setzeHoechstdauerFrist?: (frist: Anrufbezug & { faelligAt: string; maxDurationS: number }) => Promise<unknown>;
 }
 
 interface HoechstdauerAuftrag {
