@@ -17,20 +17,21 @@ const ANRUFE_UEBER_ALLE_KUNDEN = "src/anrufe/ueber-alle-kunden.ts";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
 const RUECKFRAGE_UEBER_ALLE_KUNDEN = "src/consult/ueber-alle-kunden.ts";
 const ABRECHNUNG_UEBER_ALLE_KUNDEN = "src/billing/ueber-alle-kunden.ts";
+const ANRUFDATEN_UEBER_ALLE_KUNDEN = "src/anrufdaten/anruf-finden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
+  ANRUFDATEN_UEBER_ALLE_KUNDEN,
   ANRUFE_UEBER_ALLE_KUNDEN,
   "src/betrieb/kundenkennzahlen-sql.ts",
   "src/betrieb/tagessummen-sql.ts",
   ABRECHNUNG_UEBER_ALLE_KUNDEN,
   RUECKFRAGE_UEBER_ALLE_KUNDEN,
   NUMMERN_UEBER_ALLE_KUNDEN,
-  "src/store/anruf-finden.ts",
   "src/store/kunde-mit-faelligem.ts",
   INNENTEIL,
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/consult/eingang.ts", "src/posteingang/eingang.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/anrufdaten/eingang.ts", "src/nummern/onboarding.ts", "src/consult/eingang.ts", "src/posteingang/eingang.ts", "src/betrieb/eingang.ts", "src/billing/eingang.ts", START];
 
 const karte = karteAus(echteKarte());
 
@@ -71,6 +72,7 @@ for (const von of GESPERRTE_WEGE) {
 }
 
 for (const [bereich, datei] of [
+  ["den Anrufdaten", ANRUFDATEN_UEBER_ALLE_KUNDEN],
   ["den Anrufen", ANRUFE_UEBER_ALLE_KUNDEN],
   ["den Nummern", NUMMERN_UEBER_ALLE_KUNDEN],
   ["der Rückfrage", RUECKFRAGE_UEBER_ALLE_KUNDEN],

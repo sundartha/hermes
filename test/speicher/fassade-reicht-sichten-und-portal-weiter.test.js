@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { publicCall } from "../../src/anrufdaten/eingang.ts";
 import { upcomingCalendar } from "../../src/kundendaten/eingang.ts";
-import { publicCall } from "../../src/store/eingang.js";
 
 const MANDANT = "tenant_a";
 
-test("publicCall aus der Fassade: interne Felder fallen weg, die Stimmenzahl bleibt sichtbar", () => {
+test("publicCall aus den Anrufdaten: interne Felder fallen weg, die Stimmenzahl bleibt sichtbar", () => {
   const faelle = [
     [{ streamToken: "x", id: "c1" }, { id: "c1" }],
     [

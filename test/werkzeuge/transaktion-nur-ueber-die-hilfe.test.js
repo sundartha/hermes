@@ -14,7 +14,7 @@ async function meldungen(datei, anweisung) {
 for (const [datei, anweisung] of [
   ["src/betrieb/webhook-zustellung.ts", '"BEGIN"'],
   ["src/anrufe/anruf-anspruch-sql.ts", '"BEGIN"'],
-  ["src/store/zustand/grundzugriffe.ts", '"BEGIN"'],
+  ["src/anrufdaten/anruf-felder.ts", '"BEGIN"'],
   ["src/kundendaten/handy-verbinden.ts", '"BEGIN"'],
   ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
   ["src/consult/rueckfrage-lesen.ts", '"BEGIN"'],

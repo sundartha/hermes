@@ -17,7 +17,7 @@ const meldungen = regelMeldungen(REGEL);
 
 const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/anrufe/call-lifecycle.ts", "src/billing/routen/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts", "src/betrieb/routen/intern-status.ts", "src/posteingang/routen/api-inbox.ts"];
 const WEITERE_ENDUNGEN = ["src/elevenlabs/neu.mts", "src/telephony/neu.mts", "src/billing/routen/neu.mts", "src/telephony/neu.mjs", "src/telephony/neu.cts", "src/telephony/neu.cjs"];
-const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/store/anruf-ende.ts"];
+const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/anrufdaten/anruf-ende.ts"];
 const EINGEFRORENE_DATEI = "src/elevenlabs/erfunden.ts";
 
 const NEUE_SAMMLUNGEN = [
@@ -59,7 +59,7 @@ test("modulweite-sammlung: eine Sammlung innerhalb einer Funktion ist erlaubt", 
   }
 });
 
-test("modulweite-sammlung: in src/billing/abrechnung-nachholen.ts und src/store/anruf-ende.ts, die nicht zu den Ordnern der Regel gehören, meldet sie nichts", async () => {
+test("modulweite-sammlung: in src/billing/abrechnung-nachholen.ts und src/anrufdaten/anruf-ende.ts, die nicht zu den Ordnern der Regel gehören, meldet sie nichts", async () => {
   for (const datei of AUSSERHALB) {
     for (const quelltext of NEUE_SAMMLUNGEN) {
       assert.deepEqual(await meldungen(datei, quelltext), [], `${datei}:\n${quelltext}`);

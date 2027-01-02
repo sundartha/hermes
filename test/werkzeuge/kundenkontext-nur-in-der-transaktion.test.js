@@ -16,7 +16,7 @@ const DATEIEN = [
   "src/billing/ueber-alle-kunden.ts",
   "src/store/pg.ts",
   "src/billing/nutzung-ablage.ts",
-  "src/store/zustand/grundzugriffe.ts",
+  "src/anrufdaten/anruf-felder.ts",
   "src/db/migrate.ts",
   "src/kundendaten/handy-verbinden.ts",
   "src/nummern/plattform-nutzung.ts",
