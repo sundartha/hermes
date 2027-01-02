@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import type { PlattformBindung } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion, newIdImZustand } from "../store/eingang.js";
-import { fehlerText, jetztDatum } from "../utils/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
+import { fehlerText, jetztDatum, newId } from "../utils/eingang.ts";
 
 const GRUND = "Abgleich über mehrere Kunden";
 const FEHLER = "[pg] plattform-nummern fehlgeschlagen:";
@@ -83,7 +83,7 @@ export function machePlattformNutzung({ lesend, schreibend }: Verbindungen): Pla
             for (const { purpose, e164, provider, tenantId = null, note = null } of gewuenscht) {
               await client.query(ZWECK_SCHLIESSEN_SQL, [purpose, e164 ?? null, jetzt]);
               if (e164)
-                await client.query(ANLEGEN_SQL, [newIdImZustand("pnu"), e164, purpose, provider, tenantId, null, jetzt, note]);
+                await client.query(ANLEGEN_SQL, [newId("pnu"), e164, purpose, provider, tenantId, null, jetzt, note]);
             }
             return offene(client);
           }),

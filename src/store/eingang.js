@@ -104,10 +104,6 @@ export const {
   datenbankzustand,
   schreibvorgaengeAbwarten,
   imArbeitsschritt,
-
-  newId,
-
-  getCalendar,
 } = backend;
 
 export function besitzLage() {
@@ -118,13 +114,7 @@ export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
 }
 
-export { newId as newIdImZustand } from "./zustand/grundlagen.ts";
-
-export {
-  publicCall,
-
-  upcomingCalendar,
-} from "./views.ts";
+export { publicCall } from "./views.ts";
 
 export {
   defaultSettings,
@@ -132,8 +122,7 @@ export {
   demoCalendar,
 } from "../db/migrate.ts";
 
-export { arbeitGehoertLebenderFremder } from "./zustand/besitz.ts";
-export { LEBENDE_SQL } from "./instanz-besitz.ts";
+export { LEBENDE_SQL, arbeitGehoertLebenderFremder } from "./instanz-besitz.ts";
 export { besitzLageVon };
 
 export { bisZeitpunkt, geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { fehlerText } from "../utils/eingang.ts";
-import { imMandanten } from "./im-mandanten.ts";
+import { imMandanten } from "../store/eingang.js";
+import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import type { Laeufer } from "./verbindung.ts";
 
 const FEHLER = "[pg] kalender fehlgeschlagen:";
@@ -43,4 +43,11 @@ export function macheKalenderSql({ runner, protokoll = console }: Abhaengigkeite
       }
     },
   };
+}
+
+export async function upcomingCalendar(
+  store: { getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]> },
+  tenantId: string,
+): Promise<{ end: string }[]> {
+  return (await store.getCalendar(tenantId)).filter((event) => event.end >= jetztDatum().toISOString());
 }

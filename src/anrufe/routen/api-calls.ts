@@ -11,6 +11,7 @@ import {
   jetztMs,
   messeWartezeit,
   WARTESTRECKE,
+  newId,
   schlafe,
   MS_PER_SECOND,
   internalOnly,
@@ -57,7 +58,6 @@ import {
   sprachangabeOf,
 } from "../../i18n/eingang.ts";
 import { CONSULT_EVENT, CONSULT_OPEN_MS, consultAllowedFor, NO_EVENT } from "../../consult/eingang.ts";
-import { newIdImZustand as newId } from "../../store/eingang.js";
 import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../leitungsplaetze.ts";
 import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";
 import {

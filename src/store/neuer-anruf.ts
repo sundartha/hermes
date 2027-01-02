@@ -12,8 +12,7 @@ import {
   openingLineHash,
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
-import { jetztDatum } from "../utils/eingang.ts";
-import { newId } from "./zustand/grundlagen.ts";
+import { jetztDatum, newId } from "../utils/eingang.ts";
 
 const STREAM_TOKEN_BYTES = 16;
 

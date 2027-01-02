@@ -1,9 +1,11 @@
 import { leseVerbindung, nachLaufendenSchreibern, schreibVerbindung } from "../store/eingang.js";
 import { macheHandyVerbinden } from "./handy-verbinden.ts";
+import { macheKalenderSql } from "./kalender-sql.ts";
 import { macheKontoLoeschen, type LoeschAbhaengigkeiten } from "./konto-loeschen.ts";
 import { macheKundeSql } from "./kunde-sql.ts";
 import { macheMandantSql } from "./mandant-sql.ts";
 
+export { upcomingCalendar } from "./kalender-sql.ts";
 export {
   anmeldungHinterlegen,
   kaufBestaetigen,
@@ -25,7 +27,8 @@ export {
 export type { Laeufer, Verbindung } from "./verbindung.ts";
 export type { PlaetzeUndFristenLoeschen } from "./konto-loeschen.ts";
 
-type Kundendaten = ReturnType<typeof macheHandyVerbinden> &
+type Kundendaten = { getCalendar: ReturnType<typeof macheKalenderSql>["liste"] } &
+  ReturnType<typeof macheHandyVerbinden> &
   ReturnType<typeof macheKontoLoeschen> &
   ReturnType<typeof macheKundeSql> &
   ReturnType<typeof macheMandantSql>;
@@ -41,6 +44,7 @@ export function macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, 
   const kunde = macheKundeSql({ runner: lesend, schreiber: schreibend, fristMs: einstellungenFristMs });
   const mandant = macheMandantSql({ runner: lesend, schreiber: schreibend });
   return {
+    getCalendar: macheKalenderSql({ runner: lesend }).liste,
     handyFensterOeffnen: handy.handyFensterOeffnen,
     handyAnruferMerken: handy.handyAnruferMerken,
     handyBestaetigen: handy.handyBestaetigen,

@@ -99,6 +99,7 @@ export {
 } from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";
+export { newId } from "./neue-id.ts";
 export { omitKeys } from "./object.ts";
 export { inPaketen } from "./pakete.ts";
 export {

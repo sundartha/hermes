@@ -1,4 +1,4 @@
-import { jetztMs } from "../../utils/eingang.ts";
+import { jetztMs } from "./zeitquelle.ts";
 
 const ID_RADIX = 36;
 const ID_RANDOM_START = 2;
@@ -24,5 +24,3 @@ export function newId(prefix: string): string {
   vergebeneIds.add(id);
   return id;
 }
-
-export { getCall } from "./grundzugriffe.ts";

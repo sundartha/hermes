@@ -7,7 +7,6 @@ import {
 } from "../begriffe/eingang.ts";
 import { fehlerText, loescheTakt, stelleTakt } from "../utils/eingang.ts";
 import type { Laeufer } from "./verbindung.ts";
-import type { Besitzlage } from "./zustand/besitz.ts";
 
 const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())
@@ -19,6 +18,19 @@ const AUFRAEUMEN_SQL = `
   DELETE FROM instanz_lebenszeichen WHERE gemeldet_um < now() - make_interval(mins => $1)`;
 
 const LEBENDE = z.array(z.object({ kennung: z.string() }));
+
+interface Besitzlage {
+  eigene: string;
+  lebende: string[] | null;
+}
+
+export function arbeitGehoertLebenderFremder(
+  besitzer: string | null | undefined,
+  { eigene, lebende }: Besitzlage,
+): boolean {
+  if (!besitzer || besitzer === eigene) return false;
+  return Array.isArray(lebende) && lebende.includes(besitzer);
+}
 
 export async function besitzLage(runner: Laeufer, kennung: string): Promise<Besitzlage> {
   try {

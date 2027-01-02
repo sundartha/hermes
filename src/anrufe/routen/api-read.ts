@@ -22,7 +22,8 @@ import {
 } from "../../utils/eingang.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
-import { publicCall, upcomingCalendar } from "../../store/eingang.js";
+import { upcomingCalendar } from "../../kundendaten/eingang.ts";
+import { publicCall } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
 import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.ts";
 import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";

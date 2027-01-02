@@ -16,8 +16,7 @@ import {
   type MitNummern,
   type Nummernauftrag,
 } from "../begriffe/eingang.ts";
-import { newIdImZustand as newId } from "../store/eingang.js";
-import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
+import { newId, ok, fehler, type Ergebnis } from "../utils/eingang.ts";
 import { findTenant, type Kaufbild, type MitKunden } from "./nummern-regeln.ts";
 
 type KundenUndNummern = MitKunden & MitNummern;

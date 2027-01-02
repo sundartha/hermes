@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import type { Ausfallmarker, Markerpruefung, Markerverwaltung } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, newIdImZustand as newId } from "../store/eingang.js";
-import { fehlerText } from "../utils/eingang.ts";
+import { inEigenerTransaktion } from "../store/eingang.js";
+import { fehlerText, newId } from "../utils/eingang.ts";
 import type { Laeufer, Verbindung } from "./fristen-sql.ts";
 import type { AusfallAnruf } from "./outage-detection.ts";
 import { anrufeImFenster, type Fenster } from "./ueber-alle-kunden.ts";
