@@ -11,7 +11,7 @@ import { DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
 import { authProbieren, skriptMitAngabenStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
-const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja" });
+const PRODUKTION_ANGABEN = Object.freeze({ OPENAI_TOKEN_GESETZT: "ja", STARTSEITE_UMGELEITET: "ja" });
 const ANRUFPAUSE_ADRESSE = "/intern/anrufpause";
 
 export async function zielKenntAnrufpause({ commit, repoDir }) {
