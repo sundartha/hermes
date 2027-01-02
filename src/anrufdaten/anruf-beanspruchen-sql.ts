@@ -63,7 +63,7 @@ export function macheAnrufBeanspruchen({ runner, baueAnruf, schreibeAnrufZeile, 
       let ergebnis: E;
       try {
         ergebnis = await runner.withClient(transaktion);
-        if (anspruch.bestaetigt) pruefeZeitpunkt();
+        pruefeZeitpunkt();
       } catch (fehler) {
         if (anspruch.bestaetigt) await ohneZeitpunkt(() => zuruecknehmen(call));
         throw fehler;
