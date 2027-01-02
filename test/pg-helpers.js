@@ -238,6 +238,8 @@ export { liesUeberAlleKunden } from "../src/db/ueber-alle-kunden.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 
+export { demoCalendar } from "../src/db/migrate.ts";
+
 export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen } = {}) {
   const schreibstand = macheSchreibstand();
   const speicher = macheSpeicher(runner, { ...optionen, schreibstand, config });

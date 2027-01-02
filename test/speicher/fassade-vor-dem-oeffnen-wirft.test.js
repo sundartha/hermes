@@ -9,6 +9,15 @@ const ZEITGRENZE_MS = 120_000;
 const ERGEBNIS_ZEILE = "ERGEBNIS ";
 
 const AUFRUFE = [
+  ["poolZustand", "speicher.poolZustand()"],
+  ["pruefeVerbindung", "speicher.pruefeVerbindung()"],
+  ["mitStartSperre", "speicher.mitStartSperre(1, async () => null)"],
+  ["starteInstanzTakt", "speicher.starteInstanzTakt()"],
+  ["besitzLage", "speicher.besitzLage()"],
+  ["datenbankzustand", "speicher.datenbankzustand()"],
+  ["imArbeitsschritt", 'speicher.imArbeitsschritt({ tenantId: "t" }, async () => null)'],
+  ["schreibvorgaengeAbwarten", "speicher.schreibvorgaengeAbwarten()"],
+  ["nachLaufendenSchreibern", 'speicher.nachLaufendenSchreibern("t", async () => null)'],
   ["anrufdaten.leseCall", 'anrufdaten.leseCall("x")'],
   ["kundendaten.getCalendar", 'kundendaten.getCalendar("x")'],
   ["leitungsplaetze.belegung", "anrufedaten.leitungsplaetze.belegung()"],
@@ -17,7 +26,8 @@ const AUFRUFE = [
   ["ausfall.offeneMarkerListe", "anrufedaten.ausfall.offeneMarkerListe()"],
 ];
 
-const KIND_CODE = `const { kundendaten } = await import("./src/kundendaten/eingang.ts");
+const KIND_CODE = `const speicher = await import("./src/store/eingang.js");
+const { kundendaten } = await import("./src/kundendaten/eingang.ts");
 const { anrufdaten } = await import("./src/anrufdaten/eingang.ts");
 const { anrufedaten } = await import("./src/anrufe/eingang.ts");
 const aufrufe = {

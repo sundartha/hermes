@@ -596,6 +596,19 @@ async function sonderfaelle(t, lage) {
     assert.equal(await lauf.exit.stand, true, "die später begonnene Transkriptzeile steht beim Exit in der Datenbank");
   });
 
+  await t.test("beginnt eine offene Anfrage erst nach dem SIGTERM zu schreiben und scheitert damit, dann endet Hermes mit Exit 1", FALL_GRENZE, async (t) => {
+    const anfrage = offeneAnfrage();
+    const lauf = abschalten(lage, { httpServer: anfrage.httpServer, vorSignal: anfrage.eintreffen });
+    const { scheitern, ende } = await starteSchreiber(t, lage, { ...VERBRAUCH, scheitert: true });
+    await scheitern();
+    await ende;
+    assert.equal(lauf.exit, null, "Testaufbau: die offene Anfrage hält das Abschalten noch auf");
+    anfrage.beenden();
+    await lauf.beendet;
+
+    pruefeExit1(lauf);
+  });
+
   await t.test("scheitert nach dem SIGTERM nur ein Lesen, dann ging nichts verloren, und Hermes endet mit Exit 0", FALL_GRENZE, async (t) => {
     const tenantId = await neuerKunde(lage);
     const halt = await halteTabelleAn(t, lage, { tabelle: "usage", auch: "lesen" });
