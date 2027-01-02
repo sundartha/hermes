@@ -68,6 +68,7 @@ export function isOnLogo(wing) {
 }
 
 export function atEndOfEachFrame(look) {
+  const WIDTHS_BEFORE_ONE_REPEATS = 1000;
   const begin = () => {
     const probe = document.createElement("i");
     probe.style.cssText = "position: fixed; visibility: hidden; height: 1px; width: 1px";
@@ -75,7 +76,7 @@ export function atEndOfEachFrame(look) {
     new ResizeObserver(look).observe(probe);
     const nextFrame = () => {
       requestAnimationFrame(nextFrame);
-      probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+      probe.style.width = `${(parseFloat(probe.style.width) % WIDTHS_BEFORE_ONE_REPEATS) + 1}px`;
     };
     nextFrame();
   };

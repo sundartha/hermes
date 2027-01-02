@@ -1,26 +1,21 @@
 import path from "node:path";
-import { mitLogMaske } from "./sperrdaten/eingang.ts";
-import { SCHADEN_FEHLER, meldeSchaden, mitAnfrageKennung } from "./utils/eingang.ts";
+import { maskiereStrom } from "./sperrdaten/eingang.ts";
+import { SCHADEN_FEHLER, fehlerStapel, meldeSchaden, mitAnfrageKennung } from "./utils/eingang.ts";
 
-const STDIO_MCP_EINSTIEG = "mcp-server.js";
-
-function describe(reasonOrErr) {
-  if (reasonOrErr instanceof Error) return reasonOrErr.stack || reasonOrErr.message;
-  return String(reasonOrErr);
-}
+const STDIO_MCP_EINSTIEG = "mcp-server";
 
 export function onUnhandledRejection(reason) {
-  console.error("[guard] unhandledRejection:", describe(reason));
+  console.error("[guard] unhandledRejection:", fehlerStapel(reason));
 }
 
 export function onUncaughtException(err) {
   meldeSchaden(SCHADEN_FEHLER);
-  console.error("[guard] uncaughtException:", describe(err));
+  console.error("[guard] uncaughtException:", fehlerStapel(err));
 }
 
 export function installProcessGuards() {
-  process.stderr.write = mitLogMaske(process.stderr.write, mitAnfrageKennung);
-  if (path.basename(String(process.argv[1])) !== STDIO_MCP_EINSTIEG) process.stdout.write = mitLogMaske(process.stdout.write, mitAnfrageKennung);
+  maskiereStrom(process.stderr, mitAnfrageKennung);
+  if (path.parse(String(process.argv[1])).name !== STDIO_MCP_EINSTIEG) maskiereStrom(process.stdout, mitAnfrageKennung);
   process.removeListener("unhandledRejection", onUnhandledRejection);
   process.removeListener("uncaughtException", onUncaughtException);
   process.on("unhandledRejection", onUnhandledRejection);

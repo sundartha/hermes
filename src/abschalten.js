@@ -1,4 +1,4 @@
-import { loescheWecker, stelleWecker } from "./utils/eingang.ts";
+import { fehlerText, loescheWecker, stelleWecker } from "./utils/eingang.ts";
 
 const TEILFRIST_ANTEIL = 0.8;
 
@@ -20,8 +20,12 @@ function zaehleOffeneAnfragen(httpServer) {
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
       return new Promise((resolve) => {
-        stelleWecker(() => resolve(true), teilfristMs).unref();
-        wennLeer = () => resolve(false);
+        stelleWecker(() => {
+          resolve(true);
+        }, teilfristMs).unref();
+        wennLeer = () => {
+          resolve(false);
+        };
       });
     },
   };
@@ -46,8 +50,12 @@ export function zaehleAbschluesse() {
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
       return new Promise((resolve) => {
-        stelleWecker(() => resolve(true), teilfristMs).unref();
-        wennLeer = () => resolve(false);
+        stelleWecker(() => {
+          resolve(true);
+        }, teilfristMs).unref();
+        wennLeer = () => {
+          resolve(false);
+        };
       });
     },
   };
@@ -58,7 +66,9 @@ const FRIST_ABGELAUFEN = Symbol("frist-abgelaufen");
 async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError }) {
   let uhr;
   const frist = new Promise((resolve) => {
-    uhr = stelleWecker(() => resolve(FRIST_ABGELAUFEN), teilfristMs);
+    uhr = stelleWecker(() => {
+      resolve(FRIST_ABGELAUFEN);
+    }, teilfristMs);
     uhr.unref();
   });
   try {
@@ -67,7 +77,7 @@ async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError
       log("[shutdown] Warteschlange nicht rechtzeitig gestoppt - weiter mit den Schreibvorgängen");
     else if (ergebnis) log("[shutdown] Warteschlange gestoppt");
   } catch (err) {
-    logError(`[shutdown] Warteschlange-Stopp fehlgeschlagen: ${err.message}`);
+    logError(`[shutdown] Warteschlange-Stopp fehlgeschlagen: ${fehlerText(err)}`);
   } finally {
     loescheWecker(uhr);
   }
@@ -77,12 +87,12 @@ export function makeGracefulShutdown({
   httpServer,
   store,
   config,
-  releaseLongPolls = () => {},
-  stopQueue = async () => false,
-  abschaltweiche = { einschalten: () => {} },
+  releaseLongPolls = () => undefined,
+  stopQueue = () => Promise.resolve(false),
+  abschaltweiche = { einschalten: () => undefined },
   abschluesse = zaehleAbschluesse(),
-  instanzTakt = { stoppen: async () => {}, abmelden: async () => {} },
-  exit = process.exit,
+  instanzTakt = { stoppen: () => Promise.resolve(), abmelden: () => Promise.resolve() },
+  exit = (code) => process.exit(code),
   log = console.log,
   logError = console.error,
 }) {
@@ -97,10 +107,10 @@ export function makeGracefulShutdown({
       abschluesse.warteBis(teilfristMs),
     ]);
     if (abschlussFristAbgelaufen)
-      log(`[shutdown] Teilfrist abgelaufen - ${abschluesse.offen()} laufende Abschlüsse nicht abgewartet`);
+      log(`[shutdown] Teilfrist abgelaufen - ${String(abschluesse.offen())} laufende Abschlüsse nicht abgewartet`);
     if (teilfristAbgelaufen)
-      log(`[shutdown] Teilfrist abgelaufen - ${zaehler.offen()} offene Anfragen abgebrochen`);
-    httpServer.close(() => {});
+      log(`[shutdown] Teilfrist abgelaufen - ${String(zaehler.offen())} offene Anfragen abgebrochen`);
+    httpServer.close(() => undefined);
     if (typeof httpServer.closeIdleConnections === "function") httpServer.closeIdleConnections();
     if (teilfristAbgelaufen) httpServer.closeAllConnections();
     await queueGestoppt;
@@ -124,7 +134,7 @@ export function makeGracefulShutdown({
     const schreibFehler = await geschrieben;
     if (schreibFehler) {
       logError(
-        `[shutdown] Schreibvorgang FEHLGESCHLAGEN - Datenverlust moeglich: ${schreibFehler.message}`,
+        `[shutdown] Schreibvorgang FEHLGESCHLAGEN - Datenverlust moeglich: ${fehlerText(schreibFehler)}`,
       );
       exit(1);
       return;
