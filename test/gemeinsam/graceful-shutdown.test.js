@@ -5,7 +5,6 @@ import net from "node:net";
 import test from "node:test";
 import express from "express";
 import { makeGracefulShutdown } from "../../src/abschalten.ts";
-import { makeAbschaltweiche } from "../../src/abschaltweiche.ts";
 
 function fakeHttpServer() {
   return { close: (cb) => cb(), closeIdleConnections() {} };
@@ -72,19 +71,17 @@ test("laeuft die Teilfrist ab, bricht der Stopp offene Verbindungen nach dem Sch
 });
 
 async function starteServerMitOffenerRoute(t) {
-  const abschaltweiche = makeAbschaltweiche();
   const offeneAnfrage = Promise.withResolvers();
   const warteschlange = Promise.withResolvers();
   const app = express();
-  app.use(abschaltweiche.middleware);
   app.get("/offen", (_req, res) => offeneAnfrage.resolve(res));
+  app.get("/spaet", (_req, res) => res.send("angekommen"));
   const httpServer = http.createServer(app);
   const stoppen = makeGracefulShutdown({
     httpServer,
     store: { schreibvorgaengeAbwarten: (bis) => bis },
     config: FAKE_CONFIG,
     stopQueue: () => warteschlange.promise,
-    abschaltweiche,
     exit: () => {},
     log: () => {},
     logError: () => {},
@@ -110,7 +107,7 @@ async function sendeAnfrageOhneAbschluss(port) {
   verbindung.on("error", () => {});
   const getrennt = new Promise((fertig) => verbindung.once("close", fertig));
   await once(verbindung, "connect");
-  const kopf = "GET /spaet HTTP/1.1\r\nHost: hermes.test\r\nX-Forwarded-For: 203.0.113.7\r\nConnection: close\r\n";
+  const kopf = "GET /spaet HTTP/1.1\r\nHost: hermes.test\r\nConnection: close\r\n";
   await new Promise((gesendet) => verbindung.write(kopf, gesendet));
   return {
     sendeAbschluss: () => verbindung.write("\r\n"),
@@ -118,7 +115,7 @@ async function sendeAnfrageOhneAbschluss(port) {
   };
 }
 
-test("Wird beim Abschalten die letzte offene Anfrage rechtzeitig fertig, bekommt ein Kunde, der seine Anfrage erst danach zu Ende sendet, 503 mit Retry-After statt einer getrennten Verbindung", { timeout: 10_000 }, async (t) => {
+test("Wird beim Abschalten die letzte offene Anfrage rechtzeitig fertig, bekommt ein Kunde, der seine Anfrage erst danach zu Ende sendet, eine vollständige Antwort statt einer getrennten Verbindung", { timeout: 10_000 }, async (t) => {
   const { port, stoppen, offeneAnfrage, warteschlangeGestoppt } = await starteServerMitOffenerRoute(t);
   const spaeterKunde = await sendeAnfrageOhneAbschluss(port);
   const ersterKunde = fetch(`http://127.0.0.1:${port}/offen`).then((antwort) => antwort.text());
@@ -130,14 +127,11 @@ test("Wird beim Abschalten die letzte offene Anfrage rechtzeitig fertig, bekommt
   await abgeschlossen;
   await new Promise((weiter) => setImmediate(weiter));
   spaeterKunde.sendeAbschluss();
-  const [statuszeile, ...kopfzeilen] = (await spaeterKunde.antwort()).split("\r\n");
+  const antwortAnSpaeten = await spaeterKunde.antwort();
   warteschlangeGestoppt();
   await gestoppt;
 
   assert.equal(await ersterKunde, "fertig");
-  assert.equal(statuszeile, "HTTP/1.1 503 Service Unavailable");
-  assert.equal(
-    kopfzeilen.find((zeile) => zeile.startsWith("Retry-After:")),
-    "Retry-After: 5",
-  );
+  assert.equal(antwortAnSpaeten.split("\r\n")[0], "HTTP/1.1 200 OK");
+  assert.equal(antwortAnSpaeten.split("\r\n\r\n")[1], "angekommen");
 });
