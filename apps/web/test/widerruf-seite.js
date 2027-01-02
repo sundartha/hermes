@@ -215,7 +215,7 @@ function shownText(window, node) {
 }
 
 export function textOf(window, element) {
-  return shownText(window, element).replace(/\s+/g, " ").trim();
+  return shownText(window, element).replaceAll("\u00AD", "").replace(/\s+/g, " ").trim();
 }
 
 export async function until(what, ready) {
