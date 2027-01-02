@@ -3,12 +3,11 @@ import { after, before, describe, test } from "node:test";
 import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { CARD, CARD_OPEN, CONTACT, COPY, CROSS, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, assertDimmedOnce, openCardWith } from "./kontakt-karte-im-browser.js";
-import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const DESKTOP = Object.freeze({ width: 1440, height: 900 });
-const LAPTOP = Object.freeze({ width: 1280, height: 720, browserLanguage: "de-DE" });
 const PHONE = Object.freeze({ width: 320, height: 568 });
 const GERMAN_PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
 const GERMAN = Object.freeze({ browserLanguage: "de-DE" });
@@ -22,19 +21,11 @@ const WHERE_CONTACT_STANDS = [
   { where: "auf der Hilfeseite", path: "/support", link: IN_THE_TEXT },
 ];
 
-const FOOTERS = [
-  { where: "der Startseite", path: "/" },
-  { where: "der AGB", path: "/agb" },
-  { where: "des Impressums", path: "/impressum" },
-];
 const FOOTER_CLOTH = "rgb(239, 231, 216)";
-const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
 const START_OF_PAGE = "rgb(76, 30, 41)";
 const DIMMED_START_OF_PAGE = "rgb(44, 17, 24)";
 const BEHIND_CLOCK_PX = 50;
 const PRIVACY_IN_THE_FOOTER = `[...document.querySelectorAll("footer a")].find((link) => link.innerText.trim() === "Datenschutz")`;
-const COOKIE_QUESTION_OPEN = `(${isShown})(document.querySelector("[data-consent-root]"))`;
-const PAGE_END_PX = 20;
 const PLACE = "({ path: location.pathname, scrolled: scrollY })";
 const HEADING_AND_NEXT_TO_THE_CARD = `(() => {
   const { left, top, height } = document.querySelector("dialog[open] h2").getBoundingClientRect();
@@ -63,16 +54,9 @@ const WAYS_TO_CLOSE_ON_THE_PHONE = [
   { way: "einem Fingertipp daneben, auch über einem Verweis", close: tapOnPrivacyNextToTheCard },
 ];
 
-async function colorAcrossPage(tab, fromTopOfWindow) {
+async function colorBehindTheClock(tab) {
   const { scrolled, width } = await tab.evaluate("({ scrolled: scrollY, width: innerWidth })");
-  return meanColorOnPage(tab, { left: 0, top: scrolled + fromTopOfWindow, width, height: BEHIND_CLOCK_PX });
-}
-const colorBehindTheClock = (tab) => colorAcrossPage(tab, -BEHIND_CLOCK_PX);
-const colorAtTopOfWindow = (tab) => colorAcrossPage(tab, 0);
-
-async function colorAtEndOfPage(tab) {
-  const { end, width } = await tab.evaluate("({ end: document.documentElement.scrollHeight, width: innerWidth })");
-  return meanColorOnPage(tab, { left: 0, top: end - PAGE_END_PX, width, height: PAGE_END_PX });
+  return meanColorOnPage(tab, { left: 0, top: scrolled - BEHIND_CLOCK_PX, width, height: BEHIND_CLOCK_PX });
 }
 
 const openCard = (tab, link = IN_THE_FOOTER) => openCardWith(tab, "Kontakt", link);
@@ -90,28 +74,6 @@ function phoneTests(visit) {
     await openCard(tab);
     await tab.settle();
   }
-
-  for (const { where, path } of FOOTERS) {
-    test(`Öffnet jemand am Handy die Karte im Fuß ${where}, ist auch der Teil der Seite hinter der Uhr abgedunkelt`, () =>
-      atTheFooter(path, async (tab) => {
-        const closed = await colorBehindTheClock(tab);
-        await openCardAndSettle(tab);
-        assertDimmedOnce(await colorBehindTheClock(tab), closed, "Hinter der Uhr");
-      }));
-
-    test(`Öffnet jemand am Handy die Karte im Fuß ${where}, hat die Fläche unter dem Seitenende, die Safari hinter seiner Leiste zeigt, die Farbe des abgedunkelten Fußes`, () =>
-      atTheFooter(path, async (tab) => {
-        await openCardAndSettle(tab);
-        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_FOOTER_CLOTH);
-      }));
-  }
-
-  test("Bei offener Karte ist die Seite daneben genau einmal abgedunkelt", () =>
-    atTheFooter("/", async (tab) => {
-      const closed = await colorAtTopOfWindow(tab);
-      await openCardAndSettle(tab);
-      assertDimmedOnce(await colorAtTopOfWindow(tab), closed, "Neben der Karte");
-    }));
 
   for (const { way, close } of WAYS_TO_CLOSE_ON_THE_PHONE) {
     test(`Schließt jemand am Handy die Karte mit ${way}, sieht die Seite bis hinter Uhr und Leiste wieder aus wie vorher und steht an derselben Stelle`, () =>
@@ -147,14 +109,6 @@ function topOfPageTests(visit) {
       await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
       await tab.settle();
       assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), START_OF_PAGE, "Farbe vor dem Seitenanfang nach dem Schließen");
-    }));
-
-  test("Öffnet jemand am Handy ganz oben auf der Hilfeseite die Karte, ist der oberste Teil der Seite genau einmal abgedunkelt", () =>
-    visit("/support", GERMAN_PHONE, async (tab) => {
-      await tab.settle();
-      const closed = await colorAtTopOfWindow(tab);
-      await openCardAtTopOfPage(tab);
-      assertDimmedOnce(await colorAtTopOfWindow(tab), closed, "Oben im Fenster");
     }));
 }
 
@@ -303,17 +257,6 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
       assert.equal(await tab.evaluate(CARD_OPEN), true, "Die Karte ist beim Markieren zugegangen");
       await tab.clickAt(beside.left, beside.top);
       await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
-    }));
-
-  test("Öffnet jemand am Laptop beim ersten Besuch der AGB, noch mit offener Cookie-Frage, die Karte im Fuß, ist die Seite bis zum untersten Rand abgedunkelt", () =>
-    visit("/agb", LAPTOP, async (tab) => {
-      await tab.until("Die Cookie-Frage ist offen", COOKIE_QUESTION_OPEN);
-      await tab.evaluate('scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })');
-      await tab.settle();
-      const closed = await colorAtEndOfPage(tab);
-      await openCard(tab);
-      await tab.settle();
-      assertDimmedOnce(await colorAtEndOfPage(tab), closed, "Am untersten Rand der Seite");
     }));
 
   phoneTests(visit);

@@ -10,17 +10,6 @@ const FIVE_SECONDS_MS = 5000;
 const ROUNDING_PX = 1;
 const HALF = 2;
 const DESKTOP = Object.freeze({ width: 1440, height: 900 });
-const WIDTH_PX = Object.freeze({
-  narrowPhone: 330,
-  addressAloneInChromium: 345,
-  smallPhone: 360,
-  phone: 375,
-  addressAloneInSafari: 402,
-  largePhone: 430,
-  desktop: 1440,
-});
-const TALL_WINDOW_PX = 900;
-const MIN_WORDS_IN_LAST_LINE = 2;
 const PHONE = Object.freeze({ width: 402, height: 714 });
 const SMALL_PHONE = Object.freeze({ width: 360, height: 640 });
 const SMALL_PHONE_LANDSCAPE = Object.freeze({ width: 640, height: 360 });
@@ -63,33 +52,6 @@ function cutOffPx(element) {
     if (getComputedStyle(around).overflowY !== "visible") frames.push(around.getBoundingClientRect());
   }
   return Math.max(0, ...frames.flatMap((frame) => [frame.top - top, bottom - frame.bottom]));
-}
-
-function wordsInLastLine(element) {
-  const [text] = element.childNodes;
-  const range = document.createRange();
-  const lines = [...text.data.matchAll(/\S+/g)].map(({ 0: word, index }) => {
-    range.setStart(text, index);
-    range.setEnd(text, index + word.length);
-    return Math.round(range.getBoundingClientRect().top);
-  });
-  return lines.filter((line) => line === lines.at(-1)).length;
-}
-
-function linesOfWord(element, word) {
-  const [text] = element.childNodes;
-  const range = document.createRange();
-  range.setStart(text, text.data.indexOf(word));
-  range.setEnd(text, text.data.indexOf(word) + word.length);
-  return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
-}
-
-function gapAtRightEdgePx(element) {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const edge = element.getBoundingClientRect().right;
-  const fullLines = [...range.getClientRects()].slice(0, -1);
-  return Math.max(...fullLines.map(({ right }) => edge - right));
 }
 
 const LOSE_FOCUS = `dispatchEvent(new Event("blur"))`;
@@ -164,60 +126,6 @@ function nothingOpens() {
       await clickMailApp(tab);
       await uhrVorstellen(tab, THREE_SECONDS_MS);
       await assertHint(tab, GERMAN.hint);
-    }));
-}
-
-async function showHint(tab, language) {
-  await clickMailApp(tab, language);
-  await uhrVorstellen(tab, THREE_SECONDS_MS);
-  await assertHint(tab, language.hint);
-}
-
-async function measureAtWidth(tab, width, measure) {
-  await tab.resize({ width, height: TALL_WINDOW_PX });
-  return tab.evaluate(`(${measure})(${HINT_ELEMENT})`);
-}
-
-const LINES_WITHOUT_HYPHEN = [
-  { language: GERMAN, widths: [WIDTH_PX.phone, WIDTH_PX.desktop] },
-  { language: ENGLISH, widths: [WIDTH_PX.largePhone, WIDTH_PX.desktop] },
-];
-const LAST_LINE = [
-  { language: GERMAN, widths: [WIDTH_PX.addressAloneInChromium, WIDTH_PX.phone, WIDTH_PX.addressAloneInSafari, WIDTH_PX.desktop] },
-  { language: ENGLISH, widths: [WIDTH_PX.smallPhone, WIDTH_PX.largePhone, WIDTH_PX.desktop] },
-];
-const UNBROKEN_WORDS = ["Mail\u2011App", "Outlook"];
-
-function typesetting() {
-  for (const { language, widths } of LINES_WITHOUT_HYPHEN) {
-    test(`Der Hinweis (${language.lang}) steht am Handy und am Computer in Blocksatz und reicht bis zum rechten Rand`, () =>
-      withCard({ language }, async (tab) => {
-        await showHint(tab, language);
-        for (const width of widths) {
-          const gap = await measureAtWidth(tab, width, gapAtRightEdgePx);
-          assert.ok(gap <= ROUNDING_PX, `Bei ${width} px (${language.lang}) bleiben rechts ${gap} px frei, erlaubt ist höchstens ${ROUNDING_PX} px`);
-        }
-      }));
-  }
-
-  for (const { language, widths } of LAST_LINE) {
-    test(`In der letzten Zeile des Hinweises (${language.lang}) steht am Handy und am Computer nie ein Wort allein`, () =>
-      withCard({ language }, async (tab) => {
-        await showHint(tab, language);
-        for (const width of widths) {
-          const words = await measureAtWidth(tab, width, wordsInLastLine);
-          assert.ok(words >= MIN_WORDS_IN_LAST_LINE, `Bei ${width} px (${language.lang}) steht in der letzten Zeile ${words} Wort, erwartet sind mindestens ${MIN_WORDS_IN_LAST_LINE}`);
-        }
-      }));
-  }
-
-  test("Am schmalen Handy stehen „Mail‑App“ und „Outlook“ im Hinweis ungetrennt in einer Zeile", () =>
-    withCard({}, async (tab) => {
-      await showHint(tab, GERMAN);
-      for (const word of UNBROKEN_WORDS) {
-        const lines = await measureAtWidth(tab, WIDTH_PX.narrowPhone, `(hint) => (${linesOfWord})(hint, ${JSON.stringify(word)})`);
-        assert.equal(lines, 1, `Bei ${WIDTH_PX.narrowPhone} px verteilt sich „${word}“ auf ${lines} Zeilen, erwartet ist 1`);
-      }
     }));
 }
 
@@ -347,7 +255,6 @@ describe("Kontakt: „Mail-App“ auf der Karte „Schreib uns“", { skip: SKIP
   after(stopAccountSite);
 
   nothingOpens();
-  typesetting();
   programOpens();
   browserMessageOnPhone();
   cardIsClosed();

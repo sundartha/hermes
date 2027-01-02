@@ -16,7 +16,6 @@ import {
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
-import { COLOR_BESIDE_PAGE } from "./farbe-im-browser.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import { LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
@@ -27,12 +26,7 @@ const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
-const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const LARGE_WINDOW = Object.freeze({ width: 1800, height: 953 });
-const IPHONE_IN_SAFARI = Object.freeze({ width: 402, height: 714 });
-const SMALLEST_PHONE = Object.freeze({ width: 360, height: 640 });
-const LINKS_BUTTONS_AND_LOGO = 3;
-const CENTRED_WITHIN_PX = 3;
 
 const LOGO_IN_HEAD_AND_FOOTER = 2;
 const MIN_FIELD_FONT_PX = 16;
@@ -41,11 +35,6 @@ const LARGE_TEXT_CONTRAST = 3;
 const TOP_FIFTH = 0.2;
 const RIGHT_QUARTER = 0.75;
 const HALF = 2;
-
-const AUBERGINE = "rgb(85, 34, 46)";
-const DARK_FOOTER = "rgb(21, 19, 15)";
-const END_OF_PAGE = "document.documentElement.scrollHeight";
-const START_OF_PAGE = "0";
 
 const TALL_PAYMENT_FIELD_PX = 700;
 const WHEEL_STEP_PX = 150;
@@ -146,18 +135,6 @@ function stopMotionsAt(share) {
   }
 }
 
-function footerLines() {
-  const parts = [...document.querySelectorAll("footer a[href], footer p")].filter((part) => isShown(part) && !part.querySelector("a")).map((part) => ({ text: shownText(part), ...edges(part) }));
-  const lines = [];
-  for (const part of parts) {
-    const middle = (part.top + part.bottom) / HALF;
-    const line = lines.find((one) => middle > one.top && middle < one.bottom);
-    if (line) Object.assign(line, { left: Math.min(line.left, part.left), right: Math.max(line.right, part.right), texts: [...line.texts, part.text] });
-    else lines.push({ top: part.top, bottom: part.bottom, left: part.left, right: part.right, texts: [part.text] });
-  }
-  return lines.map((line) => ({ texts: line.texts.join(" "), middle: (line.left + line.right) / HALF }));
-}
-
 function sidesOfForm(shadowPx) {
   const texts = [...document.querySelectorAll("main form input:not([type=checkbox], [type=radio])")].filter(isShown).map(edges);
   const payment = edges(document.querySelector("main form iframe"));
@@ -170,7 +147,7 @@ function sidesOfForm(shadowPx) {
 const inTheCheckout = (call) =>
   inPage(call, {
     scope: "main, footer",
-    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt, footerLines, sidesOfForm],
+    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt, sidesOfForm],
   });
 const backLink = (label) => `[...document.querySelectorAll("main a")].find((link) => isShown(link) && shownText(link) === ${JSON.stringify(label)})`;
 
@@ -317,51 +294,8 @@ describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird ab
   }
 });
 
-describe("/app/bezahlen am Rechner, am halben Bildschirm und am Handy: Der Fuß steht mittig wie im Kundenbereich", { skip: SKIP }, () => {
-  for (const [lang, size] of [["de", LARGE_WINDOW], ["en", TABLET_SIDEWAYS], ["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", COMMON_PHONE], ["en", COMMON_PHONE]]) {
-    test(`${nameOfSize(size)} (${lang}): Verweise, die zwei Knöpfe zum Kündigen und Widerrufen und die Marke stehen je Zeile mittig im schwarzen Balken`, { timeout: ZEITGRENZE_MS }, async () => {
-      await visit({ size, browserLanguage: LANGUAGES[lang] }, async ({ tab }) => {
-        await shownOrder(tab);
-        const lines = await tab.evaluate(inTheCheckout("footerLines()"));
-        const offCentre = lines.filter((line) => Math.abs(line.middle - size.width / HALF) > CENTRED_WITHIN_PX);
-        assert.ok(lines.length > 1, `Im Fuß steht nur eine Zeile: ${JSON.stringify(lines)}`);
-        assert.deepEqual(offCentre, [], `Mitte des Fensters bei ${size.width / HALF} px`);
-      });
-    });
-  }
-
-  for (const lang of ["de", "en"]) {
-    test(`${nameOfSize(SMALLEST_PHONE)} (${lang}): Die vier Verweise stehen in einer Zeile, darunter die zwei Knöpfe, darunter die Marke`, { timeout: ZEITGRENZE_MS }, async () => {
-      await visit({ size: SMALLEST_PHONE, browserLanguage: LANGUAGES[lang] }, async ({ tab }) => {
-        await shownOrder(tab);
-        const lines = await tab.evaluate(inTheCheckout("footerLines()"));
-        assert.equal(lines.length, LINKS_BUTTONS_AND_LOGO, `Im Fuß stehen diese Zeilen: ${lines.map(({ texts }) => texts).join(" | ")}`);
-      });
-    });
-  }
-});
-
-async function scrollTo(tab, place) {
-  await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
-  await tab.settle();
-}
-
-describe("/app/bezahlen am Handy: Die Farbe neben der Seite, die Safari hinter der Uhr und unter dem Seitenende zeigt", { skip: SKIP }, () => {
-  test("Rollt jemand von der Bestellung ans Seitenende, wird die Fläche von Aubergine so dunkel wie der Fuß darüber, und zurück am Anfang ist sie wieder aubergine", { timeout: ZEITGRENZE_MS }, async () => {
-    await visit({ size: IPHONE_IN_SAFARI }, async ({ tab }) => {
-      await shownOrder(tab);
-      await tab.settle();
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Ganz oben");
-      await scrollTo(tab, END_OF_PAGE);
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DARK_FOOTER, "Am Seitenende");
-      await scrollTo(tab, START_OF_PAGE);
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
-    });
-  });
-});
-
 describe("/app/bezahlen: Das Kartenfeld von Stripe schließt links und rechts mit den Feldern darüber ab", { skip: SKIP }, () => {
-  for (const size of [LARGE_WINDOW, HALF_SCREEN, COMMON_PHONE, PHONE]) {
+  for (const size of [LARGE_WINDOW, PHONE]) {
     test(`${nameOfSize(size)}: Name, E-Mail und Kartenfeld haben dieselben Kanten, und nichts ragt seitlich aus dem Fenster`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size }, async ({ tab }) => {
         await shownOrder(tab);

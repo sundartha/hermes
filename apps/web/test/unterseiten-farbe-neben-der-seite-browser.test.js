@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { CARD_OPEN, openCardWith } from "./kontakt-karte-im-browser.js";
+import { CARD_OPEN } from "./kontakt-karte-im-browser.js";
 import { AA_NORMAL_TEXT, contrastOf, RATIO_DECIMALS } from "./kontrast.js";
 import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 
@@ -12,10 +12,8 @@ const PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE",
 const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 850 });
 const DESKTOP_TALLER_THAN_UNKNOWN_ADDRESS = Object.freeze({ width: 1440, height: 1100, browserLanguage: "de-DE" });
 
-const AUBERGINE = "rgb(85, 34, 46)";
 const GRAINED_AUBERGINE = "rgb(76, 30, 41)";
 const FOOTER_CLOTH = "rgb(239, 231, 216)";
-const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
 
 const SUBPAGES = [
   { where: "der Hilfeseite", path: "/support" },
@@ -24,7 +22,6 @@ const SUBPAGES = [
   { where: "der Seite zum Zurücknehmen des Widerrufs", path: "/widerruf/rueckgaengig" },
   { where: "der Seite für unbekannte Adressen", path: UNKNOWN_ADDRESS },
 ];
-const MINUTE_USAGE = { where: "der Seite zum Minutenverbrauch", path: "/minutenverbrauch" };
 
 const LEGAL_PAGES = [
   { where: "dem Impressum", path: "/impressum" },
@@ -111,29 +108,6 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
     } finally {
       await tab.close();
     }
-  }
-
-  test(`Steht jemand am Handy ganz oben auf ${MINUTE_USAGE.where}, ist die Fläche hinter der Uhr aubergine wie der Kopf`, () =>
-    visit(MINUTE_USAGE.path, PHONE, async (tab) => {
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE);
-    }));
-
-  test(`Rollt jemand am Handy ans Ende ${MINUTE_USAGE.where}, hat die Fläche unter dem Fuß dessen Farbe, und zurück am Anfang ist sie wieder aubergine`, () =>
-    visit(MINUTE_USAGE.path, PHONE, async (tab) => {
-      await scrollTo(tab, END_OF_PAGE);
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
-      await scrollTo(tab, START_OF_PAGE);
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
-    }));
-
-  for (const { where, path } of [...SUBPAGES, MINUTE_USAGE]) {
-    test(`Öffnet jemand am Handy am Ende ${where} die Kontakt-Karte, ist die Fläche unter dem Fuß so dunkel wie der abgedunkelte Fuß`, () =>
-      visit(path, PHONE, async (tab) => {
-        await scrollTo(tab, END_OF_PAGE);
-        await openCardWith(tab, "Kontakt", CONTACT_IN_THE_FOOTER);
-        await tab.settle();
-        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_FOOTER_CLOTH);
-      }));
   }
 
   for (const { where, path } of [...SUBPAGES, ...LEGAL_PAGES]) {

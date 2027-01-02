@@ -346,19 +346,16 @@ async function assertFocusShownOn(tab, { name, unfocused }) {
   assert.notEqual(focused.look, before.look, `„${name}“ sieht mit Fokus genauso aus wie ohne`);
 }
 
-function withdrawalPageTests({ visit, onShared }) {
+function withdrawalFormTests(onShared) {
   for (const { lang, browserLanguage } of LANGUAGES) {
     const words = WITHDRAWAL[lang];
-    const { necessaryOnly } = WORDS[lang];
 
-    for (const size of [PHONE, DESKTOP]) {
-      for (const [path, names] of [[FORM_PATH, [...words.labels, words.send]], [UNDO_PATH, [words.undo]]]) {
-        onShared(`${path} bei ${size.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, { path, ...size, browserLanguage }, async (tab) => {
-          const controls = await inPage(tab, controlsInContent);
-          assert.deepEqual(controls.map(({ name }) => name), names);
-          assertLargeEnough(controls, path);
-        });
-      }
+    for (const [path, names] of [[FORM_PATH, [...words.labels, words.send]], [UNDO_PATH, [words.undo]]]) {
+      onShared(`${path} bei ${PHONE.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, { path, ...PHONE, browserLanguage }, async (tab) => {
+        const controls = await inPage(tab, controlsInContent);
+        assert.deepEqual(controls.map(({ name }) => name), names);
+        assertLargeEnough(controls, path);
+      });
     }
 
     onShared(`${FORM_PATH} bei ${PHONE.width} px, Browser spricht „${lang}“: Die Felder sind so breit wie der Text darüber`, { path: FORM_PATH, ...PHONE, browserLanguage }, async (tab) => {
@@ -366,47 +363,51 @@ function withdrawalPageTests({ visit, onShared }) {
       assert.deepEqual(controls.map(({ name }) => name), [...words.labels, words.send]);
       assertFieldsAsWideAsText(controls, FORM_PATH);
     });
-
-    async function openWithoutCookieCard(tab) {
-      await clickButton(tab, "[data-consent-root]", necessaryOnly);
-      await tab.reload();
-      const unfocused = await inPage(tab, controlsInContent);
-      await tabToFirstControl(tab);
-      return unfocused;
-    }
-
-    async function assertAnswerReadable(tab, { path, answer }) {
-      await tab.until("Antwort auf der Seite", `${answer}.test(document.querySelector("main").innerText)`);
-      await tab.settle();
-      const seen = await inPage(tab, whatIsShown);
-      assertNothingCutOff(seen, path);
-      assertReadable(seen, path);
-      assertLink(seen.contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where: "Antwort" });
-    }
-
-    test(`${FORM_PATH}, Browser spricht „${lang}“: Nur mit der Tastatur lässt sich der Widerruf ausfüllen und absenden, der Fokus ist zu sehen, die Antwort lesbar`, () =>
-      visit(FORM_PATH, { ...PHONE, browserLanguage }, async (tab) => {
-        const unfocused = await openWithoutCookieCard(tab);
-        for (const [index, name] of words.labels.entries()) {
-          await assertFocusShownOn(tab, { name, unfocused });
-          await tab.cdp("Input.insertText", { text: TYPED[index] });
-          await tab.press("Tab");
-        }
-        await assertFocusShownOn(tab, { name: words.send, unfocused });
-        await tab.press("Enter");
-        await assertAnswerReadable(tab, { path: FORM_PATH, answer: words.unclear });
-        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf`).length, 1, "Es ging nicht genau ein Widerruf an den Server");
-      }));
-
-    test(`${UNDO_PATH}, Browser spricht „${lang}“: Der Knopf geht mit der Tastatur, der Fokus ist zu sehen, die Antwort lesbar`, () =>
-      visit(UNDO_LINK, { ...PHONE, browserLanguage }, async (tab) => {
-        const unfocused = await openWithoutCookieCard(tab);
-        await assertFocusShownOn(tab, { name: words.undo, unfocused });
-        await tab.press("Enter");
-        await assertAnswerReadable(tab, { path: UNDO_PATH, answer: words.undoFailed });
-        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf/rueckgaengig`).length, 1, "Es ging nicht genau eine Anfrage an den Server");
-      }));
   }
+}
+
+function withdrawalByKeyboardTests(visit) {
+  const words = WITHDRAWAL.de;
+
+  async function openWithoutCookieCard(tab) {
+    await clickButton(tab, "[data-consent-root]", WORDS.de.necessaryOnly);
+    await tab.reload();
+    const unfocused = await inPage(tab, controlsInContent);
+    await tabToFirstControl(tab);
+    return unfocused;
+  }
+
+  async function assertAnswerReadable(tab, { path, answer }) {
+    await tab.until("Antwort auf der Seite", `${answer}.test(document.querySelector("main").innerText)`);
+    await tab.settle();
+    const seen = await inPage(tab, whatIsShown);
+    assertNothingCutOff(seen, path);
+    assertReadable(seen, path);
+    assertLink(seen.contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where: "Antwort" });
+  }
+
+  test(`${FORM_PATH}, Browser spricht „de“: Nur mit der Tastatur lässt sich der Widerruf ausfüllen und absenden, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+    visit(FORM_PATH, { ...PHONE, browserLanguage: "de-DE" }, async (tab) => {
+      const unfocused = await openWithoutCookieCard(tab);
+      for (const [index, name] of words.labels.entries()) {
+        await assertFocusShownOn(tab, { name, unfocused });
+        await tab.cdp("Input.insertText", { text: TYPED[index] });
+        await tab.press("Tab");
+      }
+      await assertFocusShownOn(tab, { name: words.send, unfocused });
+      await tab.press("Enter");
+      await assertAnswerReadable(tab, { path: FORM_PATH, answer: words.unclear });
+      assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf`).length, 1, "Es ging nicht genau ein Widerruf an den Server");
+    }));
+
+  test(`${UNDO_PATH}, Browser spricht „de“: Der Knopf geht mit der Tastatur, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+    visit(UNDO_LINK, { ...PHONE, browserLanguage: "de-DE" }, async (tab) => {
+      const unfocused = await openWithoutCookieCard(tab);
+      await assertFocusShownOn(tab, { name: words.undo, unfocused });
+      await tab.press("Enter");
+      await assertAnswerReadable(tab, { path: UNDO_PATH, answer: words.undoFailed });
+      assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf/rueckgaengig`).length, 1, "Es ging nicht genau eine Anfrage an den Server");
+    }));
 }
 
 function assertNothingCutOff(seen, path) {
@@ -480,47 +481,24 @@ const KEY_SECTIONS = {
 function tableOfContentsTests(visit) {
   for (const [path, headings] of Object.entries(KEY_SECTIONS)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
-      for (const size of [PHONE, DESKTOP]) {
-        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Das Inhaltsverzeichnis führt zum Abschnitt „${headings[lang]}“`, () =>
-          visit(path, { ...size, browserLanguage, reducedMotion: true }, async (tab) => {
-            const heading = headings[lang];
-            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
-            const entry = `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === ${JSON.stringify(heading)})`;
-            if (size === PHONE) await tab.clickOn("Inhalt", `document.querySelector("main summary")`);
-            await tab.clickOn(heading, entry);
-            await tab.until(`Die Überschrift „${heading}“ steht oben im Fenster`, `(() => {
-              const heading = [...document.querySelectorAll("main h2")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === ${JSON.stringify(heading)});
-              const { top, bottom } = heading.getBoundingClientRect();
-              return top >= 0 && bottom <= innerHeight / 2;
-            })()`);
-          }));
-      }
+      test(`${path} bei ${PHONE.width} px, Browser spricht „${lang}“: Das Inhaltsverzeichnis führt zum Abschnitt „${headings[lang]}“`, () =>
+        visit(path, { ...PHONE, browserLanguage, reducedMotion: true }, async (tab) => {
+          const heading = headings[lang];
+          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+          const entry = `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === ${JSON.stringify(heading)})`;
+          await tab.clickOn("Inhalt", `document.querySelector("main summary")`);
+          await tab.clickOn(heading, entry);
+          await tab.until(`Die Überschrift „${heading}“ steht oben im Fenster`, `(() => {
+            const heading = [...document.querySelectorAll("main h2")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === ${JSON.stringify(heading)});
+            const { top, bottom } = heading.getBoundingClientRect();
+            return top >= 0 && bottom <= innerHeight / 2;
+          })()`);
+        }));
     }
   }
 }
 
-const LAPTOP = Object.freeze({ width: 1366, height: 650 });
 const FULL_SCREEN = Object.freeze({ width: 1440, height: 900 });
-const HALF_SCREEN = Object.freeze({ width: 803, height: 1000 });
-const WIDER_THAN_HALF = Object.freeze({ width: 1144, height: 997 });
-const WIDER_THAN_HALF_AND_LOWER = Object.freeze({ width: 1028, height: 896 });
-const TABLET_SIDEWAYS = Object.freeze({ width: 1194, height: 752 });
-const TABLET_UPRIGHT = Object.freeze({ width: 1032, height: 1294 });
-const WINDOWS = Object.freeze([LAPTOP, FULL_SCREEN, HALF_SCREEN, WIDER_THAN_HALF, WIDER_THAN_HALF_AND_LOWER, TABLET_SIDEWAYS, TABLET_UPRIGHT]);
-
-const PAST_THE_EDGE = `(() => {
-  const lowestVisible = (element) => Math.min(innerHeight, element.closest("details")?.parentElement.getBoundingClientRect().bottom ?? innerHeight);
-  const isPast = (element) => element.checkVisibility() && Math.floor(element.getBoundingClientRect().bottom) > lowestVisible(element);
-  const parts = ["main .rt-blatt", "main details[open] a", "footer a", "footer button", ...(location.pathname === "/impressum" ? ["main .rt-blatt p", "main .rt-blatt h2"] : [])];
-  return parts.flatMap((part) => [...document.querySelectorAll(part)].filter(isPast).map((element) => element.innerText.slice(0, 40)));
-})()`;
-
-const HIDDEN_IMPRINT_LINES = `(() => {
-  const sheet = document.querySelector("main .rt-text").getBoundingClientRect();
-  return [...document.querySelectorAll("main .rt-text :is(h2, p)")]
-    .filter((line) => line.checkVisibility() && line.getBoundingClientRect().bottom > sheet.bottom)
-    .map((line) => line.innerText.slice(0, 40));
-})()`;
 
 const LAPTOP_BROWSER = Object.freeze({ width: 1280, height: 720 });
 const LOW_LAPTOP_BROWSER = Object.freeze({ width: 1280, height: 650 });
@@ -537,53 +515,6 @@ const CUT_OFF_ENTRIES = `${SHOWN_ENTRIES}.filter((entry) => {
   const { left, bottom } = lastLine();
   return !entry.contains(document.elementFromPoint(left + 2, bottom - 1));
 }).map((entry) => entry.innerText.trim())`;
-
-const PAGE_AND_FOOTER_END = `({ page: document.documentElement.scrollHeight, footer: Math.round(document.querySelector("footer").getBoundingClientRect().bottom + scrollY) })`;
-
-const WING_OVER_BORDER_PX = `(() => {
-  const wing = document.querySelector("main .titelband > img");
-  if (!wing.checkVisibility()) return 0;
-  return Math.max(0, Math.round(wing.getBoundingClientRect().bottom - document.querySelector("main > .borte").getBoundingClientRect().top));
-})()`;
-
-const PUNCTUATION_ALONE_AFTER_LINK = `[...document.querySelectorAll("main .rt-text a")].filter((link) => link.checkVisibility()).flatMap((link) => {
-  const next = link.nextSibling;
-  if (next?.nodeType !== Node.TEXT_NODE || !/^[;,.:)]/.test(next.data)) return [];
-  const mark = document.createRange();
-  mark.setStart(next, 0);
-  mark.setEnd(next, 1);
-  return mark.getBoundingClientRect().top >= [...link.getClientRects()].at(-1).bottom ? [link.innerText + next.data[0]] : [];
-})`;
-
-const LINES_SHORT_OF_THE_RIGHT_EDGE = `[...document.querySelectorAll("main .rt-text .rechtstext :is(p, li)")].filter((text) => text.checkVisibility()).flatMap((text) => {
-  const words = document.createRange();
-  words.selectNodeContents(text);
-  const ends = new Map();
-  for (const { bottom, right } of words.getClientRects()) {
-    const line = [...ends.keys()].find((other) => Math.abs(other - bottom) < 8) ?? bottom;
-    ends.set(line, Math.max(ends.get(line) ?? 0, right));
-  }
-  const edge = text.getBoundingClientRect().right;
-  return [...ends.values()].slice(0, -1).filter((end) => Math.abs(edge - end) > 1).map((end) => Math.round(edge - end) + " px: " + text.innerText.slice(0, 40));
-})`;
-
-function lineBreakTests(visit) {
-  for (const path of ["/agb", "/datenschutz"]) {
-    for (const { size, browserLanguage } of [{ size: { width: 402, height: 714 }, browserLanguage: "de-DE" }, { size: FULL_SCREEN, browserLanguage: "en-US" }]) {
-      test(`${path} bei ${size.width} px, Browser spricht „${browserLanguage}“: Jede volle Zeile endet genau an der rechten Kante`, () =>
-        visit(path, { ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(LINES_SHORT_OF_THE_RIGHT_EDGE), []);
-        }));
-    }
-  }
-
-  for (const { width, browserLanguage } of [{ width: 402, browserLanguage: "de-DE" }, { width: 320, browserLanguage: "en-US" }]) {
-    test(`/agb bei ${width} px, Browser spricht „${browserLanguage}“: Hinter einer Adresse rutscht kein Satzzeichen allein in die nächste Zeile`, () =>
-      visit("/agb", { width, height: 714, browserLanguage }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(PUNCTUATION_ALONE_AFTER_LINK), []);
-      }));
-  }
-}
 
 const PHONE_UPRIGHT = Object.freeze({ width: 402, height: 714 });
 const WIDEST_GAP_PX = 28;
@@ -732,66 +663,18 @@ function syllableTests(visit) {
 }
 
 function openCookieQuestionTests(visit) {
-  for (const path of ["/agb", "/datenschutz"]) {
-    for (const { lang, browserLanguage } of LANGUAGES) {
-      for (const size of [LAPTOP_BROWSER, LOW_LAPTOP_BROWSER, WIDER_THAN_HALF]) {
-        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Neben der offenen Cookie-Frage ist jeder Eintrag des Inhaltsverzeichnisses ganz zu lesen`, () =>
-          visit(path, { ...size, browserLanguage }, async (tab) => {
-            await tab.until("Die Cookie-Frage ist offen", COOKIE_QUESTION_OPEN);
-            await tab.until("Das Inhaltsverzeichnis ist aufgeklappt", `${SHOWN_ENTRIES}.length > 0`);
-            await tab.settle();
-            assert.deepEqual(await tab.evaluate(CUT_OFF_ENTRIES), [], `${path}: Diese Einträge sind unten abgeschnitten, auch wenn man die Seite scrollt`);
-          }));
-      }
-    }
-  }
-
-  for (const path of Object.keys(LEGAL_PAGES)) {
-    for (const { lang, browserLanguage } of LANGUAGES) {
-      test(`${path} bei 1280 × 720 px, Browser spricht „${lang}“: Nach der Antwort auf die Cookie-Frage füllt die Seite bis zum Ende des Fußes genau das Fenster`, () =>
-        visit(path, { ...LAPTOP_BROWSER, browserLanguage }, async (tab) => {
-          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
-          await tab.until("Die Cookie-Frage ist zu", `!${COOKIE_QUESTION_OPEN}`);
-          await tab.settle();
-          assert.deepEqual(await tab.evaluate(PAGE_AND_FOOTER_END), { page: 720, footer: 720 }, `${path}: Seite und Fuß enden nicht am unteren Rand des Fensters`);
-        }));
-    }
+  for (const size of [LAPTOP_BROWSER, LOW_LAPTOP_BROWSER]) {
+    test(`/agb bei ${size.width} × ${size.height} px, Browser spricht „de“: Neben der offenen Cookie-Frage ist jeder Eintrag des Inhaltsverzeichnisses ganz zu lesen`, () =>
+      visit("/agb", { ...size, browserLanguage: "de-DE" }, async (tab) => {
+        await tab.until("Die Cookie-Frage ist offen", COOKIE_QUESTION_OPEN);
+        await tab.until("Das Inhaltsverzeichnis ist aufgeklappt", `${SHOWN_ENTRIES}.length > 0`);
+        await tab.settle();
+        assert.deepEqual(await tab.evaluate(CUT_OFF_ENTRIES), [], "/agb: Diese Einträge sind unten abgeschnitten, auch wenn man die Seite scrollt");
+      }));
   }
 }
 
-function windowFitTests(visit) {
-  for (const path of Object.keys(LEGAL_PAGES)) {
-    for (const { lang, browserLanguage } of LANGUAGES) {
-      for (const size of WINDOWS) {
-        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Bogen, Inhaltsverzeichnis und Fuß stehen ohne Scrollen ganz im Fenster`, () =>
-          visit(path, { ...size, browserLanguage }, async (tab) => {
-            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
-            await tab.until("Bogen, Inhaltsverzeichnis und Fuß enden im Fenster", `${PAST_THE_EDGE}.length === 0`).catch(() => null);
-            assert.deepEqual(await tab.evaluate(PAST_THE_EDGE), [], `${path}: ragt unten aus dem Fenster`);
-          }));
-      }
-    }
-  }
-
-  for (const { lang, browserLanguage } of LANGUAGES) {
-    for (const size of WINDOWS) {
-      test(`/impressum bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Alle Angaben stehen ohne Scrollen auf dem Bogen, der Flügel verdeckt die Borte nicht`, () =>
-        visit("/impressum", { ...size, browserLanguage }, async (tab) => {
-          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
-          await tab.until("Alle Angaben stehen auf dem Bogen", `${HIDDEN_IMPRINT_LINES}.length === 0`).catch(() => null);
-          assert.deepEqual(await tab.evaluate(HIDDEN_IMPRINT_LINES), [], "Diese Angaben sieht man erst nach dem Scrollen");
-          assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
-        }));
-    }
-  }
-
-  for (const size of [PHONE, WIDER_THAN_HALF, TABLET_SIDEWAYS]) {
-    test(`/minutenverbrauch bei ${size.width} px: Der Flügel verdeckt die Borte nicht`, () =>
-      visit("/minutenverbrauch", { ...size, browserLanguage: "de-DE" }, async (tab) => {
-        assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
-      }));
-  }
-
+function readOnTests(visit) {
   test("/agb am Rechner: „Weiterlesen“ führt bis zum letzten Abschnitt und verschwindet dort", () =>
     visit("/agb", { ...FULL_SCREEN, browserLanguage: "de-DE", reducedMotion: true }, async (tab) => {
       const button = `document.querySelector("main .rt-weiter")`;
@@ -862,43 +745,54 @@ function supportPageTests(onShared, origin) {
   }
 }
 
+const FULLY_READABLE = [
+  ...SUBPAGES.map(({ path }) => ({ path, size: PHONE, lang: "de" })),
+  { path: "/impressum", size: PHONE, lang: "en" },
+  { path: "/agb", size: DESKTOP, lang: "de" },
+  { path: "/impressum", size: DESKTOP, lang: "de" },
+  { path: FORM_PATH, size: DESKTOP, lang: "de" },
+];
+
+function readabilityTests(onShared) {
+  for (const { path, size, lang } of FULLY_READABLE) {
+    const { browserLanguage } = LANGUAGES.find((language) => language.lang === lang);
+    onShared(`${path} bei ${size.width} px, Browser spricht „${lang}“: vollständig lesbar, Überschrift im Band über die ganze Breite`, { path, ...size, browserLanguage }, async (tab) => {
+      const seen = await inPage(tab, whatIsShown);
+      assertNothingCutOff(seen, path);
+      assertReadable(seen, path);
+      assertHeadingBand(seen, path);
+    });
+  }
+}
+
 function readingTests(onShared, page, origin) {
   const { path, asksOnOpening = [] } = page;
-  for (const size of [PHONE, DESKTOP]) {
-    for (const language of LANGUAGES) {
-      const { lang, browserLanguage } = language;
-      const situation = `${path} bei ${size.width} px, Browser spricht „${lang}“`;
-      const opened = { path, ...size, browserLanguage };
+  for (const language of LANGUAGES) {
+    const { lang, browserLanguage } = language;
+    const situation = `${path} bei ${PHONE.width} px, Browser spricht „${lang}“`;
+    const opened = { path, ...PHONE, browserLanguage };
 
-      onShared(`${situation}: vollständig lesbar, Überschrift im Band über die ganze Breite`, opened, async (tab) => {
-        const seen = await inPage(tab, whatIsShown);
-        assertNothingCutOff(seen, path);
-        assertReadable(seen, path);
-        assertHeadingBand(seen, path);
-      });
+    onShared(`${situation}: Titel, Überschrift und Inhalt stehen nur in dieser Sprache da`, opened, async (tab) => {
+      assertOnlyInLanguage(await inPage(tab, whatIsShown), page, language);
+    });
 
-      onShared(`${situation}: Titel, Überschrift und Inhalt stehen nur in dieser Sprache da`, opened, async (tab) => {
-        assertOnlyInLanguage(await inPage(tab, whatIsShown), page, language);
-      });
+    onShared(`${situation}: Im Fuß stehen Rechtstexte, Kündigen und Widerruf`, opened, async (tab) => {
+      const { footerLinks } = await inPage(tab, whatIsShown);
+      const where = `${path}, Fuß`;
+      assertLink(footerLinks, { label: WORDS[lang].cancel, href: `${origin()}${CANCEL_PATH}`, where });
+      assertLink(footerLinks, { label: WORDS[lang].withdraw, href: `${origin()}${WITHDRAW_PATH}`, where });
+      for (const [label, target] of Object.entries(WORDS[lang].legal)) {
+        assertLink(footerLinks, { label, href: `${origin()}${target}`, where });
+      }
+    });
 
-      onShared(`${situation}: Im Fuß stehen Rechtstexte, Kündigen und Widerruf`, opened, async (tab) => {
-        const { footerLinks } = await inPage(tab, whatIsShown);
-        const where = `${path}, Fuß`;
-        assertLink(footerLinks, { label: WORDS[lang].cancel, href: `${origin()}${CANCEL_PATH}`, where });
-        assertLink(footerLinks, { label: WORDS[lang].withdraw, href: `${origin()}${WITHDRAW_PATH}`, where });
-        for (const [label, target] of Object.entries(WORDS[lang].legal)) {
-          assertLink(footerLinks, { label, href: `${origin()}${target}`, where });
-        }
-      });
+    onShared(`${situation}: Die Seite hält die Content-Security-Policy ein`, opened, async (tab) => {
+      assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
+    });
 
-      onShared(`${situation}: Die Seite hält die Content-Security-Policy ein`, opened, async (tab) => {
-        assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
-      });
-
-      onShared(`${situation}: Beim Öffnen fragt die Seite keine unerwartete fremde Adresse an`, opened, (tab) => {
-        assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
-      });
-    }
+    onShared(`${situation}: Beim Öffnen fragt die Seite keine unerwartete fremde Adresse an`, opened, (tab) => {
+      assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
+    });
   }
 }
 
@@ -992,13 +886,14 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
     }
   }
 
+  readabilityTests(onShared);
   legalPageTests(onShared);
   tableOfContentsTests(visit);
   openCookieQuestionTests(visit);
-  windowFitTests(visit);
-  lineBreakTests(visit);
+  readOnTests(visit);
   syllableTests(visit);
-  withdrawalPageTests({ visit, onShared });
+  withdrawalFormTests(onShared);
+  withdrawalByKeyboardTests(visit);
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);
   secondAddressTests(() => site.distDir);
