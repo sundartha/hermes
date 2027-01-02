@@ -1,5 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
-import { MICRO_CENTS_PER_CENT, providerMicroCentsToBucketCents } from "../../begriffe/eingang.ts";
+import { MICRO_CENTS_PER_CENT, providerMicroCentsToBucketCents, type GespeicherteNummer } from "../../begriffe/eingang.ts";
 import { operatorRoutes, HTTP_SERVER_ERROR, antworteFehler } from "../../utils/eingang.ts";
 
 interface Abrechnung {
@@ -8,7 +8,7 @@ interface Abrechnung {
   numberMonthlyCostCents: number;
 }
 interface Speicher {
-  aktiveNummern: () => Promise<unknown[]>;
+  aktiveNummern: () => Promise<GespeicherteNummer[]>;
 }
 
 type Weiter = (fehler?: unknown) => void;

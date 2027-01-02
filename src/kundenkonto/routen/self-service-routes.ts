@@ -6,6 +6,7 @@ import {
   findPlan,
   verhaeltnisZuStarter,
   type AboLesung,
+  type GespeicherteNummer,
   type GespeicherterAnruf,
   type KundenAbo,
 } from "../../begriffe/eingang.ts";
@@ -67,7 +68,7 @@ type Kundenspeicher = Pick<
   Pick<typeof anrufdaten, "anrufeFuerAnsicht"> &
   Kontingentspeicher &
   Parameters<typeof upcomingCalendar>[0] & {
-    aktiveNummerVon: (tenantId: string) => Promise<unknown>;
+    aktiveNummerVon: (tenantId: string) => Promise<GespeicherteNummer | null>;
     nummernsicht: (tenantId: string) => Promise<Nummernsicht>;
     imArbeitsschritt: <T>(zu: { tenantId: string }, arbeit: () => Promise<T>) => Promise<T>;
   };

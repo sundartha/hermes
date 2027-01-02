@@ -43,7 +43,7 @@ type StripeKundeHandler = (kunde: string) => unknown;
 interface Orchestrator extends Vergabe, Ausloeser {
   startQueue: () => Promise<void>;
   stopQueue: () => Promise<boolean>;
-  reiheAnrufstartEin: (callId: string) => unknown;
+  reiheAnrufstartEin: (callId: string) => Promise<string | null> | string | null;
   reiheStripeKundeEin: (kunde: string) => unknown;
   setzeStripeKundeHandler: (handler: StripeKundeHandler) => void;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
@@ -66,7 +66,7 @@ interface Abhaengigkeiten {
 }
 
 interface Warteschlange extends TaktWarteschlange {
-  enqueue: (auftrag: Auftrag) => unknown;
+  enqueue: (auftrag: Auftrag) => Promise<string | null> | string | null;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
 }

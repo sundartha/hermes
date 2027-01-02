@@ -12,11 +12,12 @@ import {
 interface Abhaengigkeiten {
   config: { billing: { stripeWebhookSecret: string | null | undefined } };
   store: { stripeAbgleich: { melde: (kunde: string) => Promise<unknown> } };
-  audit?: ((action: string, req: unknown, detail: string) => unknown) | undefined;
+  audit?: ((action: string, req: { ip?: string | undefined }, detail: string) => unknown) | undefined;
   reiheStripeKundeEin: (kunde: string) => unknown;
 }
 
 interface Anfrage {
+  ip?: string | undefined;
   rawBody?: Buffer | undefined;
   headers: Readonly<Record<string, string | string[] | undefined>>;
 }

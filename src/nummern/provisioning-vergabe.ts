@@ -143,7 +143,7 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
     bild: Kaufbild,
     eingabe: { tenantId: string; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
   ) => Wiederaufnahme;
-  audit: (aktion: string, kennung: string | null, detail: string) => unknown;
+  audit: (aktion: string, anfrage: null, detail: string) => unknown;
   reiheKaufEin: (job: Nummernauftrag) => unknown;
   redriveProvisioningJobs: (jobs: Nummernauftrag[]) => void;
   runProvisioningDrainExclusive: () => Promise<unknown>;

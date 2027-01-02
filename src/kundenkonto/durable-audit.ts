@@ -9,7 +9,7 @@ interface Senke {
 
 interface DurableAuditZugang {
   audit: Audit;
-  auditStoreRef: { current: Senke | null };
+  auditStoreRef: { current: Senke | null | undefined };
   tenantId?: string | null;
 }
 

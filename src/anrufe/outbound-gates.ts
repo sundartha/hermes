@@ -1,3 +1,4 @@
+import type { Request } from "express";
 import { MINUTENFAKTOR_SAETZE, config as defaultConfig } from "../config.ts";
 import {
   BOOTSTRAP_TENANT_ID,
@@ -11,7 +12,7 @@ import {
   nummernsperre,
   type GespeicherterAnruf,
   type GespeicherterKunde,
-  type NummerMitRufnummer,
+  type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -35,7 +36,7 @@ import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 
 type Konfiguration = typeof defaultConfig;
 
-type EigeneNummer = Pick<NummerMitRufnummer, "e164" | "provider">;
+type EigeneNummer = Pick<GespeicherteNummer, "e164" | "provider">;
 
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
@@ -94,7 +95,7 @@ interface Koerper {
 }
 
 interface Kontext extends AblehnungsKontext {
-  req: unknown;
+  req: Request;
   tenantId: string;
   requestedBy: string;
   callId: string;
@@ -160,7 +161,7 @@ function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehn
   };
 }
 
-export function resolveDialTarget({ kunde, to, eigeneE164 }: { kunde: KundeLesung; to: string; eigeneE164: string | undefined }): string {
+export function resolveDialTarget({ kunde, to, eigeneE164 }: { kunde: KundeLesung; to: string; eigeneE164: string | null | undefined }): string {
   const homeCountry = homeCountryCode([kunde.privateNumber, eigeneE164], kunde.country);
   return normalizeDialTarget(to, homeCountry);
 }
@@ -204,8 +205,8 @@ export async function runOutboundGates<K extends { to: string }>({
 interface Abhaengigkeiten {
   store: Speicher;
   config?: Konfiguration;
-  requestTenant: (req: unknown) => string;
-  internalIdentity: (req: unknown) => string | null | undefined;
+  requestTenant: (req: Request) => string;
+  internalIdentity: (req: Request) => string | null | undefined;
   OWNER_ID: string;
   TENANT_REJECT: string;
   meldePreislisteAusfall: (fehler: unknown) => void;

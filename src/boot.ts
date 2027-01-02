@@ -494,7 +494,7 @@ async function warteAufHeilungDerAnderenInstanz(store: Heilspeicher, sperreBeleg
 
 async function startLage(
   store: Heilspeicher,
-): Promise<{ activeNumberPresent: boolean } & Partial<Awaited<ReturnType<Heilspeicher["startBestand"]>>>> {
+): Promise<{ activeNumberPresent: true } | ({ activeNumberPresent: false } & Awaited<ReturnType<Heilspeicher["startBestand"]>>)> {
   if (await store.aktiveNummerVorhanden()) return { activeNumberPresent: true };
   return { activeNumberPresent: false, ...(await store.startBestand()) };
 }

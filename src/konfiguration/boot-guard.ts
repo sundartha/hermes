@@ -35,14 +35,11 @@ export const BOOTSTRAP_HEAL = Object.freeze({
   BLOCKED_PARAMS: "blocked_params",
 });
 
-interface BootstrapHealFall {
-  activeNumberPresent: boolean;
-  numberPresent?: boolean;
-  foreignTenantPresent?: boolean;
-  callPresent?: boolean;
-  e164: string;
-  provider: string;
-}
+type Startlage =
+  | { activeNumberPresent: true; numberPresent?: undefined; foreignTenantPresent?: undefined; callPresent?: undefined }
+  | { activeNumberPresent: false; numberPresent: boolean; foreignTenantPresent: boolean; callPresent: boolean };
+
+type BootstrapHealFall = Startlage & { e164: string; provider: string };
 
 export function bootstrapHealDecision({
   activeNumberPresent,

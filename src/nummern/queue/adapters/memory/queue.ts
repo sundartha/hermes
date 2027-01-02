@@ -29,6 +29,7 @@ interface MemoryQueue {
   drain: (handler: (job: Job) => unknown, art?: string, optionen?: DrainOptionen) => Promise<number>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
+  warteschlangeZustand?: undefined;
 }
 
 interface DrainOptionen {

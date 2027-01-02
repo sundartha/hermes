@@ -34,7 +34,7 @@ interface Einstellungen {
   version?: string;
   intervallMs?: number;
   poolZustand?: Parameters<typeof schalteScharf>[0]["poolZustand"];
-  warteschlangeZustand?: Parameters<typeof schalteScharf>[0]["warteschlangeZustand"];
+  warteschlangeZustand?: Parameters<typeof schalteScharf>[0]["warteschlangeZustand"] | undefined;
   leitungsplaetzeBelegung?: Parameters<typeof schalteScharf>[0]["leitungsplaetzeBelegung"];
   tagessummen?: Parameters<typeof schalteScharf>[0]["tagessummen"];
   kundenkennzahlen?: Parameters<typeof schalteScharf>[0]["kundenkennzahlen"];
