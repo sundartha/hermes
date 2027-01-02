@@ -26,7 +26,7 @@ export type Anruf = Pick<
 >;
 
 interface Umleitung {
-  call: Anruf | null | undefined;
+  call: Anruf;
   rueckfallUrl: string;
 }
 
@@ -45,9 +45,6 @@ export function aeussereRestfristMs(call: Anruf, nowMs: number): number {
   const rest = Date.parse(String(call.answeredAt)) + EL_BRIDGE_START_DEADLINE_MS - nowMs;
   return Number.isFinite(rest) ? Math.max(0, rest) : 0;
 }
-
-const umleitungFaellig = (call: Anruf | null | undefined): boolean =>
-  call?.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
 
 export function makeInboundBridges({
   store,
@@ -79,7 +76,7 @@ export function makeInboundBridges({
   }
 
   function leiteUmWennWartend(callId: string, art: string, call: Anruf | null | undefined): unknown {
-    if (!umleitungFaellig(call)) return undefined;
+    if (call?.status !== ANRUF_AKTIV || bridgeStateOf(call) !== BRIDGE_STATE.WARTET) return undefined;
     console.log(`[${LOG_TAG}] frist_abgelaufen call=${callId} frist=${art}`);
     return umleiten({ call, rueckfallUrl: elRueckfallUrl({ callId, quelle: EL_RUECKFALL_QUELLE.FRIST }) });
   }

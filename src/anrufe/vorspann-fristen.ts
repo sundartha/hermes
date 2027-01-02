@@ -25,9 +25,16 @@ interface FristenAuftrag {
   jetzt: () => number;
 }
 
-type ErledigtFrist = "wiedergabe" | "elBein";
+const ERLEDIGT_FRISTEN = Object.freeze(["wiedergabe", "elBein"] as const);
+type ErledigtFrist = (typeof ERLEDIGT_FRISTEN)[number];
 
 const ERLEDIGT: Readonly<Record<ErledigtFrist, symbol>> = Object.freeze({ wiedergabe: STAND.WIEDERGABE, elBein: STAND.EL_BEIN });
+
+function erledigtFristVon(frist: string | undefined): ErledigtFrist {
+  const bekannt = ERLEDIGT_FRISTEN.find((name) => name === frist);
+  if (!bekannt) throw new Error(`Unbekannte Vorspann-Frist: ${String(frist)}`);
+  return bekannt;
+}
 
 export function setzeKlingelfrist({ call, store, config, jetzt }: FristenAuftrag): Promise<unknown> {
   const { vorspannKlingelFristMs } = config.voice.elevenLabsOutbound;
@@ -54,16 +61,17 @@ export async function beiVorspannFrist({
   melde,
   beineAuf,
 }: {
-  frist: ErledigtFrist;
+  frist: string | undefined;
   call: Anruf;
   ladeZustand: (call: Anruf) => Promise<VorspannZustand | undefined | null>;
   melde: Readonly<Record<ErledigtFrist, () => unknown>>;
   beineAuf: (zustand: VorspannZustand) => unknown;
 }): Promise<void> {
+  const erledigtFrist = erledigtFristVon(frist);
   if (call.status !== ANRUF_AKTIV) return;
   const zustand = await ladeZustand(call);
   const stand = zustand?.stand;
-  if (!stand || stand.has(ERLEDIGT[frist]) || stand.has(STAND.ABGEBROCHEN) || stand.has(STAND.BRUECKE)) return;
-  await melde[frist]();
+  if (!stand || stand.has(ERLEDIGT[erledigtFrist]) || stand.has(STAND.ABGEBROCHEN) || stand.has(STAND.BRUECKE)) return;
+  await melde[erledigtFrist]();
   await beineAuf(zustand);
 }

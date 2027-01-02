@@ -60,7 +60,7 @@ interface Konfiguration {
 interface Bindung {
   bound: boolean;
   changed: boolean;
-  call: Anruf;
+  call: Anruf | null;
   dauerhaft?: Promise<unknown>;
 }
 
@@ -342,6 +342,20 @@ async function bindungUebernommen({
   return true;
 }
 
+async function gebundenerAnruf({
+  store,
+  bridges,
+  call,
+  conversationId,
+  nowMs,
+  fristMs,
+}: Bindbar & Pick<Abhaengigkeiten, "store" | "bridges"> & { fristMs: number }): Promise<{ bindung: Bindung; gebunden: Anruf } | null> {
+  const bindung = store.bindInboundElConversation(call.id, { conversationId, nowIso: new Date(nowMs).toISOString(), stand: call });
+  const gebunden = bindung.bound ? bindung.call : null;
+  if (!gebunden || !(await bindungUebernommen({ bindung, bridges, callId: call.id, fristMs }))) return null;
+  return { bindung, gebunden };
+}
+
 async function leseAktiven(store: Pick<Speicher, "leseCall">, callId: string): Promise<Anruf | null> {
   const gelesen = await store.leseCall(callId);
   return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
@@ -378,19 +392,13 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   if (!angehaengt)
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
 
-  const bindung = store.bindInboundElConversation(call.id, {
-    conversationId: body.conversation_id,
-    nowIso: new Date(nowMs).toISOString(),
-    stand: call,
-  });
-  if (!bindung.bound) return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
-
-  if (!(await bindungUebernommen({ bindung, bridges, callId: call.id, fristMs: speicherFristMs })))
-    return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
+  const ergebnis = await gebundenerAnruf({ store, bridges, call, conversationId: body.conversation_id, nowMs, fristMs: speicherFristMs });
+  if (!ergebnis) return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
+  const { bindung, gebunden } = ergebnis;
   meldeBindung({ bindung, call, nowMs, eingangMs, outboundAntwort });
   if (!outboundAntwort) await abfrageSofortFaellig({ store, call, nowMs });
 
-  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum(), lookupAvailableFor: elevenLabsLookupAvailableFor });
+  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: gebunden, jetzt: () => jetztDatum(), lookupAvailableFor: elevenLabsLookupAvailableFor });
   return sendeAntwort({ res, status: HTTP_OK, antwort });
 }
 

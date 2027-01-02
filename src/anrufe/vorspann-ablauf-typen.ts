@@ -44,7 +44,7 @@ export interface Ereignis {
   hangupCause?: string | undefined;
   sipHangupCause?: string | undefined;
   hangupSource?: string | undefined;
-  wiedergabeStatus?: string | null;
+  wiedergabeStatus?: string | number | null;
 }
 
 export interface Zugang {
@@ -56,7 +56,7 @@ export type Bezug = Pick<Anruf, "id" | "tenantId" | "status" | "provider" | "elC
 
 export interface Steuerung {
   bridge: (calleeId: Bein, ziel: { zielId: string | null | undefined }) => Promise<unknown>;
-  dialCallControl: (wahl: Wahl) => Promise<{ callControlId?: string | null }>;
+  dialCallControl: (wahl: Wahl) => Promise<{ callControlId?: string | null | undefined }>;
   playbackStart: (calleeId: Bein, wiedergabe: { audioUrl: string }) => Promise<unknown>;
 }
 
@@ -68,7 +68,7 @@ export type Speicher = Behandlung["store"] &
   Endespeicher &
   Parameters<typeof makeVorspannBruecke>[0]["store"] &
   Parameters<typeof setzeKlingelfrist>[0]["store"] & {
-    leseCall: (callId: string) => Promise<Anruf>;
+    leseCall: (callId: string) => Promise<Anruf | null>;
     markAnswered: (callId: string) => Promise<unknown>;
     recordCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
     recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status" | "elCallControlId"> | null>;
@@ -84,7 +84,7 @@ export type Konfiguration = Parameters<typeof setzeInstanzKennung>[0] &
 
 export interface TtsAblage {
   put: (audio: Extract<Vorspann, { text: string }>["audio"], optionen: { bisFreigabe: boolean; ttlMs: number }) => string | Promise<string>;
-  release: (token: string | undefined) => unknown;
+  release: (token: string) => unknown;
 }
 
 export type ZustandsAblage = Omit<VorspannZustandAblage, "raeumeAbgelaufene">;
@@ -162,7 +162,7 @@ export type LadeZustand = (call: Pick<Bezug, "id" | "tenantId">) => Promise<Zust
 export interface VorspannAblauf {
   pruefe: (anfrage: { call: Anruf }) => Promise<{ grund: string | null }>;
   waehle: (anfrage: { call: Anruf; vorspann: Extract<Vorspann, { text: string }> }) => Promise<{ callControlId: string; gewaehltUm: string }>;
-  beiFrist: (faellig: { callId: string; frist: Parameters<typeof beiVorspannFrist>[0]["frist"] | "klingel" }) => Promise<void>;
+  beiFrist: (faellig: { callId: string; frist?: Parameters<typeof beiVorspannFrist>[0]["frist"] }) => Promise<void>;
   behandle: (anfrage: Anfrage) => Promise<void> | undefined;
   gesagterText: (callId: string, tenantId: string) => Promise<string | null | undefined>;
 }

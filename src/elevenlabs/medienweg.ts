@@ -5,7 +5,7 @@ const WEG_NACH_PRAEFIX: readonly (readonly [string, string])[] = Object.freeze([
 ]);
 const MAX_PRAEFIX_ZEICHEN = 8;
 
-type Gespraech = { metadata?: { phone_call?: { call_sid?: unknown; phone_number_id?: string } | null } | null } | null | undefined;
+type Gespraech = { metadata?: { phone_call?: { call_sid?: unknown; phone_number_id?: string | undefined } | null | undefined } | null | undefined } | null | undefined;
 
 function phoneCallVon(conversation: Gespraech): { callSid: string; phoneNumberId: string | undefined } | null {
   const phoneCall = conversation?.metadata?.phone_call;

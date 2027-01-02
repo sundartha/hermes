@@ -74,9 +74,9 @@ function pick(port: keyof AdapterTabellen, provider: string): unknown {
 
 type Sprachsteuerung = (typeof fakeVoice & { redirectCall?: undefined }) | typeof telnyxVoice;
 
-export const voiceControl = (provider: string = DEFAULT_PROVIDER): Sprachsteuerung => {
+export const voiceControl = (provider?: string | null): Sprachsteuerung => {
   if (config.safety.fakeOriginate) return fakeVoice;
-  return pick(PORT.VOICE_CONTROL, provider);
+  return pick(PORT.VOICE_CONTROL, provider ?? DEFAULT_PROVIDER);
 };
 
 export const messaging = (provider: string = DEFAULT_PROVIDER): typeof telnyxMessaging => pick(PORT.MESSAGING, provider);
@@ -88,7 +88,7 @@ export const numberProvisioning = (provider: string = PROVIDER.TELNYX): typeof t
 
 export const preisliste = (provider: string = PROVIDER.TELNYX): typeof telnyxPreisliste => pick(PORT.PREISLISTE, provider);
 
-export const voiceRenderer = (provider: string = DEFAULT_PROVIDER): RenderAdapter => pick(PORT.VOICE_RENDERER, provider);
+export const voiceRenderer = (provider?: string | null): RenderAdapter => pick(PORT.VOICE_RENDERER, provider ?? DEFAULT_PROVIDER);
 
 export function providerFromHeaders(headers: Readonly<Record<string, unknown>> | null | undefined): typeof PROVIDER.TELNYX | null {
   const kopfzeilen = headers ?? {};

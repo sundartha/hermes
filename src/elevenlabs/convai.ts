@@ -31,8 +31,8 @@ export interface ConvaiGespraech {
     call_duration_secs?: unknown;
     start_time_unix_secs?: unknown;
     termination_reason?: unknown;
-    error?: { code?: number | string | null; reason?: unknown } | null;
-    phone_call?: { agent_number?: string | null; call_id?: string | null; call_sid?: unknown; phone_number_id?: string } | null;
+    error?: unknown;
+    phone_call?: { agent_number?: string | null | undefined; call_id?: string | null | undefined; call_sid?: unknown; phone_number_id?: string | undefined } | null | undefined;
   } | null;
   analysis?: { data_collection_results?: ErhobeneAngaben } | null;
 }

@@ -29,9 +29,12 @@ const START_GESCHEITERT = z.object({
     metadata: METADATEN.optional().catch(undefined),
   }),
 });
+const KENNUNG = z.string().nullish().catch(undefined);
+const TELEFONAT = z.object({ agent_number: KENNUNG, call_id: KENNUNG, phone_number_id: TEXT }).passthrough();
+const GESPRAECHSDATEN = z.object({ phone_call: TELEFONAT.nullish().catch(undefined) }).passthrough();
 const GESPRAECH_FERTIG = z.object({
   type: z.literal("post_call_transcription"),
-  data: z.object({ conversation_id: z.string().min(1) }).passthrough(),
+  data: z.object({ conversation_id: z.string().min(1), metadata: GESPRAECHSDATEN.nullable().catch(null) }).passthrough(),
 });
 const MELDUNG = z.discriminatedUnion("type", [START_GESCHEITERT, GESPRAECH_FERTIG]);
 type Meldung = z.infer<typeof MELDUNG>;
