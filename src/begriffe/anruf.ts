@@ -113,3 +113,8 @@ export interface BeendeterAnruf extends AnrufKern {
 }
 
 export type GespeicherterAnruf = AktiverAnruf | BeendeterAnruf;
+
+export interface Anrufbezug {
+  tenantId: GespeicherterAnruf["tenantId"];
+  callId: GespeicherterAnruf["id"];
+}

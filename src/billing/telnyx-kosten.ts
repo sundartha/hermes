@@ -1,3 +1,4 @@
+import type { Anrufbezug } from "../begriffe/eingang.ts";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/eingang.ts";
 import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 
@@ -6,9 +7,7 @@ export interface Kostenmeldung {
   fehlend: number;
 }
 
-interface Erfassung {
-  tenantId: string;
-  callId: string;
+interface Erfassung extends Anrufbezug {
   meldung: Kostenmeldung;
 }
 

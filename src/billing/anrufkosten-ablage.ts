@@ -1,8 +1,9 @@
+import type { Anrufbezug } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
 import { imMandantenArbeit } from "../store/eingang.js";
 import {
+  type Anrufkennung,
   type Beendet,
-  type BeendeterAnruf,
   type GespraechZuLoeschen,
   KI_FELDER,
   type KiAntwort,
@@ -31,17 +32,13 @@ interface Abhaengigkeiten {
   schreiber: Laeufer;
 }
 
-export interface KostenZeile {
-  tenantId: string;
-  callId: string;
+export interface KostenZeile extends Anrufbezug {
   elevenlabsMikroUsd: number;
   elevenlabsLoeschenOffen: boolean;
 }
 
-export interface SucheKosten {
+export interface SucheKosten extends Anrufbezug {
   id: string;
-  tenantId: string;
-  callId: string;
   kostenMikroUsd: number;
 }
 
@@ -50,31 +47,24 @@ export interface TelnyxBetrag {
   kostenMikroUsd: number;
 }
 
-export interface TelnyxKosten {
-  tenantId: string;
-  callId: string;
+export interface TelnyxKosten extends Anrufbezug {
   betraege: TelnyxBetrag[];
-}
-
-export interface AnrufKennung {
-  tenantId: string;
-  callId: string;
 }
 
 type Vermerk = "telnyxKostenFehlenVermerken" | "elevenlabsKostenFehlenVermerken";
 
 export interface Anrufkosten {
   telnyxAblegen: (kosten: TelnyxKosten) => Promise<void>;
-  telnyxFehlende: (zeitraum: Beendet) => Promise<BeendeterAnruf[]>;
-  telnyxFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
-  elevenlabsFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
+  telnyxFehlende: (zeitraum: Beendet) => Promise<Anrufkennung[]>;
+  telnyxFehltVermerken: (anruf: Anrufbezug) => Promise<boolean>;
+  elevenlabsFehltVermerken: (anruf: Anrufbezug) => Promise<boolean>;
   sucheAblegen: (suche: SucheKosten) => Promise<void>;
   kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
   kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   offeneAnrufe: (zeitraum: Beendet) => Promise<GespraechZuLoeschen[]>;
   ablegen: (zeile: KostenZeile) => Promise<void>;
-  gespraechGeloescht: (anruf: AnrufKennung) => Promise<void>;
+  gespraechGeloescht: (anruf: Anrufbezug) => Promise<void>;
 }
 
 const kiWerte = (antwort: KiAntwort): unknown[] => [
@@ -93,7 +83,7 @@ export function macheAnrufkostenAblage({ runner, schreiber }: Abhaengigkeiten): 
         for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
       }),
     );
-  const vermerkeEinmal = (art: Vermerk) => (anruf: AnrufKennung) =>
+  const vermerkeEinmal = (art: Vermerk) => (anruf: Anrufbezug) =>
     schreiber.withClient(async (client) => {
       const vermerke = await import("../anrufdaten/eingang.ts");
       return imMandantenArbeit(client, { tenantId: anruf.tenantId }, () => vermerke[art](client, anruf));

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { MinutenJeTarif } from "../config.ts";
-import type { BestelltesPaket, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
+import type { BestelltesPaket, GespeicherterKunde, KundenAbo, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import { MS_PER_HOUR, MS_PER_SECOND, jetztDatum } from "../utils/eingang.ts";
 import type { KundenmailAuftrag } from "./kundenmail-ablage.ts";
 import { befundAus, type RechnungsBefund } from "./rechnung-ergebnis.ts";
@@ -21,9 +21,8 @@ export interface GutschriftDienste {
   config: { billing: { minutenJeTarif: MinutenJeTarif } };
 }
 
-export interface Paketkunde {
-  tenant: string;
-  currentPeriodEnd: number | null;
+export interface Paketkunde extends Pick<KundenAbo, "currentPeriodEnd"> {
+  tenant: GespeicherterKunde["id"];
 }
 
 export function paketBefundAus(rechnung: unknown): PaketBefund {
