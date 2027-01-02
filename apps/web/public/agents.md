@@ -138,7 +138,7 @@ Hermes answers incoming calls on its own.
 
 - Website: https://sundartha.com (as Markdown: https://sundartha.com/index.md)
 - Overview for AI agents: https://sundartha.com/llms.txt
-- Dashboard: https://app.sundartha.com
+- Dashboard: https://app.sundartha.com/app
 - Contact: kontakt@sundartha.com
 
 Hermes by Sundartha is not related to other software called Hermes.

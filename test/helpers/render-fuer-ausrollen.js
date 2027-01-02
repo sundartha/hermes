@@ -1,5 +1,5 @@
 import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { aufLoopback, hermesAntwortetWieErwartet, OPENAI_ADRESSE } from "./hermes-fuer-auth-probe.js";
+import { aufLoopback, produktionAntwortetWieErwartet } from "./hermes-fuer-auth-probe.js";
 
 const MINUTE_MS = 60_000;
 const EIN_TAG_VORHER = -1440;
@@ -166,7 +166,7 @@ export async function renderUndProduktion(t, welt) {
     if (minuteSeit(beginn) >= gestoertAbMinute && gestoert?.test(adresse.pathname)) return antworten(antwort, [500, { message: "internal server error" }]);
     return antworten(antwort, anfrage.method === "GET" ? lesen(adresse) : schreiben(anfrage.method, adresse.pathname, await koerperLesen(anfrage)));
   });
-  const produktionUrl = await hermesAntwortetWieErwartet(t, { healthz: gesundheit, abweichend: { [OPENAI_ADRESSE]: 200, ...abweichend }, werkzeugliste });
+  const produktionUrl = await produktionAntwortetWieErwartet(t, { healthz: gesundheit, abweichend, werkzeugliste });
   return {
     umgebung: { RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL, RENDER_API_URL: renderUrl, PRODUKTION_URL: produktionUrl },
     auftraege,

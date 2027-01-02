@@ -31,12 +31,14 @@
         "src/abschaltweiche.ts",
         "src/zeitsteuerung.ts",
         "src/app.ts",
+        "src/website-umleitung.ts",
         "src/wiring/web-login.ts",
         "src/mcp-server.ts",
         "src/process-guards.ts"
       ],
       "eingaenge": [],
       "nutzt": [],
+      "fachlogik": ["^src/website-umleitung\\.ts$"],
       "importiertJedeDatei": true
     },
     {

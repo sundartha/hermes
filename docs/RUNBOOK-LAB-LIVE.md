@@ -35,7 +35,8 @@ Server oder passt es nicht zum Muster, lehnt die Produktion die Anfragen von
 
 Der Gateway baut und serviert das Website-Build mit (`app.sundartha.com`).
 Eine Aenderung unter `apps/web/` geht deshalb auch mit dem naechsten
-Produktions-Deploy (Workflow `ausrollen`) hinaus.
+Produktions-Deploy (Workflow `ausrollen`) hinaus. Startseite und Impressum
+leiten in der Produktion mit 301 auf `sundartha.com`, auf Staging nicht.
 
 Das Labor traegt `X-Robots-Tag: noindex` (kein SEO-Leak) und spiegelt die
 Live-CSP (`default-src 'self'; script-src 'self'; ...`) — was im Labor

@@ -13,6 +13,7 @@ import {
   anfrageMessung,
   KEINE_TELEMETRIE,
   HTTP_FOUND,
+  HTTP_MOVED_PERMANENTLY,
   HTTP_NOT_FOUND,
   jetztMs,
   withParserErrors,
@@ -66,6 +67,7 @@ import { makeMcpRoutes } from "./mcp/routen/mcp.ts";
 import { bearerAbgewiesen } from "./betrieb/routen/bearer-schluessel.ts";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.ts";
 import { wireWebLogin, type WebLogin, type WebLoginTeile } from "./wiring/web-login.ts";
+import { websiteUmleitung } from "./website-umleitung.ts";
 import { guardedBoot, type config as hermesKonfiguration } from "./config.ts";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.ts";
@@ -331,6 +333,7 @@ const ONE_YEAR_SECONDS = 31_536_000;
 const IMMUTABLE_CACHE_CONTROL = `public, max-age=${String(ONE_YEAR_SECONDS)}, immutable`;
 const UNTIL_NEXT_DEPLOY_CACHE_CONTROL = `public, max-age=0, s-maxage=${String(ONE_YEAR_SECONDS)}`;
 const HTML_CACHE_CONTROL = "no-cache";
+const WEBSITE_UMLEITUNG_CACHE_CONTROL = "public, max-age=3600";
 
 function cacheControlForStaticFile(filePath: string, astroDirPrefix: string): string {
   if (filePath.endsWith(HTML_SUFFIX)) return HTML_CACHE_CONTROL;
@@ -338,7 +341,19 @@ function cacheControlForStaticFile(filePath: string, astroDirPrefix: string): st
   return UNTIL_NEXT_DEPLOY_CACHE_CONTROL;
 }
 
-export function registerStaticServing({ app, config }: AppTeil & { config: { server: Pick<Konfiguration["server"], "webDistDir" | "publicDir"> } }): void {
+function leiteAufWebsite(publicUrl: string): RequestHandler {
+  return (req, res, next) => {
+    const ziel = req.method === "GET" || req.method === "HEAD" ? websiteUmleitung({ publicUrl, adresse: req.originalUrl }) : null;
+    if (ziel === null) {
+      next();
+      return;
+    }
+    res.set("Cache-Control", WEBSITE_UMLEITUNG_CACHE_CONTROL);
+    res.redirect(HTTP_MOVED_PERMANENTLY, ziel);
+  };
+}
+
+export function registerStaticServing({ app, config }: AppTeil & { config: { server: Pick<Konfiguration["server"], "webDistDir" | "publicDir" | "publicUrl"> } }): void {
   const astroDirPrefix = path.join(config.server.webDistDir, ASTRO_ASSET_DIR) + path.sep;
   const setHeaders = (res: Response, filePath: string) => {
     res.set("Cache-Control", cacheControlForStaticFile(filePath, astroDirPrefix));
@@ -350,6 +365,7 @@ export function registerStaticServing({ app, config }: AppTeil & { config: { ser
       const search = queryAt === -1 ? "" : req.originalUrl.slice(queryAt);
       res.redirect(HTTP_FOUND, APP_PATH + search);
     });
+    app.use(leiteAufWebsite(config.server.publicUrl));
     app.use(express.static(config.server.webDistDir, { setHeaders }));
     app.get("/app/*", (_req, res) => {
       res.sendFile(path.join(config.server.webDistDir, "app", "index.html"));
