@@ -1,3 +1,6 @@
+import { z } from "zod";
+import type { Laeufer } from "../store/eingang.ts";
+
 const WUENSCHE_JE_SEITE = 50;
 const ANLEGEN_SQL = "INSERT INTO kundenwunsch (eingegangen_at, wunsch, email, sprache, herkunft) VALUES ($1, $2, $3, $4, $5)";
 const SEITE_SQL = `SELECT id::text AS id, eingegangen_at, wunsch, email, sprache, herkunft FROM kundenwunsch
@@ -5,24 +8,21 @@ const SEITE_SQL = `SELECT id::text AS id, eingegangen_at, wunsch, email, sprache
 const LOESCHEN_SQL = "DELETE FROM kundenwunsch WHERE id = $1 RETURNING id";
 const ABGELAUFENE_LOESCHEN_SQL = "DELETE FROM kundenwunsch WHERE eingegangen_at < $1::timestamptz - interval '12 months'";
 
-export type Herkunft = "startseite" | "chat";
+const HERKUNFT = z.enum(["startseite", "chat"]);
+const ZEILEN = z.array(
+  z.object({
+    id: z.string(),
+    eingegangen_at: z.date(),
+    wunsch: z.string(),
+    email: z.string().nullable(),
+    sprache: z.string(),
+    herkunft: HERKUNFT,
+  }),
+);
 
-interface Zeile {
-  id: string;
-  eingegangen_at: Date;
-  wunsch: string;
-  email: string | null;
-  sprache: string;
-  herkunft: Herkunft;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-export interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
+export type Herkunft = z.infer<typeof HERKUNFT>;
+export type Runner = Laeufer;
+type Zeile = z.infer<typeof ZEILEN>[number];
 
 export interface NeuerWunsch {
   wunsch: string;
@@ -50,13 +50,13 @@ export interface WunschAblage {
 const alsWunsch = ({ eingegangen_at, ...zeile }: Zeile): GespeicherterWunsch => ({ ...zeile, eingegangenAt: eingegangen_at });
 
 export function makeWunschAblage(runner: Runner): WunschAblage {
-  const frage = async (sql: string, werte: unknown[]): Promise<Zeile[]> => (await runner.withClient((client) => client.query(sql, werte))).rows;
+  const frage = async (sql: string, werte: unknown[]): Promise<unknown[]> => (await runner.withClient((client) => client.query(sql, werte))).rows;
   return {
     async anlegen({ wunsch, email, sprache, herkunft }, jetzt) {
       await frage(ANLEGEN_SQL, [jetzt, wunsch, email === "" ? null : email, sprache, herkunft]);
     },
     async seite(vor) {
-      const zeilen = await frage(SEITE_SQL, [vor, WUENSCHE_JE_SEITE + 1]);
+      const zeilen = ZEILEN.parse(await frage(SEITE_SQL, [vor, WUENSCHE_JE_SEITE + 1]));
       return { wuensche: zeilen.slice(0, WUENSCHE_JE_SEITE).map(alsWunsch), weitere: zeilen.length > WUENSCHE_JE_SEITE };
     },
     async loeschen(id) {

@@ -153,9 +153,9 @@ interface Speicher extends Endespeicher {
 }
 
 interface Ereignisse {
-  parseLifecycleEvent: (body: unknown) => { status: string; diagnostics: Diagnose; gemeldetUm?: string };
+  parseLifecycleEvent: (body: unknown) => { status: unknown; diagnostics: Diagnose; gemeldetUm?: string };
   parseSpeakOutcome: (body: unknown) => { outcome: string; reason: unknown };
-  parseCallControlEvent: (body: unknown) => Leitungsmeldung & { ereignis?: string; callControlId?: string };
+  parseCallControlEvent: (body: unknown) => Omit<Leitungsmeldung, "callControlId"> & { callControlId?: unknown };
   parseWiedergabeStatus: (body: unknown) => unknown;
   parseKostenmeldung: (body: unknown) => Kostenmeldung | null;
 }
@@ -265,6 +265,7 @@ const queryText = (wert: unknown): string => z.string().catch("").parse(wert);
 const TTS_TOKEN_MAX = 128;
 const TTS_TOKEN = z.string().max(TTS_TOKEN_MAX).regex(/^[A-Za-z0-9_-]+$/);
 const TEXT_FELD = z.string().optional();
+const LEITUNGSKENNUNG = z.string().nullable().catch(null);
 const VOICE_ABFRAGE = z.object({ callId: TEXT_FELD, bein: TEXT_FELD });
 const ZAHL_ODER_TEXT = z.union([z.string(), z.number()]).optional();
 const STATUS_FELDER = {
@@ -582,8 +583,8 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   }
 }
 
-function beinAngenommen({ call, status }: { call: Anruf; status: string }): boolean {
-  return ANGENOMMEN_STATUS.includes(status) && call.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
+function beinAngenommen({ call, status }: { call: Anruf; status: unknown }): boolean {
+  return ANGENOMMEN_STATUS.some((angenommen) => angenommen === status) && call.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
 }
 
 async function lesenMitFehler(
@@ -613,7 +614,7 @@ async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges
   const callId = queryText(req.query.callId);
   const call = await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX);
   if (!call) return;
-  const { status } = webhookEvents(call.provider).parseLifecycleEvent(req.body);
+  const { status } = webhookEvents(call.provider ?? DEFAULT_PROVIDER).parseLifecycleEvent(req.body);
   const angenommen = beinAngenommen({ call, status });
   console.log(EL_BEIN_LOG_PREFIX, JSON.stringify({ callId: call.id, status, angenommen }));
   if (angenommen) inboundBridges.armBindingDeadline(call.id);
@@ -627,7 +628,7 @@ function einmalAntworten(res: Antwort): MeldeErledigt {
   };
 }
 
-async function bestaetigeEnde(leitung: string | undefined, antworte: MeldeErledigt, auflegen: LeitungAuflegen | undefined): Promise<MeldeErledigt> {
+async function bestaetigeEnde(leitung: string | null | undefined, antworte: MeldeErledigt, auflegen: LeitungAuflegen | undefined): Promise<MeldeErledigt> {
   try {
     if (leitung) await auflegen?.bestaetige(leitung);
     return antworte;
@@ -688,6 +689,11 @@ async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldu
   antworte(true);
 }
 
+function leitungsmeldungAus({ parseCallControlEvent }: Ereignisse, body: unknown): Leitungsmeldung & { ereignis: string; callControlId: string | null } {
+  const meldung = parseCallControlEvent(body);
+  return { ...meldung, ereignis: meldung.ereignis ?? "", callControlId: LEITUNGSKENNUNG.parse(meldung.callControlId) };
+}
+
 async function antworteAufVorspannEreignis(
   req: Aufruf,
   res: Antwort,
@@ -701,7 +707,7 @@ async function antworteAufVorspannEreignis(
     await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
     return;
   }
-  const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
+  const ereignis = { ...leitungsmeldungAus(ereignisse, req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
   const beendeteLeitung = ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT ? ereignis.callControlId : undefined;
   const { call, fehler: unlesbar } = gelesen;
   if (!call) {
@@ -723,9 +729,9 @@ async function antworteAufVorspannEreignis(
 async function antworteAufTelnyxMeldung(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
   const { config, webhookEvents } = deps;
-  const { parseCallControlEvent, parseKostenmeldung } = webhookEvents(DEFAULT_PROVIDER);
-  const meldung = parseCallControlEvent(req.body);
-  const kosten = parseKostenmeldung(req.body);
+  const ereignisse = webhookEvents(DEFAULT_PROVIDER);
+  const meldung = leitungsmeldungAus(ereignisse, req.body);
+  const kosten = ereignisse.parseKostenmeldung(req.body);
   const leitung = meldung.callControlId;
   const eigene = config.telephony.telnyxSipTrunkConnectionId;
   const ohneAnrufkennung = queryText(req.query.callId) === "";
@@ -898,8 +904,9 @@ async function statusAnruf(req: Aufruf, gefunden: AnrufOderLeer, { store, lifecy
 const ENDSTATUS = Object.freeze(["completed", "busy", "no-answer", "failed", "canceled"]);
 
 function meldetEnde(req: Aufruf, { parseSpeakOutcome, parseLifecycleEvent }: Ereignisse): boolean {
+  const { status } = parseLifecycleEvent(req.body);
   const hatKennung = queryText(req.query.callId) !== "" || Boolean(VOICE_KOERPER.parse(req.body).CallSid);
-  return hatKennung && parseSpeakOutcome(req.body).outcome === SPEAK_OUTCOME.NONE && ENDSTATUS.includes(parseLifecycleEvent(req.body).status);
+  return hatKennung && parseSpeakOutcome(req.body).outcome === SPEAK_OUTCOME.NONE && ENDSTATUS.some((ende) => ende === status);
 }
 
 async function beantworteStatus(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
@@ -953,7 +960,7 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
     JSON.stringify({ callId: call.id, status, provider, diagnostics }),
   );
   if (!endet) return;
-  await beendeNachLeitungsende(call, { endeUm: endeUmAus(call, gemeldetUm), status, diagnostics, meldeErledigt }, deps);
+  await beendeNachLeitungsende(call, { endeUm: endeUmAus(call, gemeldetUm), status: queryText(status), diagnostics, meldeErledigt }, deps);
   meldeErledigt(true);
 }
 

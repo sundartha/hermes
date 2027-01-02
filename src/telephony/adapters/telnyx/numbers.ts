@@ -65,10 +65,10 @@ const PREIS = felder({ currency: TEXT, upfront_cost: z.unknown(), monthly_cost: 
 const BESTELLUNG = felder({ status: TEXT, customer_reference: z.unknown(), phone_numbers: EINTRAEGE_ODER_KEINE });
 const NUMMER = felder({ id: TEXT, phone_number: TEXT });
 const BESTANDSNUMMER = felder({
-  id: z.unknown(),
-  phone_number: z.unknown(),
-  connection_id: z.unknown(),
-  purchased_at: z.unknown(),
+  id: z.string(),
+  phone_number: z.string().nullish(),
+  connection_id: z.string().nullish(),
+  purchased_at: z.string().nullish(),
 });
 
 const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => stelleWecker(resolve, ms));
@@ -116,7 +116,7 @@ function providerPriceOf(costInformation: unknown): Preis | null {
   return { upfrontMicroCents, monthlyMicroCents, currency };
 }
 
-function alsNummer(eintrag: unknown): { id: unknown; e164: unknown; connectionId: unknown; gekauftAm: unknown } {
+function alsNummer(eintrag: unknown): { id: string; e164: string | null; connectionId: string | null; gekauftAm: string | null } {
   const nummer = BESTANDSNUMMER.parse(eintrag);
   return {
     id: nummer.id,
