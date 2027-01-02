@@ -16,7 +16,7 @@ export function verifyInboundSignature({ headers, rawBody }: { headers: Record<s
   if (!key) return false;
   const sig = headers[SIG_HEADER];
   const ts = headers[TS_HEADER];
-  if (!sig || !ts || !rawBody) return false;
+  if (typeof sig !== "string" || typeof ts !== "string" || !rawBody) return false;
   const tsNum = Number(ts);
   if (!Number.isFinite(tsNum)) return false;
   if (Math.abs(jetztMs() / MS_PER_SECOND - tsNum) > REPLAY_WINDOW_S) return false;

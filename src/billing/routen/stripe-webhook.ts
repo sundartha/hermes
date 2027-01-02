@@ -80,7 +80,7 @@ export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage,
       antworteFehler(res, HTTP_BAD_REQUEST, "invalid_signature");
       return;
     }
-    const meldung = kundeDerMeldung(req.rawBody.toString("utf8"));
+    const meldung = kundeDerMeldung(String(req.rawBody));
     if (!meldung) {
       antworteFehler(res, HTTP_BAD_REQUEST, "bad_payload");
       return;

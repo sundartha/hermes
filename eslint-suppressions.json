@@ -228,14 +228,6 @@
       "count": 4
     }
   },
-  "src/wiring/web-login.js": {
-    "id-length": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 1
-    }
-  },
   "test/_outbound-harness.js": {
     "no-param-reassign": {
       "count": 3

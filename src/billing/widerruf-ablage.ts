@@ -1,5 +1,7 @@
-import { inEigenerTransaktion } from "../store/eingang.ts";
+import { z } from "zod";
+import { inEigenerTransaktion, type Laeufer, type Verbindung } from "../store/eingang.ts";
 import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/eingang.ts";
+import { ERKLAERUNG } from "./widerruf-eingaben.ts";
 import type { Erklaerung, Widerruf } from "./widerruf-erklaerung.ts";
 
 const GRUND = "Widerruf ohne Kunden, Sperre je Adresse";
@@ -9,24 +11,29 @@ const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;
 const NACHSENDEN_TAGE = 14;
 const NACHSENDEN_MS = NACHSENDEN_TAGE * MS_PER_DAY;
 
-interface Zeile extends Erklaerung {
-  id: string | number;
-  anzahl: number;
-  tenant_id: string;
-  eingegangen_at: Date;
-  bestaetigt_at: Date | null;
-  gemeldet_at: Date | null;
-  rueckgaengig_schluessel: string;
-  rueckgaengig_at: Date | null;
-}
+const KENNUNG = {
+  id: z.coerce.string(),
+  rueckgaengig_schluessel: z.string().nullable().transform((schluessel) => schluessel ?? ""),
+};
+const ANGELEGTE = z.array(z.object(KENNUNG));
+const GEZAEHLT = z.array(z.object({ anzahl: z.number() }));
+const MANDANTEN = z.array(z.object({ tenant_id: z.string() }));
+const ZEILEN = z.array(
+  z.object({
+    ...KENNUNG,
+    eingegangen_at: z.date(),
+    name: z.string(),
+    vertrag: z.string(),
+    email: z.string(),
+    sprache: ERKLAERUNG.shape.sprache,
+    bestaetigt_at: z.date().nullable(),
+    gemeldet_at: z.date().nullable(),
+    rueckgaengig_at: z.date().nullable(),
+  }),
+);
 
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-export interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
+export type Runner = Laeufer;
+type Zeile = z.infer<typeof ZEILEN>[number];
 
 const ADRESSE_SPERREN_SQL = "SELECT pg_advisory_xact_lock(hashtext('widerruf:' || lower($1::text)))";
 const ZAEHLEN_SQL =
@@ -76,21 +83,21 @@ export interface WiderrufAblage {
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
-async function legeAnWennFrei(client: Client, erklaerung: Erklaerung, jetzt: Date): Promise<Widerruf | null> {
+async function legeAnWennFrei(client: Verbindung, erklaerung: Erklaerung, jetzt: Date): Promise<Widerruf | null> {
   const { name, vertrag, email, sprache } = erklaerung;
   await client.query(ADRESSE_SPERREN_SQL, [email]);
   const gezaehlt = await client.query(ZAEHLEN_SQL, [email, new Date(jetzt.getTime() - MS_PER_DAY)]);
-  if (Number(gezaehlt.rows[0]?.anzahl) >= WIDERRUFE_JE_ADRESSE_UND_TAG) return null;
+  if (Number(GEZAEHLT.parse(gezaehlt.rows)[0]?.anzahl) >= WIDERRUFE_JE_ADRESSE_UND_TAG) return null;
   const zustellungAb = new Date(jetzt.getTime() + RESERVIERUNG_MS);
   const angelegt = await client.query(ANLEGEN_SQL, [jetzt, name, vertrag, email, sprache, zustellungAb]);
-  const zeile = angelegt.rows[0];
+  const [zeile] = ANGELEGTE.parse(angelegt.rows);
   if (!zeile) throw new Error("Widerruf nicht angelegt");
-  return { ...erklaerung, id: String(zeile.id), eingegangenAt: jetzt, rueckgaengigSchluessel: zeile.rueckgaengig_schluessel };
+  return { ...erklaerung, id: zeile.id, eingegangenAt: jetzt, rueckgaengigSchluessel: zeile.rueckgaengig_schluessel };
 }
 
 function alsWiderruf(zeile: Zeile): Widerruf {
   const { id, eingegangen_at, name, vertrag, email, sprache, rueckgaengig_schluessel } = zeile;
-  const kennung = { id: String(id), rueckgaengigSchluessel: rueckgaengig_schluessel };
+  const kennung = { id, rueckgaengigSchluessel: rueckgaengig_schluessel };
   return { ...kennung, eingegangenAt: eingegangen_at, name, vertrag, email, sprache };
 }
 
@@ -114,12 +121,12 @@ export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
     },
     async mandantZuEmail(email) {
       const { rows } = await runner.withClient((client) => client.query(MANDANTEN_SQL, [email]));
-      const [erster, zweiter] = rows;
+      const [erster, zweiter] = MANDANTEN.parse(rows);
       return erster && !zweiter ? erster.tenant_id : null;
     },
     async lesen(id) {
       const { rows } = await runner.withClient((client) => client.query(LESEN_SQL, [id]));
-      const [zeile] = rows;
+      const [zeile] = ZEILEN.parse(rows);
       return zeile ? { widerruf: alsWiderruf(zeile), rueckgaengig: zeile.rueckgaengig_at !== null } : null;
     },
     async alsRueckgaengigMerken(id, jetzt) {
@@ -133,7 +140,8 @@ export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
     async naechsteOffene(laufBeginn, jetzt) {
       const werte = [laufBeginn, new Date(laufBeginn.getTime() - NACHSENDEN_MS), new Date(jetzt.getTime() + RESERVIERUNG_MS)];
       const { rows } = await runner.withClient((client) => client.query(RESERVIEREN_SQL, werte));
-      return rows[0] ? alsOffenerWiderruf(rows[0]) : null;
+      const [zeile] = ZEILEN.parse(rows);
+      return zeile ? alsOffenerWiderruf(zeile) : null;
     },
     async abgelaufeneLoeschen(jetzt) {
       await runner.withClient((client) => client.query(LOESCHEN_SQL, [jetzt]));

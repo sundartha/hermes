@@ -1,6 +1,8 @@
+import { z } from "zod";
 import {
   jetztDatum,
   createGeteilterRateLimiter,
+  fehlerText,
   HTTP_SERVER_ERROR,
   imHintergrund,
   MS_PER_DAY,
@@ -69,9 +71,12 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehl
   });
 }
 
-const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
+const CONTRACT_END_CLEANUP_INTERVAL_STUNDEN = 6;
+const CONTRACT_END_CLEANUP_INTERVAL_MS = CONTRACT_END_CLEANUP_INTERVAL_STUNDEN * MS_PER_HOUR;
 
-const meldeSweepFehler = (logTag) => (error) => console.error(logTag, error.message);
+const meldeSweepFehler = (logTag) => (error) => {
+  console.error(logTag, fehlerText(error));
+};
 
 async function scheduleSweep(zeitplan, { name, logTag, intervalMs }, sweep) {
   await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeSweepFehler(logTag) });
@@ -174,7 +179,7 @@ function makeApplyTenantIdentity(store) {
     try {
       await store.identitaetSetzenFallsLeer(tenantId, identity);
     } catch (error) {
-      console.error("[web-auth] applyTenantIdentity fehlgeschlagen:", error.message);
+      console.error("[web-auth] applyTenantIdentity fehlgeschlagen:", fehlerText(error));
     }
   };
 }
@@ -224,20 +229,30 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
   }, nummern);
 }
 
+const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string() }) });
+
+async function zeigePortalstand(portalStore, req, res) {
+  try {
+    const { tenantId } = ANGEMELDET.parse(req).tenant;
+    const calls = await portalStore.listCalls(tenantId);
+    res.json({ tenantId, calls });
+  } catch (fehler) {
+    console.error("[portal] state", fehlerText(fehler));
+    res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
+  }
+}
+
 function mountPortalState({ app, webAuthMw, portalStore }) {
-  app.get("/api/portal/state", webAuthMw, async (req, res) => {
-    try {
-      const calls = await portalStore.listCalls(req.tenant.tenantId);
-      res.json({ tenantId: req.tenant.tenantId, calls });
-    } catch (e) {
-      console.error("[portal] state", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
+  app.get("/api/portal/state", webAuthMw, (req, res, next) => {
+    zeigePortalstand(portalStore, req, res).catch(next);
   });
 }
 
 function mountStripeKunden(app, pfad, dienste) {
-  app.post(pfad, makeStripeWebhookRoute(dienste));
+  const nimmMeldungAn = makeStripeWebhookRoute(dienste);
+  app.post(pfad, (req, res, next) => {
+    nimmMeldungAn(req, res).catch(next);
+  });
   return (kunde) => verarbeiteKunde(dienste, kunde);
 }
 
@@ -353,7 +368,9 @@ export async function wireWebLogin({
   };
   const zeitplaeneAnmelden = () =>
     anmeldenZeitplaene({
-      alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
+      alarmieren: (meldung) => {
+        sendeAlarm({ messaging, config, store, ...meldung, logTag: "kundenmail", jetzt: () => jetztDatum() });
+      },
       zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, cookieProtokollAufraeumen, workos, offeneKunden: { stripeAbgleich: store.stripeAbgleich, reiheEin: reiheStripeKundeEin, alarm } });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden, verarbeiteStripeKunde, feedbackAnnahme };

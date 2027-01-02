@@ -1,5 +1,6 @@
 import path from "path";
 import express from "express";
+import { z } from "zod";
 import {
   securityHeaders,
   keepErrorsOutOfCaches,
@@ -96,24 +97,46 @@ const nenneInstanz = (instanz) => (_req, res, next) => {
   next();
 };
 
-const isClientError = (err) => err?.status >= HTTP_BAD_REQUEST && err.status < HTTP_SERVER_ERROR;
+const FEHLERART = z.string().min(1);
+const ABGELEHNTER_KOERPER = z.object({
+  status: z.number().gte(HTTP_BAD_REQUEST).lt(HTTP_SERVER_ERROR),
+  type: FEHLERART.nullish().catch(null),
+});
+const abgelehnterKoerper = (err) => ABGELEHNTER_KOERPER.safeParse(err).data;
 
 function respondToParserError(err, res, next) {
-  if (!err) return next();
-  if (!isClientError(err)) return next(err);
-  res.status(err.status).json({ error: err.type ? err.type.replaceAll(".", "_") : "bad_request" });
+  if (!err) {
+    next();
+    return;
+  }
+  const ablehnung = abgelehnterKoerper(err);
+  if (!ablehnung) {
+    next(err);
+    return;
+  }
+  res.status(ablehnung.status).json({ error: ablehnung.type?.replaceAll(".", "_") ?? "bad_request" });
 }
 
 function logRejectedVoiceBody(err, req) {
-  if (!isClientError(err) || !req.path.startsWith(VOICE_PATH_PREFIX)) return;
-  console.log(`[voice] body_abgelehnt status=${err.status} typ=${err.type || "unbekannt"}`);
+  const ablehnung = abgelehnterKoerper(err);
+  if (!ablehnung || !req.path.startsWith(VOICE_PATH_PREFIX)) return;
+  console.log(`[voice] body_abgelehnt status=${String(ablehnung.status)} typ=${ablehnung.type ?? "unbekannt"}`);
 }
 
-const withParserErrors = (parser) => (req, res, next) =>
+const withParserErrors = (parser) => (req, res, next) => {
   parser(req, res, (err) => {
     logRejectedVoiceBody(err, req);
     respondToParserError(err, res, next);
   });
+};
+
+const ausserMitEigenemParser = (parser) => (req, res, next) => {
+  if (hatEigenenParser(req)) {
+    next();
+    return;
+  }
+  parser(req, res, next);
+};
 
 function makeInitTokenSchranke(config) {
   const zaehler = makeFixedWindowCounter({
@@ -142,9 +165,15 @@ export function installGlobalMiddleware({
   const rateLimiter = createRateLimiter(config.safety.rateLimitPerMin);
   const initSchranke = makeInitTokenSchranke(config);
   app.use((req, res, next) => {
-    if (istInitWebhookAnfrage(req)) return initSchranke(req, res, next);
-    if (isMcpPost(req)) return next();
-    if (OHNE_GRENZE_JE_ADRESSE.some((anfang) => req.path.startsWith(anfang)) || isTrustedLocalCaller(req)) return next();
+    if (istInitWebhookAnfrage(req)) {
+      initSchranke(req, res, next);
+      return;
+    }
+    const ohneGrenze = OHNE_GRENZE_JE_ADRESSE.some((anfang) => req.path.startsWith(anfang));
+    if (isMcpPost(req) || ohneGrenze || isTrustedLocalCaller(req)) {
+      next();
+      return;
+    }
     rateLimiter(req, res, next);
   });
 
@@ -154,8 +183,8 @@ export function installGlobalMiddleware({
   const jsonParser = withParserErrors(
     express.json({ limit: BODY_LIMIT, verify: captureRawBody }),
   );
-  app.use((req, res, next) => (hatEigenenParser(req) ? next() : urlencodedParser(req, res, next)));
-  app.use((req, res, next) => (hatEigenenParser(req) ? next() : jsonParser(req, res, next)));
+  app.use(ausserMitEigenemParser(urlencodedParser));
+  app.use(ausserMitEigenemParser(jsonParser));
 
   const mcpDrosseln = makeMcpDrosseln({ limitPerMin: config.safety.rateLimitPerMin });
 
@@ -180,19 +209,26 @@ export function registerPublicRoutes({ app, config, store, minutenverbrauch, hea
 
   app.get(OPENAI_CHALLENGE_PATH, (_req, res) => {
     const token = config.server.openaiAppsChallengeToken;
-    if (!token) return res.status(HTTP_NOT_FOUND).end();
+    if (!token) {
+      res.status(HTTP_NOT_FOUND).end();
+      return;
+    }
     res.type("text/plain").send(token);
   });
 
   registerWellKnown(app);
 
   if (!config.server.webDistDir) {
-    app.get("/", (_req, res) => res.redirect(HTTP_FOUND, LOGIN_PATH));
+    app.get("/", (_req, res) => {
+      res.redirect(HTTP_FOUND, LOGIN_PATH);
+    });
   }
 }
 
 export function registerPathRedirects({ app }) {
-  const umleitungAuf = (ziel) => (_req, res) => res.redirect(HTTP_FOUND, ziel);
+  const umleitungAuf = (ziel) => (_req, res) => {
+    res.redirect(HTTP_FOUND, ziel);
+  };
   for (const pfad of LOGIN_ALIAS_PATHS) app.get(pfad, umleitungAuf(LOGIN_PATH));
   for (const pfad of APP_ALIAS_PATHS) app.get(pfad, umleitungAuf(APP_PATH));
 }
@@ -201,8 +237,8 @@ const ASTRO_ASSET_DIR = "_astro";
 const HTML_SUFFIX = ".html";
 const FONT_SUFFIX = ".woff2";
 const ONE_YEAR_SECONDS = 31_536_000;
-const IMMUTABLE_CACHE_CONTROL = `public, max-age=${ONE_YEAR_SECONDS}, immutable`;
-const UNTIL_NEXT_DEPLOY_CACHE_CONTROL = `public, max-age=0, s-maxage=${ONE_YEAR_SECONDS}`;
+const IMMUTABLE_CACHE_CONTROL = `public, max-age=${String(ONE_YEAR_SECONDS)}, immutable`;
+const UNTIL_NEXT_DEPLOY_CACHE_CONTROL = `public, max-age=0, s-maxage=${String(ONE_YEAR_SECONDS)}`;
 const HTML_CACHE_CONTROL = "no-cache";
 
 function cacheControlForStaticFile(filePath, astroDirPrefix) {
@@ -224,7 +260,9 @@ export function registerStaticServing({ app, config }) {
       res.redirect(HTTP_FOUND, APP_PATH + search);
     });
     app.use(express.static(config.server.webDistDir, { setHeaders }));
-    app.get("/app/*", (_req, res) => res.sendFile(path.join(config.server.webDistDir, "app", "index.html")));
+    app.get("/app/*", (_req, res) => {
+      res.sendFile(path.join(config.server.webDistDir, "app", "index.html"));
+    });
   }
   app.use(express.static(config.server.publicDir, { setHeaders }));
 }
@@ -283,7 +321,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
         armMaxDurationTimer: lifecycle.armMaxDurationTimer,
       },
       anrufstart: {
-        einreihen: provisioning?.reiheAnrufstartEin,
+        einreihen: provisioning.reiheAnrufstartEin,
         macheAuftrag: elevenLabsOutbound?.macheAnrufstartAuftrag,
         verdrahtung: anrufstartVerdrahtung,
         abschaltend: abschaltweiche?.laeuft,
@@ -348,6 +386,34 @@ function nummernFuerWebLogin(config) {
   };
 }
 
+async function baueWebLogin(app, deps) {
+  const { config, store, audit, provisioning, createPortalRunner, messaging, stripeKundeVerdrahtung } = deps;
+  const webLogin = { auth: null };
+  if (config.auth.sessionSecret) {
+    await guardedBoot("Web-Login/Portal", async () => {
+      const auth = await wireWebLogin({
+        app,
+        config,
+        store,
+        audit,
+        provision: provisioning.triggerTenantProvisioning,
+        nummern: nummernFuerWebLogin(config),
+        zeitplan: typeof provisioning.plane === "function" ? provisioning : undefined,
+        createPortalRunner,
+        stripeWebhookPath: STRIPE_WEBHOOK_PATH,
+        appPath: APP_PATH,
+        messaging,
+        sendeAlarm: sendBootstrapAlertSms,
+        sendeVorfall,
+        reiheStripeKundeEin: provisioning.reiheStripeKundeEin,
+      });
+      webLogin.auth = auth;
+      stripeKundeVerdrahtung?.setzeHandler(auth.verarbeiteStripeKunde);
+    });
+  }
+  return webLogin.auth;
+}
+
 function elevenLabsMeldungen({ config, startGescheitert, gespraechGemeldet }) {
   const bodyParser = withParserErrors(express.raw({ type: () => true, limit: ELEVENLABS_MELDUNG_LIMIT }));
   return makeElevenLabsMeldungenRoute({ config, bodyParser, startGescheitert, gespraechGemeldet });
@@ -360,11 +426,9 @@ export async function buildApp(deps) {
     audit,
     callFinish,
     lifecycle,
-    provisioning,
     ttsStore,
     directiveSynth,
     voiceRender,
-    messaging,
     elevenLabsOutbound,
     inboundBridges,
     vorspannAblauf,
@@ -374,9 +438,7 @@ export async function buildApp(deps) {
     telemetrie,
     auflegen,
     abschaltweiche,
-    createPortalRunner,
     healthzOptionen,
-    stripeKundeVerdrahtung,
   } = deps;
 
   const { terminateAndBillCall } = pruefePflichtabhaengigkeiten(deps);
@@ -394,28 +456,7 @@ export async function buildApp(deps) {
   registerPathRedirects({ app });
   registerInternRoutes({ app, config, store, texte: deps.texte, healthzOptionen });
 
-  let operatorAuth = null;
-  if (config.auth.sessionSecret) {
-    await guardedBoot("Web-Login/Portal", async () => {
-      operatorAuth = await wireWebLogin({
-        app,
-        config,
-        store,
-        audit,
-        provision: provisioning.triggerTenantProvisioning,
-        nummern: nummernFuerWebLogin(config),
-        zeitplan: typeof provisioning.plane === "function" ? provisioning : undefined,
-        createPortalRunner,
-        stripeWebhookPath: STRIPE_WEBHOOK_PATH,
-        appPath: APP_PATH,
-        messaging,
-        sendeAlarm: sendBootstrapAlertSms,
-        sendeVorfall,
-        reiheStripeKundeEin: provisioning.reiheStripeKundeEin,
-      });
-      stripeKundeVerdrahtung?.setzeHandler(operatorAuth.verarbeiteStripeKunde);
-    });
-  }
+  const operatorAuth = await baueWebLogin(app, deps);
 
   registerStaticServing({ app, config });
 
@@ -450,7 +491,7 @@ export async function buildApp(deps) {
     }),
   );
 
-  app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
+  app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: (callId, tenantId) => vorspannAblauf.gesagterText(callId, tenantId) }));
 
   app.use(elevenLabsMeldungen(deps));
 
