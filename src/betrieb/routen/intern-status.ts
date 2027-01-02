@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { STATUS_PATH } from "../../begriffe/eingang.ts";
+import { ANRUFE_KOPF, STATUS_PATH } from "../../begriffe/eingang.ts";
 import {
   AUTH_FAILED_GRUND,
   makeKeyedSingleFlight,
@@ -13,7 +13,6 @@ import { bearerAbgewiesen } from "./bearer-schluessel.ts";
 import { fruehwarnung as spiegelFruehwarnung, type Fruehwarnung } from "./intern-anrufe-laufend.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../anrufe/eingang.ts";
 
-export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;
 const DATENBANK_FRIST_MS = 2000;
 const ABRUFE_PRO_MINUTE = 30;
