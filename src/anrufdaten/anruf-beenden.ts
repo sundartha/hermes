@@ -22,7 +22,7 @@ export function macheAnrufBeenden({ runner, schreibreihe, wache }: Abhaengigkeit
     const abgehoben = wache.abgehobenVon(auftrag.callId);
     const ergebnis = await schreibeAnruf({ ...auftrag, werte: (call) => werte(call, abgehoben) });
     wache.beenden(auftrag.callId);
-    if (abgehoben && ergebnis.call && !ergebnis.call.answeredAt) ergebnis.call.answeredAt = abgehoben;
+    if (ergebnis.call) ergebnis.call.answeredAt ??= abgehoben;
     return ergebnis;
   };
 }
