@@ -30,6 +30,17 @@ test("4996: ein Text wird getrimmt und bei 200 Zeichen gekappt", () => {
   assert.equal(schritt.what, "x".repeat(HOECHSTENS_ZEICHEN));
 });
 
+for (const { fall, eingabe, erwartet } of [
+  { fall: "ein Emoji genau auf der Grenze wird zum Ersatzzeichen", eingabe: `${"x".repeat(199)}😀`, erwartet: `${"x".repeat(199)}\uFFFD` },
+  { fall: "ein Emoji, das genau noch hineinpasst, bleibt", eingabe: `${"x".repeat(198)}😀`, erwartet: `${"x".repeat(198)}😀` },
+  { fall: "ein Emoji hinter der Grenze faellt ganz weg", eingabe: `${"x".repeat(200)}😀`, erwartet: "x".repeat(200) },
+  { fall: "ein kurzer Text mit Emoji bleibt unveraendert", eingabe: "Torte 🎂 abholen", erwartet: "Torte 🎂 abholen" },
+])
+  test(`Ein naechster Schritt ist nach dem Kuerzen auf 200 Zeichen gueltiger Text: ${fall}`, () => {
+    const { what } = norm({ next_steps: [{ who: "customer", what: eingabe, until: null }] }).nextSteps[0];
+    assert.equal(what, erwartet, `erwartet ${erwartet.length} Zeichen mit dem Ende ${JSON.stringify(erwartet.slice(-3))}, gekommen sind ${what.length} mit dem Ende ${JSON.stringify(what.slice(-3))}`);
+  });
+
 test("4996: ungueltige Eintraege werden verworfen, die Obergrenze zaehlt nur gueltige", () => {
   const gueltig = Array.from({ length: HOECHSTENS_SCHRITTE + 1 }, (_, i) => ({ who: "customer", what: `s${i}`, until: null }));
   const ungueltig = [null, "text", { who: "customer" }, { who: "customer", what: "   ", until: null }, { who: "customer", what: 5, until: null }];
