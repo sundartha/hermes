@@ -21,6 +21,9 @@ das notwendige Sitzungs-Cookie.
   die Frage gegen die Schalter. "Cookie-Einstellungen" im Fuss klappt dieselben Schalter im
   Fuss auf (`data-form="fuss"`), die Seite wird dafuer laenger. Wer ueber einen Link wie
   `/#preise` kommt, sieht die Frage erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
+- **Sie steht schon beim ersten Zeichnen da.** `scripts/gestaltung/cookie-frage.js` laeuft
+  ungebuendelt im `<head>` und zeigt sie, sobald ihr Platz im HTML ankommt. Kaeme sie erst mit
+  `consent.js`, spraenge die Seite auf langsamer Leitung (CLS 0,25 statt 0,006).
 - "Nur notwendige" und "Alle akzeptieren" sehen gleich aus: Ablehnen ist so leicht wie Zustimmen.
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen). Pirsch laedt kein

@@ -6,6 +6,8 @@ import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } 
 import { chooseLanguage } from "./startseite-im-browser.js";
 
 const HOME = "/";
+const SUBPAGE = "/kuendigen/";
+const PAGE_SCRIPTS = /astro_type_script/;
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -77,7 +79,12 @@ function settingsInFooter() {
   return { inWindow: top >= 0 && bottom <= innerHeight, covered: others.filter(covers).map(shownText) };
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
+function placesOnPage() {
+  const top = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top);
+  return { "Cookie-Frage": top("[data-consent-root]"), Überschrift: top("h1"), Hauptteil: top("main") };
+}
+
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter, placesOnPage].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -170,6 +177,23 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
       await tab.open(HOME);
       assert.equal(await tab.evaluate(QUESTION_SHOWN), false, "Beim nächsten Besuch fragt die Seite noch einmal");
     }));
+
+  for (const path of [HOME, SUBPAGE]) {
+    test(`${path}: Auf langsamer Leitung steht die Frage von Anfang an da, und die Seite springt nicht, wenn die Skripte ankommen`, async () => {
+      const tab = await browser.openTab(PHONE);
+      try {
+        const scripts = tab.hold(PAGE_SCRIPTS);
+        await tab.cdp("Page.navigate", { url: `${server.origin}${path}` });
+        await tab.until("Die Cookie-Frage steht da, bevor die Skripte ankommen", QUESTION_SHOWN);
+        const before = await tab.evaluate(`document.fonts.ready.then(() => ${inPage("placesOnPage()")})`);
+        scripts.release();
+        await tab.settle();
+        assert.deepEqual(await tab.evaluate(inPage("placesOnPage()")), before);
+      } finally {
+        await tab.close();
+      }
+    });
+  }
 
   for (const size of ALL_THREE) {
     test(`${size.width} px: Kleopatra spricht vor und nach der Antwort im selben Streifen, Caesar und Telefon bleiben fast gleich groß`, () =>
