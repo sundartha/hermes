@@ -486,8 +486,8 @@ function consentShown(box) {
 export const shownConsent = (tab) => tab.evaluate(`(${consentShown})(${field("consent")})`);
 
 export const TERMS_AT_CONSENT = Object.freeze({
-  de: { sentence: "Ich stimme den AGB mit Widerrufsbelehrung zu.", link: { text: "AGB mit Widerrufsbelehrung", path: "/agb" } },
-  en: { sentence: "I accept the terms and withdrawal policy.", link: { text: "terms and withdrawal policy", path: "/legal/terms" } },
+  de: { sentence: "Ich stimme den AGB mit Widerrufsbelehrung zu.", link: { text: "AGB mit Widerrufsbelehrung", path: "/agb/" } },
+  en: { sentence: "I accept the terms and withdrawal policy.", link: { text: "terms and withdrawal policy", path: "/legal/terms/" } },
 });
 
 export const visibleControl = (pattern) => `[...${AREA}.querySelectorAll("a, button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;

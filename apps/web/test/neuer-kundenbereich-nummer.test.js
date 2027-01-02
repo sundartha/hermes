@@ -11,7 +11,7 @@ import {
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 
 const PAGE_BEFORE = UNKNOWN_ADDRESS;
-const CANCEL_WITHOUT_LOGIN = "/kuendigen";
+const CANCEL_WITHOUT_LOGIN = "/kuendigen/";
 const CANCEL_IN_ACCOUNT = `${PAGE}#kuendigen`;
 const NOBODY_ANSWERS = "Gerade geht hier niemand ran.";
 const HALF = 0.5;
@@ -21,13 +21,13 @@ const COPIED = "Kopiert";
 const FOOTER = {
   de: {
     help: "Hilfe",
-    legal: { AGB: "/agb", Datenschutz: "/datenschutz", Impressum: "/impressum" },
+    legal: { AGB: "/agb/", Datenschutz: "/datenschutz/", Impressum: "/impressum/" },
     cancel: "Verträge hier kündigen",
     withdraw: "Vertrag widerrufen",
   },
   en: {
     help: "Help",
-    legal: { Terms: "/legal/terms", Privacy: "/legal/privacy", Imprint: "/legal/imprint" },
+    legal: { Terms: "/legal/terms/", Privacy: "/legal/privacy/", Imprint: "/legal/imprint/" },
     cancel: "Cancel contracts here",
     withdraw: "Withdraw from contract",
   },
@@ -79,7 +79,7 @@ function assertFooter(seen, { origin, lang, cancelTarget }) {
   ];
   const legalRights = [
     assertFooterLink(seen, words.cancel, `${origin}${cancelTarget}`),
-    assertFooterLink(seen, words.withdraw, `${origin}/widerruf`),
+    assertFooterLink(seen, words.withdraw, `${origin}/widerruf/`),
   ];
   for (const right of legalRights) {
     const neighbour = ordinary.find((link) => onSameLine(link, right));

@@ -1,9 +1,10 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { Window } from "happy-dom";
 import { GATEWAY_URL, builtSite, removeBuild } from "./gebaute-seite.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -82,6 +83,35 @@ test("jeder interne href zeigt auf eine echte Route, LOGIN_URL oder mailto:", ()
   for (const page of PAGES) {
     for (const href of internalTargets(page)) assert.ok(routeExists(href), `${page}: totes internes Ziel ${href}`);
   }
+});
+
+const ADDRESS_WITHOUT_SLASH =
+  /(["'`])((?:https:\/\/sundartha\.com)?\/(?:de|datenschutz|impressum|agb|support|minutenverbrauch|kuendigen|widerruf|legal\/(?:imprint|privacy|terms))(?:[?#][^"'`]*)?)\1/g;
+
+function addressesWithoutSlash(file, source) {
+  const addresses = new Set([...source.matchAll(ADDRESS_WITHOUT_SLASH)].map(([, , address]) => address));
+  return [...addresses].map((address) => `${file}: ${address}`);
+}
+
+function builtFiles(ending) {
+  return readdirSync(DIST_DIR, { recursive: true }).filter((file) => file.endsWith(ending)).sort();
+}
+
+function htmlWithoutLegalWording(file) {
+  const { document } = new Window({ settings: { disableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true } });
+  document.write(readFileSync(join(DIST_DIR, file), "utf8"));
+  for (const wording of document.querySelectorAll(".rt-text")) wording.remove();
+  return document.documentElement.outerHTML;
+}
+
+test("Jeder Link einer Seite nennt die Hauptadresse mit Schrägstrich am Ende, nur der Wortlaut der Rechtstexte ist ausgenommen", () => {
+  const wrong = builtFiles(".html").flatMap((page) => addressesWithoutSlash(page, htmlWithoutLegalWording(page)));
+  assert.deepEqual(wrong, [], `Diesen Links fehlt der Schrägstrich am Ende:\n${wrong.join("\n")}`);
+});
+
+test("Jeder Link, den erst ein Skript setzt (Sprachwechsel, Kundenbereich, Bezahlseite), nennt die Hauptadresse mit Schrägstrich am Ende", () => {
+  const wrong = builtFiles(".js").flatMap((script) => addressesWithoutSlash(script, readFileSync(join(DIST_DIR, script), "utf8")));
+  assert.deepEqual(wrong, [], `Diesen Links fehlt der Schrägstrich am Ende:\n${wrong.join("\n")}`);
 });
 
 test("gebaute Funnel-Seite verlinkt absolut auf den Gateway-Login (Build-Operate)", () => {

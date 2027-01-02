@@ -106,7 +106,26 @@ for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
     const sentence = "Some destinations use several minutes per minute of talk time.";
     const lines = readDist(file).split("\n").filter((line) => line.includes(sentence));
     assert.equal(lines.length, 1, `${file}: So oft steht dort „${sentence}“`);
-    assert.ok(lines[0].includes("https://sundartha.com/minutenverbrauch"), `${file}: Beim Satz fehlt die Adresse der Übersicht, dort steht: ${lines[0]}`);
+    assert.ok(lines[0].includes("https://sundartha.com/minutenverbrauch/"), `${file}: Beim Satz fehlt die Adresse der Übersicht, dort steht: ${lines[0]}`);
+  });
+}
+
+const SUBPAGE_ADDRESS = /https:\/\/sundartha\.com\/(?:agb|datenschutz|impressum|kuendigen|legal\/(?:imprint|privacy|terms)|minutenverbrauch|support)(?![\w-])\/?/g;
+
+for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
+  test(`${file}: Ein KI-Assistent findet Rechtstexte, Kündigung, Hilfe und Minutenverbrauch nur unter der Hauptadresse mit Schrägstrich am Ende`, () => {
+    const addresses = new Set(readDist(file).match(SUBPAGE_ADDRESS));
+    assert.deepEqual([...addresses].sort(), [
+      "https://sundartha.com/agb/",
+      "https://sundartha.com/datenschutz/",
+      "https://sundartha.com/impressum/",
+      "https://sundartha.com/kuendigen/",
+      "https://sundartha.com/legal/imprint/",
+      "https://sundartha.com/legal/privacy/",
+      "https://sundartha.com/legal/terms/",
+      "https://sundartha.com/minutenverbrauch/",
+      "https://sundartha.com/support/",
+    ]);
   });
 }
 

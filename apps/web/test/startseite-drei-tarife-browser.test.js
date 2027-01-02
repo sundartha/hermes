@@ -93,12 +93,12 @@ function plans() {
     noteHead: inScope("h3").filter(isShown).map(shownText),
     inEveryPlan: inScope("li").map(shownText),
     smallPrint: inScope(".uhr-klein").map(shownText),
-    links: inScope(`a:not([href="/minutenverbrauch"])`).map((link) => ({ text: shownText(link), href: link.href })),
+    links: inScope(`a:not([href="/minutenverbrauch/"])`).map((link) => ({ text: shownText(link), href: link.href })),
   };
 }
 
 function reachableLinks() {
-  return inScope(`a:not([href="/minutenverbrauch"])`)
+  return inScope(`a:not([href="/minutenverbrauch/"])`)
     .filter((link) => !isCovered(link, link.getBoundingClientRect()))
     .map((link) => ({ text: shownText(link), href: link.href }));
 }

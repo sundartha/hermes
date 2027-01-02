@@ -4,7 +4,7 @@ import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 
 const HOME = "/";
-const OVERVIEW_PAGE = "/minutenverbrauch";
+const OVERVIEW_PAGE = "/minutenverbrauch/";
 const HTTP_OK = 200;
 const HALF = 2;
 const PLANS = "#preise";

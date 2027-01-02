@@ -132,7 +132,7 @@ async function look(tab, what, condition) {
 }
 
 const cardShows = (tab, text) => tab.until(`„${text}“ steht in der Karte`, cardSays(text));
-const linksToCancelPage = ({ links }) => links.some((href) => new URL(href).pathname === "/kuendigen");
+const linksToCancelPage = ({ links }) => links.some((href) => new URL(href).pathname === "/kuendigen/");
 const linksToContact = ({ links }) => links.some((href) => href.startsWith("mailto:kontakt@sundartha.com"));
 
 function contentTests() {
@@ -307,12 +307,12 @@ function closingTests() {
 }
 
 function failureTests() {
-  test("Der Server kann das Abo nicht zuordnen: Das Fenster sagt es, nennt den Kontakt und führt zu /kuendigen, ohne etwas zu verkaufen", async () => {
+  test("Der Server kann das Abo nicht zuordnen: Das Fenster sagt es, nennt den Kontakt und führt zu /kuendigen/, ohne etwas zu verkaufen", async () => {
     await withSubscription({}, async ({ tab, orders }) => {
       await openWindow(tab);
       const seen = await look(tab, `Das Fenster sagt ${UNCLEAR}`, windowMatches(UNCLEAR));
       assert.ok(linksToContact(seen), "Der Kontakt fehlt");
-      assert.ok(linksToCancelPage(seen), "Der Weg zu /kuendigen fehlt");
+      assert.ok(linksToCancelPage(seen), "Der Weg zu /kuendigen/ fehlt");
       assert.doesNotMatch(seen.text, PURCHASE);
       assert.deepEqual(orders, []);
     }, { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) });
