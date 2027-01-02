@@ -29,6 +29,7 @@ const ZU_ZWEIT = neuerMandant("zu_zweit");
 const RUECKSCHAU = neuerMandant("rueckschau");
 const LESEN_SCHEITERT = neuerMandant("lesen_scheitert");
 const MARKIEREN_SCHEITERT = neuerMandant("markieren_scheitert");
+const SPEICHERN_SCHEITERT = neuerMandant("speichern_scheitert");
 
 const idsVon = (mandant) => EINTRAEGE.map((stelle) => `call_${mandant.id}_${stelle}`);
 
@@ -116,3 +117,16 @@ for (const { was, mandant, stoerung } of [
     assert.deepEqual(await gelieferteIds(mandant), idsVon(mandant));
   });
 }
+
+test("Kann Hermes gerade keine Anrufe speichern, liefert die Rückschau trotzdem alle Einträge", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { beheben } = await stoereDatenbank(t, srv.sql, { tabelle: "call", bei: "UPDATE" });
+  const normalerAbruf = await abrufen(SPEICHERN_SCHEITERT);
+  const rueckschau = await abrufen(SPEICHERN_SCHEITERT, { koerper: JSON.stringify({ include_seen: true }) });
+  await beheben();
+  assert.equal(normalerAbruf.status, HTTP_FEHLER, "das Speichern ist wirklich gestört");
+  const { entries } = await rueckschau.json();
+  assert.deepEqual(
+    { status: rueckschau.status, ids: entries?.map((eintrag) => eintrag.call_id) },
+    { status: HTTP_OK, ids: idsVon(SPEICHERN_SCHEITERT) },
+  );
+});
