@@ -21,6 +21,7 @@ import {
   mcpErlaubteOrigins,
   RATE_LIMIT_BODY,
   respondTooManyRequests,
+  HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_METHOD_NOT_ALLOWED,
   HTTP_SERVER_ERROR,
@@ -70,6 +71,19 @@ function rejectIfNoTenant(scopedTenant: string, req: Anfrage, res: Response): bo
   return true;
 }
 
+function rejectIfBatch(req: Anfrage, res: Response): boolean {
+  if (!Array.isArray(req.body)) return false;
+  res.status(HTTP_BAD_REQUEST).json({
+    jsonrpc: "2.0",
+    error: {
+      code: -32600,
+      message: "Invalid Request: send exactly one JSON-RPC message per request, batches are not supported",
+    },
+    id: null,
+  });
+  return true;
+}
+
 function logAndResolveIdentity({ req, scopedTenant }: { req: Anfrage; scopedTenant: string }): string | null {
   if (req.auth)
     console.log(
@@ -102,6 +116,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
     auditNoTenant(scopedTenant, req);
     if (rejectIfNoTenant(scopedTenant, req, res)) return;
     const identity = logAndResolveIdentity({ req, scopedTenant });
+    if (rejectIfBatch(req, res)) return;
     const profile = await store.resolveProfile(scopedTenant);
     try {
       const consultLoop = consultAllowedFor(profile);

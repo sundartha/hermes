@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_OUTBOUND_BOOT_ENV, mcpPost, readRpcMessage, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
@@ -12,8 +12,10 @@ const ZEITGRENZE = { timeout: 20_000 };
 
 const TENANT_A = "t_sg_a";
 const TENANT_B = "t_sg_b";
+const TENANT_OHNE_LAUFENDE_ANRUFE = "t_sg_c";
 const SUB_A = "sub-sg-a";
 const SUB_B = "sub-sg-b";
+const SUB_OHNE_LAUFENDE_ANRUFE = "sub-sg-c";
 const CALL_A = "call_sg_a";
 const CALL_B = "call_sg_b";
 const SUMMARY_A = "Termin beim Zahnarzt bestaetigt";
@@ -39,11 +41,11 @@ before(async () => {
       MULTI_TENANT: "true",
       MCP_UI_ENABLED: "true",
       ...EL_OUTBOUND_BOOT_ENV,
-      ...vorspannMandantenUmgebung([TENANT_A]),
+      ...vorspannMandantenUmgebung([TENANT_A, TENANT_OHNE_LAUFENDE_ANRUFE]),
     },
     seed: seedState({
-      tenants: [customer(TENANT_A, SUB_A), customer(TENANT_B, SUB_B)],
-      profiles: { [TENANT_A]: planProfileFor("business"), [TENANT_B]: planProfileFor("business") },
+      tenants: [customer(TENANT_A, SUB_A), customer(TENANT_B, SUB_B), customer(TENANT_OHNE_LAUFENDE_ANRUFE, SUB_OHNE_LAUFENDE_ANRUFE)],
+      profiles: { [TENANT_A]: planProfileFor("business"), [TENANT_B]: planProfileFor("business"), [TENANT_OHNE_LAUFENDE_ANRUFE]: planProfileFor("business") },
       calls: [
         seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A, result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin bestaetigt" }, nextSteps: [] } }),
         seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B, result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin bestaetigt" }, nextSteps: [] } }),
@@ -58,6 +60,7 @@ before(async () => {
           providerNumberId: null,
           providerAgentPhoneNumberId: "phnum_sg_a",
         },
+        vorspannSeedNummer({ tenantId: TENANT_OHNE_LAUFENDE_ANRUFE, nummer: "+4915110000097" }),
       ],
     }),
   });
@@ -102,12 +105,32 @@ for (const [fall, angaben, ziel, auftraggeber] of [
   });
 }
 
-test("Ein Assistent, der seine Anfragen als Liste schickt, bekommt die Antwort wie bei einer einzelnen Anfrage", ZEITGRENZE, async () => {
-  const antwort = await toMcp(await hermes.idp.sign({ sub: SUB_A }), [{ jsonrpc: "2.0", id: 1, method: "tools/list" }]);
+const alsAblehnung = async (antwort) => {
+  const meldung = await antwort.json().catch(() => ({}));
+  return { status: antwort.status, jsonrpc: meldung.jsonrpc, fehlercode: meldung.error?.code, id: meldung.id };
+};
+const anrufAn = (ziel) =>
+  toolCall("place_call", { to: ziel, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" });
 
-  assert.equal(antwort.status, 200);
-  const { tools } = await readToolResult(antwort);
-  assert.ok(tools.some(({ name }) => name === "place_call"), `place_call fehlt in der Liste: ${JSON.stringify(tools)}`);
+for (const [fall, ziel, liste] of [
+  ["nur einem Anrufauftrag", "+4915112340301", [anrufAn("+4915112340301")]],
+  ["einem Anrufauftrag und einer weiteren Anfrage", "+4915112340302", [anrufAn("+4915112340302"), { jsonrpc: "2.0", id: 2, method: "tools/list" }]],
+]) {
+  test(`Eine Liste mit ${fall} wird mit 400 abgelehnt, und es startet kein Anruf`, ZEITGRENZE, async () => {
+    const token = await hermes.idp.sign({ sub: SUB_OHNE_LAUFENDE_ANRUFE });
+
+    const ablehnung = await alsAblehnung(await toMcp(token, liste));
+
+    const { calls } = (await useTool(token, "list_calls", { language: "de" })).structuredContent;
+    const angerufen = calls.map(({ counterparty }) => counterparty).filter((nummer) => nummer === ziel);
+    assert.deepEqual({ ...ablehnung, angerufen }, { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null, angerufen: [] });
+  });
+}
+
+test("Eine leere Liste wird mit 400 abgelehnt", ZEITGRENZE, async () => {
+  const ablehnung = await alsAblehnung(await toMcp(await hermes.idp.sign({ sub: SUB_A }), []));
+
+  assert.deepEqual(ablehnung, { status: 400, jsonrpc: "2.0", fehlercode: -32600, id: null });
 });
 
 for (const [fall, params] of [
