@@ -295,10 +295,10 @@ export function installGlobalMiddleware({
   });
 
   const urlencodedParser = withParserErrors(
-    express.urlencoded({ extended: false, limit: BODY_LIMIT, verify: captureRawBody }),
+    express.urlencoded({ extended: false, inflate: false, limit: BODY_LIMIT, verify: captureRawBody }),
   );
   const jsonParser = withParserErrors(
-    express.json({ limit: BODY_LIMIT, verify: captureRawBody }),
+    express.json({ inflate: false, limit: BODY_LIMIT, verify: captureRawBody }),
   );
   app.use(ausserMitEigenemParser(urlencodedParser));
   app.use(ausserMitEigenemParser(jsonParser));
@@ -532,7 +532,7 @@ async function baueWebLogin(app: Express, deps: WebLoginAbhaengigkeiten): Promis
 }
 
 function elevenLabsMeldungen({ config, startGescheitert, gespraechGemeldet }: Omit<Meldungsroute, "bodyParser">) {
-  const bodyParser = withParserErrors(express.raw({ type: () => true, limit: ELEVENLABS_MELDUNG_LIMIT }));
+  const bodyParser = withParserErrors(express.raw({ type: () => true, inflate: false, limit: ELEVENLABS_MELDUNG_LIMIT }));
   return makeElevenLabsMeldungenRoute({ config, bodyParser, startGescheitert, gespraechGemeldet });
 }
 
