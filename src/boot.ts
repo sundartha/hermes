@@ -720,6 +720,6 @@ export async function bootServer({
       console.error("[shutdown] Abschalten fehlgeschlagen:", fehlerText(fehler));
     });
   };
-  process.once("SIGTERM", schalteAb);
-  process.once("SIGINT", schalteAb);
+  process.on("SIGTERM", schalteAb);
+  process.on("SIGINT", schalteAb);
 }

@@ -7,7 +7,7 @@ const PROZESSLISTE = ["-A", "-o", "pid=,ppid="];
 const KEIN_PROZESS = "ESRCH";
 const EINGABE_NICHT_GELESEN = new Set(["EPIPE", "ECONNRESET"]);
 
-function mitNachkommen(wurzel) {
+export function mitNachkommen(wurzel) {
   const liste = spawnSync("ps", PROZESSLISTE, { encoding: "utf8" });
   if (liste.error) throw liste.error;
   const zeilen = liste.stdout.trim().split("\n");
@@ -17,7 +17,7 @@ function mitNachkommen(wurzel) {
   return baum;
 }
 
-function beende(pid) {
+export function beende(pid) {
   try {
     process.kill(pid, "SIGTERM");
   } catch (fehler) {

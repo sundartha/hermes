@@ -35,7 +35,7 @@ Für lokale Telefonie-Tests brauchst du einen eigenen Tunnel (ngrok) ODER du tes
 ## Code-Landkarte
 
 ```
-src/server.js      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), Auth, Dashboard-Hosting
+src/server.ts      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), Auth, Dashboard-Hosting
 src/elevenlabs/claude.ts  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.ts   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
 src/mcp-server.ts  MCP stdio-Variante für Claude Desktop
