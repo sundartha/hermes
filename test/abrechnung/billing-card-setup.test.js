@@ -63,6 +63,34 @@ test("Checkout: kein Customer -> legt ihn an und persistiert", async () => {
   assert.equal(store.state.stripe.customerId, "cus_new");
 });
 
+test("Legt Stripe einen Kunden an, ohne seine Nummer zu nennen, scheitert der Kauf, und es wird keine Kasse angelegt", async () => {
+  const store = fakeStore();
+  const billing = { createCustomer: async () => ({ customerId: undefined }) };
+  const kassenFuer = [];
+
+  const meldung = await oeffne({ store, billing }, async (customerId) => kassenFuer.push(customerId)).then(
+    () => "kein Fehler",
+    (fehler) => fehler.message,
+  );
+
+  assert.deepEqual({ meldung, kassenFuer }, { meldung: "Stripe hat keine Kundennummer geliefert", kassenFuer: [] });
+});
+
+test("Nennt Stripe keine Kundennummer, hat aber ein paralleler Kauf schon eine gespeichert, oeffnet die Kasse mit der gespeicherten", async () => {
+  const store = fakeStore();
+  const billing = {
+    createCustomer: async () => {
+      store.setTenantStripe(TENANT, { customerId: "cus_parallel" });
+      return { customerId: undefined };
+    },
+  };
+  const kassenFuer = [];
+
+  await oeffne({ store, billing }, async (customerId) => kassenFuer.push(customerId));
+
+  assert.deepEqual(kassenFuer, ["cus_parallel"]);
+});
+
 test("neueCheckoutSitzung: Happy-Path - Checkout gelingt sofort -> healed:false, kein createCustomer-Zusatzaufruf, kein Warten", async () => {
   const store = fakeStore({ customerId: "cus_x" });
   const billing = { createCustomer: async () => assert.fail("kein createCustomer erwartet") };

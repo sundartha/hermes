@@ -22,8 +22,9 @@ export function mitStripeKundeFallsLeer(speicher) {
     stripeKundeSetzenFallsLeer: async (tenantId, customerId) => {
       const { customerId: vorhanden } = attrappe.tenantStripe(tenantId);
       if (vorhanden) return vorhanden;
-      await attrappe.setTenantStripe(tenantId, { customerId });
-      return customerId;
+      const gespeichert = customerId ?? null;
+      await attrappe.setTenantStripe(tenantId, { customerId: gespeichert });
+      return gespeichert;
     },
   };
   return attrappe;

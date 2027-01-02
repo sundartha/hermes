@@ -41,7 +41,8 @@ const leitung = ({ providerAgentPhoneNumberId: kennung, e164 }, felder = {}) => 
 async function pruefe({ liste, einzeln = {} }) {
   const anfragen = [];
   const repariert = [];
-  await sweepeLeitungen({
+  const ausgangGeschrieben = [];
+  const { zeilen, gescheitert } = await sweepeLeitungen({
     nummern: store,
     elRead: {
       listPhoneNumbers: async () => {
@@ -58,10 +59,14 @@ async function pruefe({ liste, einzeln = {} }) {
         repariert.push(nummer.id);
         return "belegt";
       },
+      schreibeAusgang: async (nummer) => {
+        ausgangGeschrieben.push(nummer.id);
+        return false;
+      },
     },
     jetztIso: GEPRUEFT_AM,
   });
-  return { anfragen, repariert };
+  return { anfragen, repariert, ausgangGeschrieben, ergebniszeile: zeilen.at(-1), gescheitert };
 }
 
 async function belegtAm({ id }) {
@@ -122,3 +127,29 @@ test("Ist keine aktive Nummer bei ElevenLabs registriert, fragt Hermes dort nich
   assert.deepEqual(anfragen, []);
   assert.equal(await belegtAm(nummer), null);
 });
+
+const OHNE_RUFNUMMER = [
+  ["bei ElevenLabs registriert", { e164: null }],
+  ["auch nicht bei ElevenLabs registriert", { e164: null, providerAgentPhoneNumberId: null }],
+];
+
+for (const [was, felder] of OHNE_RUFNUMMER) {
+  test(`Hat eine von zwei aktiven Nummern keine Rufnummer (${was}), geht der Lauf durch: Die andere wird geprueft, zu ihr selbst geht nichts an ElevenLabs, und ihr Beleg bleibt`, async (t) => {
+    const passende = await aktiveNummer(t);
+    const ohneRufnummer = await aktiveNummer(t, { ...mitFrueheremBeleg, ...felder });
+
+    const { anfragen, repariert, ausgangGeschrieben, ergebniszeile, gescheitert } = await pruefe({
+      liste: [leitung(passende), leitung(ohneRufnummer)],
+    });
+
+    assert.equal(
+      ergebniszeile,
+      "[el-trunk] sweep fertig aktiv=2 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=1 ohne_ausgang=2 ohne_beleg_endungen=ohne_rufnummer",
+    );
+    assert.equal(gescheitert, false);
+    assert.deepEqual(anfragen, ["Liste"]);
+    assert.deepEqual(repariert, []);
+    assert.deepEqual(ausgangGeschrieben, [passende.id]);
+    assert.deepEqual([await belegtAm(passende), await belegtAm(ohneRufnummer)], [GEPRUEFT_AM, BELEGT_AM]);
+  });
+}
