@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
+import { gzipSync } from "node:zlib";
 
 import { createGeteilterRateLimiter, createRateLimiter, sende429WennGesperrt } from "../../src/utils/middleware.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.ts";
@@ -12,6 +13,7 @@ const KENNUNG = /^[a-z0-9_]+$/;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
+const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -73,6 +75,46 @@ const SERVER_FAELLE = [
     kennung: "entity_too_large",
   },
   {
+    ausloeser: "gzip-komprimiertes JSON an /mcp",
+    pfad: "/mcp",
+    kopfzeilen: { "content-type": "application/json", "content-encoding": "gzip", accept: "application/json, text/event-stream" },
+    koerper: gzipSync(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
+    ausloeser: "gzip-komprimiertes Formular an /voice",
+    pfad: "/voice/status?callId=missing",
+    kopfzeilen: { "content-type": "application/x-www-form-urlencoded", "content-encoding": "gzip" },
+    koerper: gzipSync("CallStatus=completed"),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
+    ausloeser: "gzip-komprimierte Meldung an /webhooks/stripe",
+    pfad: "/webhooks/stripe",
+    kopfzeilen: { "content-type": "application/json", "content-encoding": "gzip" },
+    koerper: gzipSync(JSON.stringify({ type: "invoice.paid" })),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
+    ausloeser: "gzip-komprimierte Meldung an /webhooks/elevenlabs/meldungen",
+    pfad: "/webhooks/elevenlabs/meldungen",
+    kopfzeilen: { "content-type": "application/json", "content-encoding": "gzip" },
+    koerper: gzipSync(JSON.stringify({ type: "post_call_transcription" })),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
+    ausloeser: "gzip-komprimiertes Website-Formular an /api/wunsch",
+    pfad: "/api/wunsch",
+    kopfzeilen: { "content-type": "application/json", "content-encoding": "gzip" },
+    koerper: gzipSync(JSON.stringify({ wunsch: "Rückruf" })),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
     ausloeser: "unbehandelter Fehler an /api/calls/:id",
     pfad: `/api/calls/call_x${KAPUTTE_PROZENTKODIERUNG}`,
     methode: "GET",
@@ -99,7 +141,7 @@ for (const fall of SERVER_FAELLE) {
       body: fall.koerper,
     });
     const text = await res.text();
-    assert.equal(res.status, fall.status, `${fall.ausloeser}: Status wie heute, Körper ${text}`);
+    assert.equal(res.status, fall.status, `${fall.ausloeser}: Status ${String(res.status)} statt ${String(fall.status)}, Körper ${text}`);
     assert.deepEqual(JSON.parse(text), { error: fall.kennung }, `${fall.ausloeser}: erwartet { error: "${fall.kennung}" }`);
     assert.match(JSON.parse(text).error, KENNUNG, `${fall.ausloeser}: error ist eine Kennung`);
   });

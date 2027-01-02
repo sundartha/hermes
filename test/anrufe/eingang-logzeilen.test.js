@@ -10,6 +10,7 @@ import { MEHRERE_MANDANTEN_ENV } from "../helpers/kunde-ohne-restminuten.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 const GRENZE = { timeout: 120_000 };
 
 const kunde = (id, nummer) => Object.freeze({ id: `t_logzeilen_${id}`, nummer, callSid: `CA-logzeilen-${id}` });
@@ -60,12 +61,12 @@ test("Wer einen Kunden ohne Restminuten anruft, hört eine Ansage, dann legt Her
   for (const { nummer } of [KUNDE_OHNE_RESTMINUTEN, KUNDE_MIT_RESTMINUTEN]) assert.ok(!umgebung.srv.stdout.includes(nummer), `${nummer} steht im Protokoll`);
 });
 
-for (const { lage, headers, body } of [
-  { lage: "kaputtes JSON", headers: { "Content-Type": "application/json" }, body: "{kaputt" },
-  { lage: "kaputte Kompression", headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Encoding": "gzip" }, body: "kein gzip" },
+for (const { lage, headers, body, status } of [
+  { lage: "kaputtes JSON", headers: { "Content-Type": "application/json" }, body: "{kaputt", status: HTTP_BAD_REQUEST },
+  { lage: "kaputte Kompression", headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Encoding": "gzip" }, body: "kein gzip", status: HTTP_UNSUPPORTED_MEDIA_TYPE },
 ])
-  test(`Schickt ein Anbieter ${lage} an /voice/incoming, antwortet Hermes mit 400`, GRENZE, async () => {
-    assert.equal((await sende("/voice/incoming", { headers, body })).status, HTTP_BAD_REQUEST);
+  test(`Schickt ein Anbieter ${lage} an /voice/incoming, antwortet Hermes mit ${String(status)}`, GRENZE, async () => {
+    assert.equal((await sende("/voice/incoming", { headers, body })).status, status);
   });
 
 test("Eine Anfrage an einen unbekannten Voice-Pfad wird abgelehnt, und Hermes nimmt danach weiter Anrufe an", GRENZE, async () => {
