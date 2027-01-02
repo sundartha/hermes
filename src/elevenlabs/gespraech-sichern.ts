@@ -1,6 +1,6 @@
 import { FROM_SOURCE, type Detektorzahlen, type GemeldeteZeitzone, type GespeicherterAnruf, gemeldeteZeitzoneAus } from "../begriffe/eingang.ts";
 import { entferneKlammern } from "../i18n/eingang.ts";
-import { jetztDatum } from "../utils/eingang.ts";
+import { jetztDatum, makeKeyedChainMutex } from "../utils/eingang.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import type { ConvaiGespraech } from "./convai.ts";
 import {
@@ -88,7 +88,7 @@ async function sichereAnbieterKennungen({
 }
 
 export function macheGespraechSichern(store: Speicher): GespraechSichern {
-  const anbieterZeilenSchreiber = new Map<string, Promise<void>>();
+  const nacheinanderJeAnruf = makeKeyedChainMutex();
 
   async function schreibeNeueAnbieterZeilenOnce(callId: string, zeilen: readonly Sprechzeile[]): Promise<void> {
     const call = await store.leseCall(callId);
@@ -98,16 +98,7 @@ export function macheGespraechSichern(store: Speicher): GespraechSichern {
   }
 
   function schreibeNeueAnbieterZeilen(callId: string, zeilen: readonly Sprechzeile[]): Promise<void> {
-    const ergebnis = (anbieterZeilenSchreiber.get(callId) ?? Promise.resolve()).then(() =>
-      schreibeNeueAnbieterZeilenOnce(callId, zeilen),
-    );
-    const ende = ergebnis.catch(() => undefined);
-    anbieterZeilenSchreiber.set(callId, ende);
-    const raeumeAuf = () => {
-      if (anbieterZeilenSchreiber.get(callId) === ende) anbieterZeilenSchreiber.delete(callId);
-    };
-    ergebnis.then(raeumeAuf, raeumeAuf);
-    return ergebnis;
+    return nacheinanderJeAnruf(callId, () => schreibeNeueAnbieterZeilenOnce(callId, zeilen));
   }
 
   async function persistProviderResult({ callId, conversation, stimmenAnzahlFuer }: Zuspeichern): Promise<Betragsmeldung> {
