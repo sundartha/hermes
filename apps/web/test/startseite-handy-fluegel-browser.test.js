@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { assistantName, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assistantName, atEndOfEachFrame, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertWingSitsAt, assertWingStaysWholeOnTheWayBack } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
@@ -20,6 +20,9 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }, { width: 320, height: 568 }];
 const LONGER_THAN_TAKEOFF_MS = 5000;
+const SMALL_PHONES = [{ width: 375, height: 553 }, PHONE];
+const SLOW_FRAME_MS = 250;
+const LANDED_BEFORE_NEXT_CALL_MS = 3250;
 const TABS_AT_ONCE = 3;
 const WING_PICTURE = /reel-fluegel/;
 
@@ -107,17 +110,11 @@ function noteWing(wing) {
 
 function watchWing() {
   window.flight = { logoPlace: null, route: [], doubled: [], overSignIn: [], onLetters: [] };
-  const frameDone = new MessageChannel();
-  const lookAfterPageHasMovedWing = () => frameDone.port2.postMessage(null);
-  const look = () => {
-    lookAfterPageHasMovedWing();
-    if (document.readyState === "loading") return;
+  atEndOfEachFrame(() => {
     if (window.flight.route.length === 0 && logoWing().offsetWidth > 0) window.flight.logoPlace = logoWing().getBoundingClientRect().toJSON();
     const wing = wingInWindow();
     if (wing) noteWing(wing);
-  };
-  frameDone.port1.onmessage = () => requestAnimationFrame(look);
-  look();
+  });
 }
 
 const CONSTANTS = `const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const STORY = ${JSON.stringify(STORY)};
@@ -176,6 +173,18 @@ function landingTests(onPhone) {
       }));
   }
 
+  for (const { width, height } of SMALL_PHONES) {
+    test(`${width}×${height}: Zeichnet ein langsames Gerät nur vier Bilder je Sekunde, liegt der Flügel vom Laden bis zur Landung auf keinem Buchstaben des Namens und sitzt danach daneben`, { timeout: ZEITGRENZE_MS }, () =>
+      onPhone({ width, height, frameMs: SLOW_FRAME_MS }, async (tab) => {
+        const covered = [];
+        for (let ms = SLOW_FRAME_MS; ms <= LANDED_BEFORE_NEXT_CALL_MS; ms += SLOW_FRAME_MS) {
+          await uhrVorstellen(tab, SLOW_FRAME_MS);
+          covered.push(...(await ask(tab, "lettersUnderWing()")).map((letter) => `nach ${ms} ms: ${letter}`));
+        }
+        assert.deepEqual(covered, [], "Der Flügel verdeckt Buchstaben des Namens");
+        assert.ok(await ask(tab, "Boolean(wingInWindow()) && sitsBesideName(wingInWindow())"), `Nach ${LANDED_BEFORE_NEXT_CALL_MS} ms sitzt kein Flügel neben dem Namen`);
+      }));
+  }
 }
 
 function assertOneWingAtMost(stops, direction) {
@@ -284,10 +293,11 @@ describe("Startseite auf dem Handy: Der Flügel landet neben dem Namen und flieg
     removeBuild(site?.workDir);
   });
 
-  async function onPhone({ path = HOME, testuhr = false, ...options }, check) {
+  async function onPhone({ path = HOME, testuhr = false, frameMs = null, ...options }, check) {
     const tab = await browser.openTab({ ...PHONE, touch: true, beforeScripts: [condition("watchWing()")], ...options });
     try {
       if (testuhr) await uhrAnhalten(tab);
+      if (frameMs) await tab.uhr.anhalten({ frameMs });
       assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await check(tab);

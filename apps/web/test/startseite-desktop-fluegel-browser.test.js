@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { atEndOfEachFrame, fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
   assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingEvadesHeading, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansQuestionsAndWishes, assertWingSitsBesideWishHeading, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
@@ -54,14 +54,11 @@ function noteWing(wing) {
 
 function watchWing() {
   window.flight = { logoPlace: null, route: [], onLetters: [] };
-  const look = () => {
-    requestAnimationFrame(look);
-    if (document.readyState === "loading") return;
+  atEndOfEachFrame(() => {
     if (!window.flight.logoPlace && isShown(logoWing())) window.flight.logoPlace = logoWing().getBoundingClientRect().toJSON();
     const wing = flyingWing();
     if (wing) noteWing(wing);
-  };
-  look();
+  });
 }
 
 async function wingsOnTheWay(places, framesPerStop) {
