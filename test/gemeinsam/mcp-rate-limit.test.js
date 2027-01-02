@@ -42,7 +42,7 @@ function anMcp(srv, { ip, token, origin, koerper = JSON.stringify(INITIALISIEREN
   });
 }
 
-const healthz = (srv, ip) => abrufMitFrist(`${srv.localUrl}/healthz`, { headers: { "X-Forwarded-For": ip } });
+const perGet = (srv, pfad, ip) => abrufMitFrist(`${srv.localUrl}${pfad}`, { headers: { "X-Forwarded-For": ip } });
 
 async function statusNacheinander(anfragen) {
   const status = [];
@@ -74,6 +74,11 @@ for (const [fall, auth, mandant, erwartet] of [
     assert.equal(mandantSchluessel({ ip: IP, auth }, mandant), erwartet);
   });
 }
+
+const GET_AUFRUFE_JE_IP = [
+  { pfad: "/healthz", ip: "203.0.113.19", erwartet: [200, 200, 200, 429] },
+  { pfad: "/mcp", ip: "203.0.113.34", erwartet: [405, 405, 405, 429] },
+];
 
 describe("POST /mcp mit OAuth, drei Anfragen je Minute erlaubt", () => {
   let idp;
@@ -180,13 +185,14 @@ describe("POST /mcp mit OAuth, drei Anfragen je Minute erlaubt", () => {
     const ip = "203.0.113.18";
     const token = await gueltig("healthz");
     assert.deepEqual(await statusNacheinander(mal(4, () => anMcp(srv, { ip, token }))), [200, 200, 200, 429]);
-    assert.equal((await healthz(srv, ip)).status, 200);
+    assert.equal((await perGet(srv, "/healthz", ip)).status, 200);
   });
 
-  test("Andere Routen haben ihre eigene Grenze je IP: die vierte Anfrage an /healthz bekommt 429", async () => {
-    const ip = "203.0.113.19";
-    assert.deepEqual(await statusNacheinander(mal(4, () => healthz(srv, ip))), [200, 200, 200, 429]);
-  });
+  for (const { pfad, ip, erwartet } of GET_AUFRUFE_JE_IP) {
+    test(`Der vierte GET-Aufruf von ${pfad} aus einer IP bekommt 429`, async () => {
+      assert.deepEqual(await statusNacheinander(mal(4, () => perGet(srv, pfad, ip))), erwartet);
+    });
+  }
 });
 
 describe("POST /mcp mit festem Token, drei Anfragen je Minute erlaubt", () => {
