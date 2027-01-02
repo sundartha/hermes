@@ -56,7 +56,7 @@ const vermerkeAus = (zeilen: unknown[]): Vermerk[] =>
   }));
 
 export interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
+  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
   verschiebeAuflegen: (anfrage: { leitung: string; tenantId: string; wartenMs: number }) => Promise<void>;
   auflegenErledigt: (anfrage: { leitung: string; tenantId: string }) => Promise<void>;
@@ -68,7 +68,7 @@ export function macheLeitungAuflegenSql({ runner, schreiber }: { runner: Laeufer
     schreiber.withClient((client) => imMandanten(client, tenantId, [sql, werte]));
   return {
     vermerkeAuflegen: async ({ leitung, weg, provider, callId, tenantId, leaseMs, meldetSichNoch }) => {
-      const zeilen = await beimKunden(tenantId, VERMERKEN_SQL, [leitung, weg, provider ?? null, callId, tenantId, leaseMs, meldetSichNoch]);
+      const zeilen = await beimKunden(tenantId, VERMERKEN_SQL, [leitung, weg, provider, callId, tenantId, leaseMs, meldetSichNoch]);
       return vermerkeAus(zeilen)[0] ?? null;
     },
     faelligeAuflegungen: async ({ limit, leaseMs }) => {
