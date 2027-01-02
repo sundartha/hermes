@@ -233,6 +233,39 @@ services:
       - type: redirect
         source: /auth/*
         destination: https://app.sundartha.com/auth/*
+      - type: redirect
+        source: /de
+        destination: /de/
+      - type: redirect
+        source: /datenschutz
+        destination: /datenschutz/
+      - type: redirect
+        source: /impressum
+        destination: /impressum/
+      - type: redirect
+        source: /agb
+        destination: /agb/
+      - type: redirect
+        source: /support
+        destination: /support/
+      - type: redirect
+        source: /minutenverbrauch
+        destination: /minutenverbrauch/
+      - type: redirect
+        source: /kuendigen
+        destination: /kuendigen/
+      - type: redirect
+        source: /widerruf
+        destination: /widerruf/
+      - type: redirect
+        source: /legal/imprint
+        destination: /legal/imprint/
+      - type: redirect
+        source: /legal/privacy
+        destination: /legal/privacy/
+      - type: redirect
+        source: /legal/terms
+        destination: /legal/terms/
     headers:
       - path: /*
         name: X-Frame-Options
