@@ -3,7 +3,7 @@
 //
 // In der Produktion leitet Render /auth/* nach render.yaml an app.sundartha.com
 // weiter, auch /auth/login. Diese Seite faengt den Rest ab: /auth/login/ mit
-// Schraegstrich und Staging, dessen Blueprint keine Weiterleitung hat.
+// Schraegstrich und Staging, dessen Blueprint /auth/ nicht weiterleitet.
 // Meta-Refresh auf LOGIN_URL (CSP-konform, kein Inline-Script) plus sichtbarer
 // Link, falls der Browser Refresh unterdrueckt.
 // noindex: reine Weiche, kein Inhalt.
