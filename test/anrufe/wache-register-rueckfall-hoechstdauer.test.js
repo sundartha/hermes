@@ -155,7 +155,6 @@ console.error = (...teile) => {
   aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
-const { kundendaten } = await import("../../src/kundendaten/eingang.ts");
 const { warteBis } = await import("../pg-helpers.js");
 store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 await mandantenAnlegen();
@@ -428,7 +427,7 @@ test("Wache-Register (10): werden die Anrufe eines Mandanten gelöscht, verläss
 
 test("Wird ein Konto nicht gelöscht, weil das Abo des Kunden wieder läuft, überwacht Hermes seinen laufenden Anruf weiter", async () => {
   const call = await bestaetigterEigenerAnruf();
-  assert.equal(await kundendaten.kontoLoeschen(MANDANT, GESPERRT_SEIT), false, "Voraussetzung: das Konto eines zahlenden Kunden wird nicht gelöscht");
+  assert.equal(await store.kontoLoeschen(MANDANT, GESPERRT_SEIT, store.plaetzeUndFristenLoeschen), false, "Voraussetzung: das Konto eines zahlenden Kunden wird nicht gelöscht");
   assert.equal(store.anrufHierBewacht(call.id), true, "der laufende Anruf bleibt bewacht, sonst endet er nicht an der Höchstdauer");
   await store.endCallRecord(call.id);
 });

@@ -10,7 +10,6 @@ import {
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 
 import * as anrufFelder from "./anruf-felder.ts";
@@ -55,7 +54,6 @@ async function createPgBackend() {
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
 
-    leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
   };
 }
@@ -101,15 +99,6 @@ export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend()
 export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
 
 export const withStoreLock = macheSpeicherSperre();
-
-const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
-
-export const leitungsplaetze = {
-  pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
-  belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
-  belegung: () => aktiveLeitungsplaetze().belegung(),
-  belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
-};
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
@@ -173,22 +162,6 @@ export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
 
-export {
-  ANBIETER,
-  AUSGEHEND_JE_KUNDE,
-  BEDARF,
-  LEITUNGSPLATZ_ENTSCHEIDUNG,
-  WARTENDE_GESAMT,
-  WARTENDE_JE_KUNDE,
-  belegungAus,
-  entscheideAus,
-  entscheideEingehendAus,
-  entscheideWartendeAus,
-  ladeGrenzen,
-} from "./leitungsplaetze.ts";
-export { makePostgresLeitungsplaetze };
-
-export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.ts";
 export { macheAnrufendeSql } from "./anrufe.js";
 export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
 export { neuerAnruf } from "./neuer-anruf.ts";

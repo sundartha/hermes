@@ -57,13 +57,9 @@ import {
   sprachangabeOf,
 } from "../../i18n/eingang.ts";
 import { CONSULT_EVENT, CONSULT_OPEN_MS, consultAllowedFor, NO_EVENT } from "../../consult/eingang.ts";
-import { newIdImZustand as newId } from "../../store/eingang.js";
-import {
-  ANBIETER,
-  AUSGEHEND_JE_KUNDE,
-  LEITUNGSPLATZ_ENTSCHEIDUNG,
-  speicherBereiche,
-} from "../../store/eingang.js";
+import { newIdImZustand as newId, speicherBereiche } from "../../store/eingang.js";
+import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../leitungsplaetze.ts";
+import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";
 import {
   leitungsplatzAblehnung,
   runOutboundGates,
@@ -246,16 +242,7 @@ interface Bereiche {
   };
 }
 
-interface Leitungsplaetze {
-  pruefenAusgehend: (anfrage: PlatzAnfrage) => Promise<string>;
-  belegenAusgehend: (anfrage: PlatzAnfrage & { callId: string }) => Promise<{ entscheidung: string }>;
-}
-
-interface PlatzAnfrage {
-  tenantId: string | undefined;
-  weg: string;
-  hoechstzahlKunde: number;
-}
+type Wahlplaetze = Pick<Leitungsplaetze, "pruefenAusgehend" | "belegenAusgehend">;
 
 interface Vorspann {
   rueckfall?: string | null;
@@ -277,7 +264,7 @@ interface Anrufstart {
 
 interface Abhaengigkeiten {
   store: Speicher;
-  leitungsplaetze: Leitungsplaetze;
+  leitungsplaetze: Wahlplaetze;
   config: Konfiguration;
   audit: Protokoll;
   outboundGates: readonly Tor<Kontext, OffeneAblehnung>[];
@@ -482,12 +469,12 @@ const vorWahlAbgebrochenBody = (callId: string) => ({
 const CLAIM_ERROR_MESSAGE = "call_not_created";
 
 const platzAnfrage = ({ tenantId }: { tenantId?: string | undefined }) => ({
-  tenantId,
+  tenantId: String(tenantId),
   weg: ANBIETER.ELEVENLABS,
   hoechstzahlKunde: AUSGEHEND_JE_KUNDE,
 });
 
-async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher; leitungsplaetze: Leitungsplaetze; ctx: Kontext }): Promise<Anspruch | Wartet | null> {
+async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher; leitungsplaetze: Wahlplaetze; ctx: Kontext }): Promise<Anspruch | Wartet | null> {
   const laeuftSchon = findDuplicateOutboundCall(await store.activeCallsForSql(ctx.tenantId), {
     to: ctx.to,
     nowMs: jetztMs(),
@@ -527,7 +514,7 @@ async function claimCallRecord({
   const ergebnis = await store.beanspruecheAnruf({
     felder,
     tenantId: String(ctx.tenantId),
-    platz: { ...platzAnfrage(ctx), tenantId: String(ctx.tenantId) },
+    platz: platzAnfrage(ctx),
     wartet,
     pruefe,
     messung: { stoppeSperre, teil: vorlauf.teil },

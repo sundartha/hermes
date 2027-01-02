@@ -6,7 +6,6 @@ import express from "express";
 
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { mapStatus } from "../../src/begriffe/call-result.ts";
-import * as speicher from "../../src/store/eingang.js";
 import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -226,14 +225,14 @@ test("queued: sind die Leitungsplätze nicht lesbar, meldet die Anrufabfrage ein
 });
 
 test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher und in Postgres", async () => {
-  const { db, runner } = await makePgTestStore();
+  const { db, store } = await makePgTestStore();
   const anfrage = (callId) => ({ callId, tenantId: MANDANT, weg: "elevenlabs", hoechstzahlKunde: 2 });
   const sql = (text, werte) => db.query(text, werte);
   for (const callId of ["c_mit_platz", "c_frei_gegeben"]) await legeLaufendenAnrufAn(sql, { callId, tenantId: MANDANT });
   const imSpeicher = makeLeitungsplaetze();
   const faelle = [
     { plaetze: imSpeicher, gibFrei: (callId) => imSpeicher.freigeben(callId) },
-    { plaetze: speicher.makePostgresLeitungsplaetze(runner), gibFrei: (callId) => beendeAnrufOhneLeitung(sql, callId) },
+    { plaetze: store.leitungsplaetze, gibFrei: (callId) => beendeAnrufOhneLeitung(sql, callId) },
   ];
   for (const { plaetze, gibFrei } of faelle) {
     await plaetze.belegenAusgehend(anfrage("c_mit_platz"));
@@ -244,6 +243,6 @@ test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher un
     assert.deepEqual([...(await plaetze.belegteAnrufe([]))], []);
   }
   await db.query("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute'");
-  const abgelaufen = await speicher.makePostgresLeitungsplaetze(runner).belegteAnrufe(["c_mit_platz"]);
+  const abgelaufen = await store.leitungsplaetze.belegteAnrufe(["c_mit_platz"]);
   assert.deepEqual([...abgelaufen], []);
 });
