@@ -9,6 +9,7 @@ import {
   RESTRICTED_TOKEN_NACH_KENNUNG,
   RESTRICTED_TOKEN_ZWISCHEN,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { maskiereAbbrechbar } from "../gemeinsam/maskierung-im-worker.mjs";
 import { findRestrictedData, firstRestrictedField, maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 
 const KARTE = "4111 1111 1111 1111";
@@ -118,6 +119,26 @@ const MASKEN_TABELLE = [
   ["Token in der Karte", `x ${TOKEN_IN_KARTE}`, "x sk-****1111abcd"],
   ["Kennwort mit Token", `password=${TOKEN_MIT_KENNWORT}!`, "password=[restricted-credential]!"],
   ["Token mit Anhang über die feste Musterlänge hinaus", TOKEN_MIT_ANHANG, "[restricted-credential]"],
+  ["PIN nur mit Leerzeichen wird verdeckt", "PIN 1234", "PIN [restricted-credential]"],
+  ["PIN mit „lautet“ wird verdeckt", "Meine PIN lautet 1234", "Meine PIN lautet [restricted-credential]"],
+  ["„pin number“ wird verdeckt", "the pin number is 1234", "the pin number is [restricted-credential]"],
+  ["Geheimzahl wird verdeckt", "Die Geheimzahl ist 1234", "Die Geheimzahl ist [restricted-credential]"],
+  ["Passwort mit „lautet“ wird verdeckt", "das Passwort lautet Sommer2027", "das Passwort lautet [restricted-credential]"],
+  ["„PIN Code“ mit Leerzeichen wird verdeckt", "PIN Code 1234", "PIN Code [restricted-credential]"],
+  ["TAN mit mehr als vier Ziffern wird ganz verdeckt", "TAN 123456", "TAN [restricted-credential]"],
+  ["Telefonnummer hinter dem Nachnamen Tan bleibt lesbar", "Ruf Herrn Tan 03012345678 an", "Ruf Herrn Tan 03012345678 an"],
+  ["Telefonnummer in Gruppen hinter dem Nachnamen Tan bleibt lesbar", "Frau Tan 6123 4567 bittet um Rückruf", "Frau Tan 6123 4567 bittet um Rückruf"],
+  ["als „Tan“ geschriebene TAN mit Doppelpunkt wird verdeckt", "Tan: 123456", "Tan: [restricted-credential]"],
+  ["als „Tan“ geschriebene TAN mit „ist“ wird verdeckt", "Die Tan ist 123456", "Die Tan ist [restricted-credential]"],
+  ["Satz über ein fehlendes Passwort bleibt lesbar", "kein Passwort noetig", "kein Passwort noetig"],
+  ["Bitte um einen Passwort-Link bleibt lesbar", "Passwort Reset-Link schicken", "Passwort Reset-Link schicken"],
+  ["reines Buchstabenwort nach „lautet“ bleibt lesbar", "Das Passwort lautet geheim.", "Das Passwort lautet geheim."],
+  ["drei Ziffern nach PIN bleiben lesbar", "PIN 123", "PIN 123"],
+  ["PIN hinter zwei Beschriftungen wird verdeckt", "Geheimzahl: PIN: 1234", "Geheimzahl: PIN: [restricted-credential]"],
+  ["PIN hinter „Passwort lautet“ wird verdeckt", "Das Passwort lautet PIN: 1234", "Das Passwort lautet PIN: [restricted-credential]"],
+  ["Beschriftung im Kennwort wird mit verdeckt", "password: PIN:1234", "password: [restricted-credential]"],
+  ["Schlüssel nach „lautet“ und Anführungszeichen wird ganz verdeckt", `Das Passwort lautet "${PEM}`, 'Das Passwort lautet "[restricted-credential]'],
+  ["Schlüssel nach Doppelpunkt und Anführungszeichen wird ganz verdeckt", `Passwort: "${PEM}`, 'Passwort: "[restricted-credential]'],
 ];
 
 for (const [name, text, erwartet] of MASKEN_TABELLE) {
@@ -126,10 +147,29 @@ for (const [name, text, erwartet] of MASKEN_TABELLE) {
   });
 }
 
+test("restricted-data-grenzen: Maskierung, TAN direkt hinter einer leeren PIN-Angabe ist nicht mehr zu lesen", () => {
+  assert.doesNotMatch(maskRestrictedText("pin number : TAN= 1234"), /1234/);
+});
+
+test(
+  "restricted-data-grenzen: Maskierung, eine Million Satzzeichen im Kennwort halten den Server nicht auf",
+  { timeout: 30_000 },
+  async (t) => {
+    assert.equal(await maskiereAbbrechbar(t, `PIN: ${".".repeat(1_000_000)}x`), "PIN: [restricted-credential]");
+  },
+);
+
+const ZUGANGSDATEN_IM_AUFTRAG = { category: "credential_secret", field: "objective" };
+
 const FELD_TABELLE = [
   ["Roh-String als Wurzelwert", KARTE, { category: "payment_card", field: "(root)" }],
   ["Feld im Objekt", { notiz: KARTE }, { category: "payment_card", field: "notiz" }],
   ["Wert ohne Sperrdaten", "Guten Tag", null],
+  ["Auftrag wird abgelehnt: PIN nur mit Leerzeichen", { objective: "PIN 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: PIN mit „lautet“", { objective: "Meine PIN lautet 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: „pin number“", { objective: "the pin number is 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: Geheimzahl", { objective: "Die Geheimzahl ist 1234" }, ZUGANGSDATEN_IM_AUFTRAG],
+  ["Auftrag wird abgelehnt: Passwort mit „lautet“", { objective: "das Passwort lautet Sommer2027" }, ZUGANGSDATEN_IM_AUFTRAG],
 ];
 
 for (const [name, wert, erwartet] of FELD_TABELLE) {
