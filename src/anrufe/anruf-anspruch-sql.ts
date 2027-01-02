@@ -3,6 +3,7 @@ import {
   type AnspruchAnfrage,
   type AnspruchErgebnis,
   type EingehendAnfrage,
+  type GespeicherterAnruf,
   type Platzanfrage,
   ANRUF_SPERRE_NAMENSRAUM,
   EINGEHEND_PLATZ_FRIST_MS,
@@ -65,14 +66,14 @@ async function belegePlatz({ client, callId, platz, wartet }: { client: Verbindu
 }
 
 interface AnrufAnspruch {
-  beanspruecheAnruf: (anfrage: AnspruchAnfrage) => Promise<AnspruchErgebnis<NeuerAnruf>>;
+  beanspruecheAnruf: <Vorab extends object>(anfrage: AnspruchAnfrage<GespeicherterAnruf, Vorab>) => Promise<AnspruchErgebnis<NeuerAnruf, Vorab>>;
   beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<NeuerAnruf | null>;
 }
 
 export function macheAnrufAnspruch({ schreibvorgaenge, schreibreihe, anrufBeanspruchen }: Abhaengigkeiten): AnrufAnspruch {
-  async function beanspruecheAnruf({ felder, tenantId, platz, wartet, pruefe, messung }: AnspruchAnfrage): Promise<AnspruchErgebnis<NeuerAnruf>> {
+  async function beanspruecheAnruf<Vorab extends object>({ felder, tenantId, platz, wartet, pruefe, messung }: AnspruchAnfrage<GespeicherterAnruf, Vorab>): Promise<AnspruchErgebnis<NeuerAnruf, Vorab>> {
     const { call, inTransaktion } = anrufBeanspruchen({ felder, tenantId });
-    return inTransaktion(async ({ client, leser, schreibeZeile, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf>> => {
+    return inTransaktion(async ({ client, leser, schreibeZeile, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf, Vorab>> => {
       await client.query(SPERRE_SQL, [ANRUF_SPERRE_NAMENSRAUM, tenantId]);
       const vorab = await pruefe(leser);
       if (vorab) return { vorab };

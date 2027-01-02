@@ -77,7 +77,7 @@ import type { Anspruchsspeicher } from "../ende-anspruch.ts";
 import { auflegenNachEnde } from "../call-termination.ts";
 import type { AnrufstartMarker } from "../anrufstart-marker-sql.ts";
 import type { LeitungAuflegen } from "../leitung-auflegen.ts";
-import type { BeendeUndRechneAb, HangUp, VoiceControl, billThunk } from "../call-termination.ts";
+import type { Abrechnungsspeicher, BeendeUndRechneAb, FinishCall, HangUp, VoiceControl, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
   nachlaufPolitikFuer,
@@ -87,6 +87,7 @@ import {
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
   type AnrufBeauftragung,
+  type Vorspann,
   ladeSprachdienste,
   metrics,
 } from "../../elevenlabs/registry.ts";
@@ -109,29 +110,9 @@ const vorabBriefing: (args: {
   tenantId: string;
   callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
-const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
+const KONSULT_OFFEN_MS: number = CONSULT_OPEN_MS;
 
-type Anruf = Pick<
-  GespeicherterAnruf,
-  | "id"
-  | "tenantId"
-  | "from"
-  | "to"
-  | "goal"
-  | "direction"
-  | "status"
-  | "answeredAt"
-  | "startedAt"
-  | "twilioSid"
-  | "callControlId"
-  | "elCallControlId"
-  | "provider"
-  | "elFallbackAt"
-  | "elevenlabsConversationId"
-  | "maxDurationS"
-  | "costProfile"
-  | "minutenfaktor"
-> & { queued?: boolean };
+type Anruf = GespeicherterAnruf & { queued?: boolean };
 
 type AnrufKern = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
@@ -181,7 +162,7 @@ interface Kontext {
 
 interface AnrufKontext {
   summary?: unknown;
-  key_facts?: unknown;
+  key_facts?: string[];
   recipient_relationship?: unknown;
   desired_outcome?: unknown;
   open_questions?: string[];
@@ -210,47 +191,43 @@ interface Konfiguration {
   safety: { outboundFrozen: boolean };
 }
 
-interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
+interface Speicher extends Endespeicher, Abrechnungsspeicher, Partial<Anspruchsspeicher> {
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   gebuchteSprachminuten: RestminutenSpeicher["gebuchteSprachminuten"];
   zusatzminuten: RestminutenSpeicher["zusatzminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
-  leseCall: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
-  leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
+  leseCall: (callId: string, nurUnter?: { mandant: string }) => Promise<Anruf | null | undefined>;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
-  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
+  resolveProfile: (tenantId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: Pick<AnrufstartMarker, "vermerkeAuftrag" | "nimmAusZuordnung">;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
   ackConsult: (callId: string, ereignis: { eventId: unknown }) => Promise<{ outcome: string }>;
   answerConsult: (
     callId: string,
-    antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: unknown },
+    antwort: { eventId: unknown; facts: string[]; nowMs: number; openMs: number },
   ) => Promise<{ outcome: string; mergedFacts: number }>;
   emitConsult: (callId: string, fragen: string[]) => Promise<unknown>;
   noteConsultPoll: (callId: string) => Promise<unknown>;
-  zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
+  zustellungSchreiben: (callId: string, tenantId: string, eventId: string) => Promise<unknown>;
 }
 
 type Wahlplaetze = Pick<Leitungsplaetze, "pruefenAusgehend" | "belegenAusgehend">;
-
-interface Vorspann {
-  rueckfall?: string | null;
-  callControlId?: string;
-}
 
 type AuftragsVerbindung = Omit<
   Parameters<typeof makeAnrufstartAuftrag<Anruf>>[0],
   "store" | "anbieterGespraeche" | "haltAnrufStartFest" | "beendeStartUnklar" | "mandantenToken" | "wartefristMs"
 >;
 
+type AnrufstartHandler = ReturnType<typeof makeAnrufstartAuftrag<Anruf>>;
+
 interface Anrufstart {
   einreihen?: (callId: string) => Promise<boolean>;
-  macheAuftrag?: ((verbindung: AuftragsVerbindung) => unknown) | null | undefined;
-  verdrahtung?: { setzeHandler: (handler: unknown) => unknown } | null | undefined;
+  macheAuftrag?: ((verbindung: AuftragsVerbindung) => AnrufstartHandler) | null | undefined;
+  verdrahtung?: { setzeHandler: (handler: AnrufstartHandler) => unknown } | null | undefined;
   uhr?: { jetztMs: () => number; warte: (ms: number) => Promise<void> };
   abschaltend?: (() => boolean) | undefined;
 }
@@ -267,7 +244,7 @@ interface Abhaengigkeiten {
   erzeugeVorspann?: (call: Anruf) => Promise<Vorspann>;
   vorspannAblauf: {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
-    waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string; gewaehltUm: string }>;
+    waehle: (anfrage: { call: Anruf; vorspann: Extract<Vorspann, { text: string }> }) => Promise<{ callControlId: string; gewaehltUm: string }>;
   };
   anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
@@ -275,7 +252,7 @@ interface Abhaengigkeiten {
   elevenLabsHangUpAction?: (endActiveCall: Abhaengigkeiten["endActiveCall"], call: Anruf) => HangUp;
   endActiveCall: ((callId: string) => Promise<unknown>) | undefined;
   billThunk: typeof billThunk;
-  finishCall: Parameters<typeof billThunk>[0];
+  finishCall: FinishCall;
   arm: {
     armMaxDurationTimer: (call: Anruf, sid: string | null | undefined) => unknown;
   };
@@ -291,7 +268,7 @@ interface Abhaengigkeiten {
       tenantId: string;
       afterEventId: string | null;
       signal: null;
-    }) => Promise<{ event: string; eventId?: string }>;
+    }) => Promise<{ event: string; eventId: string | null }>;
   };
   internalIdentity: (req: Request) => string | null | undefined;
   OWNER_ID: string;

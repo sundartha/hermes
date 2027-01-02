@@ -1,5 +1,5 @@
 import {
-  type AnrufZustand,
+  type AnrufBeendetZustand,
   type GespeicherterAnruf,
   ANRUF_AKTIV,
   callLimitMs,
@@ -7,12 +7,12 @@ import {
 } from "../begriffe/eingang.ts";
 import { makeKeyedSingleFlight, jetztMs } from "../utils/eingang.ts";
 
-type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "twilioSid" | "status" | "answeredAt" | "startedAt" | "maxDurationS">;
+type Anruf = GespeicherterAnruf;
 
 interface ReattachAbhaengigkeiten {
   attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
   maxCallDurationS: number;
-  terminateCappedCall: (callId: string, sid: Anruf["twilioSid"], status: AnrufZustand) => Promise<unknown>;
+  terminateCappedCall: (callId: string, sid: Anruf["twilioSid"], status: AnrufBeendetZustand) => Promise<unknown>;
   scheduleMaxDurationEnd: (call: Anruf, sid: Anruf["twilioSid"], hoechstdauerMs: number) => unknown;
   budgetAxisFor: (call: Anruf) => unknown;
   terminateOverBudgetCall: (callId: string, sid: Anruf["twilioSid"]) => Promise<unknown>;

@@ -6,7 +6,10 @@ import type { MeldeErledigt } from "./ende-anspruch.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
+import type { VorspannZustandAblage } from "./vorspann-zustand-sql.ts";
 import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/registry.ts";
+import type { Wahl } from "../telephony/registry.ts";
+import type { ausgehendGesperrt } from "./outbound-gates.ts";
 import type { beiVorspannFrist, setzeKlingelfrist } from "./vorspann-fristen.ts";
 import type { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 
@@ -34,15 +37,9 @@ export interface Zustand extends VorspannZustand {
   token: string;
 }
 
-export interface Zeile extends Omit<Zustand, "stand" | "aufgelegt"> {
-  text: string;
-  stand: Record<string, number>;
-  aufgelegt: string[];
-}
-
 export interface Ereignis {
   ereignis: string;
-  callControlId: string;
+  callControlId: string | null;
   gemeldetUm?: string | undefined;
   hangupCause?: string | undefined;
   sipHangupCause?: string | undefined;
@@ -59,10 +56,8 @@ export type Bezug = Pick<Anruf, "id" | "tenantId" | "status" | "provider" | "elC
 
 export interface Steuerung {
   bridge: (calleeId: Bein, ziel: { zielId: string | null | undefined }) => Promise<unknown>;
-  dialCallControl: (anfrage: object) => Promise<{ callControlId?: string | null }>;
+  dialCallControl: (wahl: Wahl) => Promise<{ callControlId?: string | null }>;
   playbackStart: (calleeId: Bein, wiedergabe: { audioUrl: string }) => Promise<unknown>;
-  endCall: (providerCallSid: string) => Promise<unknown>;
-  endCallViaCallControl: (callControlId: Bein) => Promise<unknown>;
 }
 
 export type Ursache = Pick<Ereignis, "hangupCause" | "sipHangupCause" | "hangupSource">;
@@ -88,35 +83,15 @@ export type Konfiguration = Parameters<typeof setzeInstanzKennung>[0] &
   };
 
 export interface TtsAblage {
-  put: (audio: object, optionen: { bisFreigabe: boolean; ttlMs: number }) => Promise<string>;
+  put: (audio: Extract<Vorspann, { text: string }>["audio"], optionen: { bisFreigabe: boolean; ttlMs: number }) => string | Promise<string>;
   release: (token: string | undefined) => unknown;
 }
 
-export interface ZustandsRef {
-  tenantId: string;
-  callId: string;
-}
-
-export interface BeinRef extends ZustandsRef {
-  bein: Bein;
-}
-
-export interface ZustandsAblage {
-  anlegen: (zeile: ZustandsRef & Partial<Zeile> & { token: string; text: string; ttlMs: number }) => Promise<unknown>;
-  loesche: (ref: ZustandsRef) => Promise<unknown>;
-  lade: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
-  entnimm: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
-  leseText: (ref: ZustandsRef) => Promise<string | null | undefined>;
-  setzeCallee: (ref: ZustandsRef & { calleeId: string }) => Promise<string | undefined>;
-  speichere: (zeile: ZustandsRef & { stand: Record<string, number> }) => Promise<unknown>;
-  legeAufgelegtAn: (ref: BeinRef) => Promise<boolean>;
-  beanspruecheAbgehoben: (ref: ZustandsRef) => Promise<boolean>;
-  beanspruecheMarke: Parameters<typeof makeVorspannBruecke>[0]["vorspannZustand"]["beanspruecheMarke"];
-}
+export type ZustandsAblage = Omit<VorspannZustandAblage, "raeumeAbgelaufene">;
 
 export type Uebergabe = Parameters<typeof vermerkeUebergabeGescheitert>[1]["inboundBridges"];
 
-export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFehler" | "call" | "beiAufgelegt" | "ereignis" | "vomElBein" | "now"> & {
+export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFehler" | "call" | "beiAufgelegt" | "legeNachEndeAuf" | "ereignis" | "vomElBein" | "now"> & {
   voiceControl: (provider: string | null) => Steuerung;
   store: Speicher;
   config: Konfiguration;
@@ -124,7 +99,7 @@ export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFe
   vorspannZustand: ZustandsAblage;
   inboundBridges: Uebergabe;
   auflegen: LeitungAuflegen;
-  ausgehendGesperrt: () => boolean | Promise<boolean>;
+  ausgehendGesperrt: () => ReturnType<typeof ausgehendGesperrt>;
   now: () => number;
 };
 

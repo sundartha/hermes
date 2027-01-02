@@ -18,6 +18,8 @@ export type Anruf = Pick<
   | "answeredAt"
   | "provider"
   | "twilioSid"
+  | "callControlId"
+  | "elCallControlId"
   | "costProfile"
   | "elFallbackAt"
   | "elevenlabsConversationId"

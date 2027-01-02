@@ -24,7 +24,7 @@ interface StandMarken {
 
 export interface VorspannZustand {
   calleeId: Bein;
-  elBeinId?: string;
+  elBeinId?: Bein;
   stand: Stand;
   aufgelegt: Set<Bein>;
   token?: string;
@@ -86,7 +86,7 @@ const nameDerMarke = (marke: symbol | undefined): string | undefined => Object.e
 export const standNachObjekt = (stand: Stand): Record<string, number> => Object.fromEntries([...stand].map(([marke, ms]) => [String(nameDerMarke(marke)), ms]));
 export const standAusObjekt = (objekt: Record<string, number>): Stand => new Map(Object.entries(objekt).map(([name, ms]) => [STAND[name], ms]));
 
-export const elBeinVon = (call: Pick<Bezug, "elCallControlId">, zustand: VorspannZustand): string | undefined => call.elCallControlId ?? zustand.elBeinId;
+export const elBeinVon = (call: Pick<Bezug, "elCallControlId">, zustand: VorspannZustand): Bein => call.elCallControlId ?? zustand.elBeinId;
 
 const standName = (marke: symbol): string | undefined => nameDerMarke(marke);
 

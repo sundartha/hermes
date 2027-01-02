@@ -27,7 +27,7 @@ const MAX_GEMELDETE_GESPRAECHE = 1000;
 
 type Gespraech = ConvaiGespraech & { conversation_id?: unknown };
 type Anrufkennung = Pick<GespeicherterAnruf, "id" | "tenantId">;
-type WartenderAnruf = Pick<BeendeterAnruf, "id" | "tenantId" | "endedAt">;
+type WartenderAnruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "endedAt">;
 
 interface Abrufausgang {
   conversation: Gespraech | null;

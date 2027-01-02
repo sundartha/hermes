@@ -68,7 +68,7 @@ export function audioRueckfall({
   return null;
 }
 
-export function wahlSperrGrund({ aktiv, gesperrt }: { aktiv: boolean; gesperrt: boolean }): VorspannWahlGrund | null {
+export function wahlSperrGrund({ aktiv, gesperrt }: { aktiv: boolean; gesperrt: object | null }): VorspannWahlGrund | null {
   if (!aktiv) return VORSPANN_WAHL_GRUND.ABGEBROCHEN;
   if (gesperrt) return VORSPANN_WAHL_GRUND.GESPERRT;
   return null;

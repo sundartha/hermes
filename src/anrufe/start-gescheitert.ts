@@ -1,8 +1,9 @@
 import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
-import type { AktiverAnruf } from "../begriffe/eingang.ts";
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import type { AnrufstartFehlerAblage } from "./anrufstart-fehler-sql.ts";
+import type { CallLifecycle } from "./call-lifecycle.ts";
 
-type Anruf = Pick<AktiverAnruf, "id" | "direction" | "callControlId" | "answeredAt" | "costProfile">;
+type Anruf = Pick<GespeicherterAnruf, "id" | "direction" | "callControlId" | "answeredAt" | "costProfile"> & Parameters<CallLifecycle["beendeGescheitertenStart"]>[0];
 
 interface Wege {
   store: {

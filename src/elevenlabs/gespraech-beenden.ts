@@ -1,5 +1,5 @@
 import {
-  type AnrufZustand,
+  type AnrufBeendetZustand,
   ELEVENLABS_HOECHSTDAUER_S,
   type GespeicherterAnruf,
   cappedEndedAtMs,
@@ -37,7 +37,7 @@ interface Speicher {
 
 interface Abschlussgrund {
   ende: {
-    endstatus: AnrufZustand;
+    endstatus: AnrufBeendetZustand;
     zeitpunkt: string | (() => Promise<string>) | undefined;
     fehlergrund: string | null;
     auflegenAusser?: readonly string[];
@@ -45,16 +45,16 @@ interface Abschlussgrund {
   auflegen: (() => Promise<unknown>) | null;
 }
 
-interface Abschlusswege {
-  finishCall: unknown;
-  terminateAndBillCall: unknown;
-  billThunk: unknown;
+interface Abschlusswege<Ablage, Fertig, Abrechnen, Rechnung> {
+  store: Ablage;
+  finishCall: Fertig;
+  terminateAndBillCall: Abrechnen;
+  billThunk: Rechnung;
 }
 
-interface Abhaengigkeiten extends Abschlusswege {
-  store: Speicher;
+export interface Beendeteile<Ablage extends Speicher, Fertig, Abrechnen, Rechnung> extends Abschlusswege<Ablage, Fertig, Abrechnen, Rechnung> {
   konto: () => ConvaiKonto;
-  beendeAnruf: (call: Pick<GespeicherterAnruf, "id">, grund: Abschlussgrund, wege: Abschlusswege & { store: Speicher }) => Promise<void>;
+  beendeAnruf: (call: Pick<GespeicherterAnruf, "id">, grund: Abschlussgrund, wege: Abschlusswege<Ablage, Fertig, Abrechnen, Rechnung>) => Promise<void>;
   endCarrierCall: Auflegen;
   persistProviderResult: GespraechSichern["persistProviderResult"];
   stimmenAnzahlFuer: (callId: string) => Promise<number | null>;
@@ -115,7 +115,7 @@ async function deleteConversationAtProvider(account: ConvaiKonto, callId: string
 
 const ohneStimmenAnzahl = (): Promise<null> => Promise.resolve(null);
 
-export function macheGespraechBeenden({
+export function macheGespraechBeenden<Ablage extends Speicher, Fertig, Abrechnen, Rechnung>({
   store,
   konto,
   beendeAnruf,
@@ -126,7 +126,7 @@ export function macheGespraechBeenden({
   persistProviderResult,
   stimmenAnzahlFuer,
   fetchConversationSoft,
-}: Abhaengigkeiten): GespraechBeenden {
+}: Beendeteile<Ablage, Fertig, Abrechnen, Rechnung>): GespraechBeenden {
   const beende = (callId: string, grund: Abschlussgrund): Promise<void> =>
     beendeAnruf({ id: callId }, grund, { store, finishCall, terminateAndBillCall, billThunk });
 

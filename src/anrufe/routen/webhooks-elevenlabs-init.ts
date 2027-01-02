@@ -41,22 +41,7 @@ import {
   stelleWecker,
 } from "../../utils/eingang.ts";
 
-type Anruf = Pick<
-  GespeicherterAnruf,
-  | "id"
-  | "to"
-  | "from"
-  | "tenantId"
-  | "status"
-  | "language"
-  | "callerIsOwner"
-  | "streamToken"
-  | "costProfile"
-  | "answeredAt"
-  | "elFallbackAt"
-  | "elBoundAt"
-  | "elevenlabsConversationId"
->;
+type Anruf = GespeicherterAnruf;
 
 interface InitKoerper extends Bindungskoerper {
   agent_id?: unknown;
@@ -92,8 +77,8 @@ interface Abhaengigkeiten {
   bridges: { clearDeadlines(callId: string): void };
   now: () => number;
   speicherFristMs: number;
-  outboundInitInhalt?: ((call: Anruf, vorspann: unknown, kunde: Kundenstand) => Record<string, unknown> | Promise<Record<string, unknown>>) | undefined;
-  vorspannText: (callId: string, tenantId: string) => unknown;
+  outboundInitInhalt?: ((call: Anruf, vorspann: string | null | undefined, kunde: Kundenstand) => object | Promise<object>) | undefined;
+  vorspannText: (callId: string, tenantId: string) => Promise<string | null | undefined>;
 }
 
 type Zaehler = (ip: string | undefined) => { allowed: boolean; retryAfterS: number };

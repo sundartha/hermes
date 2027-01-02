@@ -1,3 +1,4 @@
+export type { Wahl } from "./adapters/telnyx/voice.ts";
 import { telnyxVoice } from "./adapters/telnyx/voice.ts";
 import { telnyxMessaging } from "./adapters/telnyx/messaging.ts";
 import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/render.ts";
@@ -71,7 +72,9 @@ function pick(port: keyof AdapterTabellen, provider: string): unknown {
   return impl;
 }
 
-export const voiceControl = (provider: string = DEFAULT_PROVIDER): typeof fakeVoice | typeof telnyxVoice => {
+type Sprachsteuerung = (typeof fakeVoice & { redirectCall?: undefined }) | typeof telnyxVoice;
+
+export const voiceControl = (provider: string = DEFAULT_PROVIDER): Sprachsteuerung => {
   if (config.safety.fakeOriginate) return fakeVoice;
   return pick(PORT.VOICE_CONTROL, provider);
 };

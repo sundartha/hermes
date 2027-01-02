@@ -1,6 +1,10 @@
 import { ANRUF_AKTIV, AUSWERTUNG, fertigesAnbieterErgebnis, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 
-type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status" | "auswertung" | "endedAt"> & { gespraechGesichert: boolean };
+interface Anruf extends Pick<GespeicherterAnruf, "id" | "tenantId" | "endedAt"> {
+  status: string;
+  auswertung?: unknown;
+  gespraechGesichert: boolean;
+}
 
 type Lage = Pick<Anruf, "status" | "auswertung" | "gespraechGesichert">;
 

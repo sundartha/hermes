@@ -79,7 +79,7 @@ export interface Eroeffnung {
 
 export type Vorspann =
   | { rueckfall: VorspannRueckfall }
-  | { text: string; audio: { bytes: Uint8Array; contentType: string } };
+  | { text: string; audio: { bytes: Uint8Array; contentType: string }; rueckfall?: undefined };
 
 const rueckfall = (grund: VorspannRueckfall): { rueckfall: VorspannRueckfall } => ({ rueckfall: grund });
 

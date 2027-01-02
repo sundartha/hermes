@@ -27,7 +27,7 @@ interface WegConfig {
 type WegNummer = Pick<GespeicherteNummer, "providerAgentPhoneNumberId"> | null | undefined;
 
 interface WegStore {
-  numberRecordByE164: (e164: string | null, nurUnter: { mandant: unknown }) => Promise<WegNummer>;
+  numberRecordByE164: (e164: string | null, nurUnter: { mandant: string }) => Promise<WegNummer>;
 }
 
 type WegAnruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "from">;
