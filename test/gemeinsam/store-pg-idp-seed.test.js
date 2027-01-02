@@ -5,6 +5,8 @@ import { config } from "../../src/config.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
+import { anmeldungMitSystemrolle, vererbeSelbst } from "./geerbte-systemrolle.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 
 const OWNER_SUB = "owner-sub-1";
 const ANDERE_ANMELDUNG = "owner-sub-2";
@@ -92,6 +94,21 @@ test("Ist OWNER_IDP_SUBJECT leer oder nur Leerzeichen, trägt der Start keine An
   const store = await starte(db, "   ");
   assert.equal(await dbIdpSubject(db), null);
   assert.equal(await mandantZuAnmeldungIn(store)("irgendwas"), null, "ohne Bindung loest nichts auf");
+});
+
+test("Bricht ein späterer Start ab, weil die Datenbankanmeldung von Hermes inzwischen die Systemrolle erbt, bekommt der Betreiber keine Anmeldung eingetragen", async (t) => {
+  const lage = await anmeldungMitSystemrolle(t);
+  if (!lage) return;
+  await mitVerbindung(lage.adresse, async (verbindung) => {
+    const datenbank = { query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) };
+    await starte(datenbank, "");
+    await vererbeSelbst(lage);
+
+    await assert.rejects(starte(datenbank, OWNER_SUB), /Als Superuser ausfuehren, dann Hermes neu starten/);
+
+    const { rows } = await verbindung.query("SELECT id, idp_subject FROM tenant");
+    assert.deepEqual(rows, [{ id: BOOTSTRAP_TENANT_ID, idp_subject: null }]);
+  });
 });
 
 test("Starten zwei Instanzen gleichzeitig, wird die Anmeldung des Betreibers genau einmal eingetragen, und die spaetere Instanz ueberschreibt die der frueheren nicht", async () => {

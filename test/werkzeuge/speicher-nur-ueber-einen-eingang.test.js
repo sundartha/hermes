@@ -12,7 +12,7 @@ const SPEICHER = "speicher";
 const EINGANG = "src/store/eingang.js";
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
-const INNENTEIL = "src/store/pg.ts";
+const INNENTEIL = "src/store/speicher-aufbau.ts";
 const ANRUFE_UEBER_ALLE_KUNDEN = "src/anrufe/ueber-alle-kunden.ts";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
 const RUECKFRAGE_UEBER_ALLE_KUNDEN = "src/consult/ueber-alle-kunden.ts";
@@ -83,7 +83,7 @@ for (const [bereich, datei] of [
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten, Anrufkosten und Kundenmails der Abrechnung, Rückfrage, Nummern, Anrufsuche, Ausfall-Wächter, Aufräumläufe, Auflegen offener Leitungen und src/store/pg.ts die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten, Anrufkosten und Kundenmails der Abrechnung, Rückfrage, Nummern, Anrufsuche, Ausfall-Wächter, Aufräumläufe, Auflegen offener Leitungen und src/store/speicher-aufbau.ts die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
