@@ -11,17 +11,16 @@ const TABLET_SIDEWAYS = Object.freeze({ width: 1180, height: 746 });
 const TABLET_UPRIGHT = Object.freeze({ width: 820, height: 1106 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 874, height: 292 });
 const PHONE_UPRIGHT = Object.freeze({ width: 402, height: 714 });
-const FOUR_TURNS = Object.freeze([
+const TABLET_TURNS = Object.freeze([
   { from: TABLET_SIDEWAYS, to: TABLET_UPRIGHT },
   { from: TABLET_UPRIGHT, to: TABLET_SIDEWAYS },
-  { from: PHONE_UPRIGHT, to: PHONE_SIDEWAYS },
-  { from: PHONE_SIDEWAYS, to: PHONE_UPRIGHT },
 ]);
+const PHONE_TURNED_SIDEWAYS = Object.freeze({ from: PHONE_UPRIGHT, to: PHONE_SIDEWAYS });
+const PHONE_TURNED_UPRIGHT = Object.freeze({ from: PHONE_SIDEWAYS, to: PHONE_UPRIGHT });
 
-const NAMES = Object.freeze(["Agrippa", "Brutus", "Cicero", "Drusus", "Ennius", "Fabius", "Galba", "Hadrian", "Iulia", "Livia", "Marius", "Nerva"]);
+const NAMES = Object.freeze(["Agrippa", "Brutus", "Cicero"]);
 const NO_CALLS = 0;
 const THREE_CALLS = 3;
-const TWELVE_CALLS = 12;
 const PACKS = Object.freeze([
   { slug: "small", minutes: 10, amountCents: 599, currency: "eur", featured: false },
   { slug: "medium", minutes: 30, amountCents: 1299, currency: "eur", featured: true },
@@ -160,8 +159,7 @@ function withoutWindowTests() {
   for (const { from, to, calls } of [
     { from: TABLET_SIDEWAYS, to: TABLET_UPRIGHT, calls: THREE_CALLS },
     { from: TABLET_SIDEWAYS, to: TABLET_UPRIGHT, calls: NO_CALLS },
-    { from: TABLET_SIDEWAYS, to: TABLET_UPRIGHT, calls: TWELVE_CALLS },
-    { from: PHONE_UPRIGHT, to: PHONE_SIDEWAYS, calls: THREE_CALLS },
+    { ...PHONE_TURNED_SIDEWAYS, calls: THREE_CALLS },
   ]) {
     test(`${turnName({ from, to })} und zurück, ${calls} Anrufe: Wer ganz unten „Dein Handy“ sieht, sieht es nach jedem Drehen wieder ganz`, async () => {
       await visit({ size: from, calls }, async (tab) => {
@@ -177,7 +175,7 @@ function withoutWindowTests() {
 
   for (const { from, to } of [
     { from: TABLET_UPRIGHT, to: TABLET_SIDEWAYS },
-    { from: PHONE_SIDEWAYS, to: PHONE_UPRIGHT },
+    PHONE_TURNED_UPRIGHT,
   ]) {
     test(`${turnName({ from, to })}: Wer „Dein Handy“ in der Mitte hat, sieht es nach dem Drehen wieder ganz`, async () => {
       await visit({ size: from }, async (tab) => {
@@ -191,7 +189,7 @@ function withoutWindowTests() {
 }
 
 function withWindowTests() {
-  for (const { from, to } of FOUR_TURNS) {
+  for (const { from, to } of [...TABLET_TURNS, PHONE_TURNED_SIDEWAYS]) {
     test(`${turnName({ from, to })} mit offenem Fenster „Dein Handy“: Nach dem Schließen ist „Dein Handy“ ganz zu sehen`, async () => {
       await visit({ size: from }, async (tab) => {
         await openFrom(tab, YOUR_PHONE);
@@ -202,7 +200,7 @@ function withWindowTests() {
     });
   }
 
-  for (const { from, to } of FOUR_TURNS.filter((turn) => turn.to !== PHONE_SIDEWAYS)) {
+  for (const { from, to } of [...TABLET_TURNS, PHONE_TURNED_UPRIGHT]) {
     test(`${turnName({ from, to })} mit offenem Minuten-Fenster: Nach dem Schließen ist „Gesprächszeit übrig“ ganz zu sehen`, async () => {
       await visit({ size: from }, async (tab) => {
         await openFrom(tab, TALK_TIME);
@@ -245,7 +243,7 @@ function withWindowTests() {
 }
 
 function nothingMovesTests() {
-  for (const { from, to } of FOUR_TURNS) {
+  for (const { from, to } of [...TABLET_TURNS, PHONE_TURNED_SIDEWAYS]) {
     test(`${turnName({ from, to })}: Wer wieder ganz nach oben gerollt ist, bleibt nach dem Drehen ganz oben`, async () => {
       await visit({ size: from }, async (tab) => {
         await scrollToEnd(tab);

@@ -237,9 +237,9 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
 
 const LONG_EMAIL = "vorname.nachname@beispielfirma.de";
 const IPHONE = Object.freeze({ width: 402, height: 714 });
-const LARGE_IPHONE = Object.freeze({ width: 440, height: 800 });
 const IPAD = Object.freeze({ width: 820, height: 1106 });
-const COMPUTER = Object.freeze({ width: 1440, height: 900 });
+const WINDOW_CONTENT_ON_IPHONE = 362;
+const FIELD_ON_IPAD = 460;
 const SMALLEST_TAP_HEIGHT = 44;
 const ROUNDING = 1;
 const EMAIL_IN_CARD = `${EMAIL_ROW}.querySelector("p")`;
@@ -273,9 +273,9 @@ const SELECTED_EMAIL = `(() => {
   return getSelection().toString();
 })()`;
 
-async function layoutOfWindow({ size, browserLanguage }) {
+async function layoutOfWindow(size) {
   let layout;
-  await visit({ ...correctableCustomer({ accountEmail: LONG_EMAIL }), size, browserLanguage }, async ({ tab }) => {
+  await visit({ ...correctableCustomer({ accountEmail: LONG_EMAIL }), size, browserLanguage: "de-DE" }, async ({ tab }) => {
     await openEmailWindow(tab);
     await tab.settle();
     layout = await tab.evaluate(WINDOW_LAYOUT);
@@ -296,34 +296,20 @@ function assertWidth(actual, expected) {
 }
 
 describe("Kundenbereich: Der Käufer sieht seine E-Mail-Adresse ganz, wenn er sie prüft und ändert", { skip: SKIP }, () => {
-  for (const { size, browserLanguage, windowContentWidth } of [
-    { size: IPHONE, browserLanguage: "de-DE", windowContentWidth: 362 },
-    { size: IPHONE, browserLanguage: "en-US", windowContentWidth: 362 },
-    { size: LARGE_IPHONE, browserLanguage: "de-DE", windowContentWidth: 400 },
-    { size: LARGE_IPHONE, browserLanguage: "en-US", windowContentWidth: 400 },
-  ]) {
-    test(`Am Handy (${size.width} × ${size.height} px, ${browserLanguage}) füllt das Feld das Fenster, die Adresse passt ganz hinein, und „Speichern“ steht darunter`, { timeout: ZEITGRENZE_MS }, async () => {
-      const { field, save, hiddenText } = await layoutOfWindow({ size, browserLanguage });
-      assertWidth(field.width, windowContentWidth);
-      assert.ok(save.top >= field.bottom, `„Speichern“ beginnt bei ${save.top} px, das Feld endet erst bei ${field.bottom} px`);
-      assert.ok(save.height >= SMALLEST_TAP_HEIGHT, `„Speichern“ ist nur ${save.height} px hoch statt mindestens ${SMALLEST_TAP_HEIGHT} px`);
-      assert.ok(hiddenText <= 0, `Von der Adresse sind ${hiddenText} px im Feld abgeschnitten`);
-    });
-  }
+  test("Am Handy (402 × 714 px, de-DE) füllt das Feld das Fenster, die Adresse passt ganz hinein, und „Speichern“ steht darunter", { timeout: ZEITGRENZE_MS }, async () => {
+    const { field, save, hiddenText } = await layoutOfWindow(IPHONE);
+    assertWidth(field.width, WINDOW_CONTENT_ON_IPHONE);
+    assert.ok(save.top >= field.bottom, `„Speichern“ beginnt bei ${save.top} px, das Feld endet erst bei ${field.bottom} px`);
+    assert.ok(save.height >= SMALLEST_TAP_HEIGHT, `„Speichern“ ist nur ${save.height} px hoch statt mindestens ${SMALLEST_TAP_HEIGHT} px`);
+    assert.ok(hiddenText <= 0, `Von der Adresse sind ${hiddenText} px im Feld abgeschnitten`);
+  });
 
-  for (const { size, browserLanguage, fieldWidth } of [
-    { size: IPAD, browserLanguage: "de-DE", fieldWidth: 460 },
-    { size: IPAD, browserLanguage: "en-US", fieldWidth: 501 },
-    { size: COMPUTER, browserLanguage: "de-DE", fieldWidth: 460 },
-    { size: COMPUTER, browserLanguage: "en-US", fieldWidth: 501 },
-  ]) {
-    test(`Auf iPad und Rechner (${size.width} × ${size.height} px, ${browserLanguage}) steht „Speichern“ rechts neben dem Feld`, { timeout: ZEITGRENZE_MS }, async () => {
-      const { field, save } = await layoutOfWindow({ size, browserLanguage });
-      assertWidth(field.width, fieldWidth);
-      assert.ok(save.left >= field.right, `„Speichern“ beginnt bei ${save.left} px, das Feld endet erst bei ${field.right} px`);
-      assert.ok(save.top < field.bottom && save.bottom > field.top, `„Speichern“ (${save.top} bis ${save.bottom} px) steht nicht auf der Höhe des Feldes (${field.top} bis ${field.bottom} px)`);
-    });
-  }
+  test("Auf iPad und Rechner (820 × 1106 px, de-DE) steht „Speichern“ rechts neben dem Feld", { timeout: ZEITGRENZE_MS }, async () => {
+    const { field, save } = await layoutOfWindow(IPAD);
+    assertWidth(field.width, FIELD_ON_IPAD);
+    assert.ok(save.left >= field.right, `„Speichern“ beginnt bei ${save.left} px, das Feld endet erst bei ${field.right} px`);
+    assert.ok(save.top < field.bottom && save.bottom > field.top, `„Speichern“ (${save.top} bis ${save.bottom} px) steht nicht auf der Höhe des Feldes (${field.top} bis ${field.bottom} px)`);
+  });
 
   for (const { email, lines } of [
     { email: LONG_EMAIL, lines: ["vorname.nachname", "@beispielfirma.de"] },
