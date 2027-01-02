@@ -1,13 +1,13 @@
 import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
-import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
+import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.ts";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
 import { macheSchreibstand } from "./schreibstand.ts";
-import { macheSpeicherSperre } from "./sperre.js";
+import { macheSpeicherSperre } from "./sperre.ts";
 import {
   besitzLage as besitzLageVon,
   makeInstanzTakt,
-} from "./instanz-besitz.js";
+} from "./instanz-besitz.ts";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
 import * as anrufFelder from "./anruf-felder.ts";
@@ -29,7 +29,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const { makePgStore } = await import("./pg.js");
-  const startSperre = await import("./start-sperre.js");
+  const startSperre = await import("./start-sperre.ts");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -118,7 +118,7 @@ export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
 }
 
-export { newId as newIdImZustand } from "./zustand/grundlagen.js";
+export { newId as newIdImZustand } from "./zustand/grundlagen.ts";
 
 export {
   publicCall,
@@ -132,8 +132,8 @@ export {
   demoCalendar,
 } from "../db/migrate.js";
 
-export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
-export { LEBENDE_SQL } from "./instanz-besitz.js";
+export { arbeitGehoertLebenderFremder } from "./zustand/besitz.ts";
+export { LEBENDE_SQL } from "./instanz-besitz.ts";
 export { besitzLageVon };
 
 export { bisZeitpunkt, geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";

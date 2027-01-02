@@ -6,6 +6,8 @@ import {
   LEBENSZEICHEN_TAKT_MS,
 } from "../begriffe/eingang.ts";
 import { fehlerText, loescheTakt, stelleTakt } from "../utils/eingang.ts";
+import type { Laeufer } from "./verbindung.ts";
+import type { Besitzlage } from "./zustand/besitz.ts";
 
 const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())
@@ -18,7 +20,7 @@ const AUFRAEUMEN_SQL = `
 
 const LEBENDE = z.array(z.object({ kennung: z.string() }));
 
-export async function besitzLage(runner, kennung) {
+export async function besitzLage(runner: Laeufer, kennung: string): Promise<Besitzlage> {
   try {
     const { rows } = await runner.withClient((client) => client.query(LEBENDE_SQL, [LEBENSZEICHEN_FRIST_S]));
     return { eigene: kennung, lebende: LEBENDE.parse(rows).map((zeile) => zeile.kennung) };
@@ -28,7 +30,23 @@ export async function besitzLage(runner, kennung) {
   }
 }
 
-function ohneUeberlappung() {
+interface Einzellauf {
+  starte: (arbeit: () => Promise<void>) => void;
+  ende: () => Promise<void>;
+}
+
+interface Taktvorgaben {
+  kennung: string;
+  nachMeldung?: () => Promise<unknown>;
+}
+
+interface InstanzTakt {
+  starten: () => Promise<void>;
+  stoppen: () => Promise<void>;
+  abmelden: () => Promise<void>;
+}
+
+function ohneUeberlappung(): Einzellauf {
   let lauf = Promise.resolve();
   let laeuft = false;
   return {
@@ -43,12 +61,15 @@ function ohneUeberlappung() {
   };
 }
 
-export function makeInstanzTakt(runner, { kennung, nachMeldung = () => Promise.resolve() }) {
-  let timer;
+export function makeInstanzTakt(
+  runner: Laeufer,
+  { kennung, nachMeldung = () => Promise.resolve() }: Taktvorgaben,
+): InstanzTakt {
+  let timer: NodeJS.Timeout | undefined;
   let meldeLauf = Promise.resolve();
   const uebernahme = ohneUeberlappung();
 
-  const melden = async () => {
+  const melden = async (): Promise<void> => {
     try {
       await runner.withClient(async (client) => {
         await client.query(MELDEN_SQL, [kennung]);
@@ -58,14 +79,14 @@ export function makeInstanzTakt(runner, { kennung, nachMeldung = () => Promise.r
       console.error("[instanz] Lebenszeichen nicht geschrieben:", fehlerText(fehler));
     }
   };
-  const uebernehmen = async () => {
+  const uebernehmen = async (): Promise<void> => {
     try {
       await nachMeldung();
     } catch (fehler) {
       console.error("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen:", fehlerText(fehler));
     }
   };
-  const takt = () => {
+  const takt = (): void => {
     const gemeldet = meldeLauf.then(melden);
     meldeLauf = gemeldet;
     uebernahme.starte(() => gemeldet.then(uebernehmen));
