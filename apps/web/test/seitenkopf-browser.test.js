@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { resizablePages } from "./gemeinsame-seite.js";
-import { clickByText, findChrome, isShown, NO_ANSWER, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { answerToWithdrawal, sendFromPage, STILL_WAITING, UNDO_ANSWERS, WITHDRAWAL_ANSWERS } from "./widerruf-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -86,24 +87,17 @@ const SENTENCE_BESIDE_BUTTON = [
 
 const WITHDRAW = { path: "/widerruf", button: "Widerruf bestätigen", sending: "Dein Widerruf wird gesendet …" };
 const UNDO = { path: "/widerruf/rueckgaengig#schluessel=41.erfunden", button: "Widerruf rückgängig machen", sending: "Deine Anfrage wird gesendet …" };
-const TYPED = ["Erika Beispiel", "Hermes Starter", "erika@example.com"];
-const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 const DIRECTLY_BELOW_PX = 64;
-const reply = (status, body) => ({ status, headers: { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const ANSWERS_THAT_END_IT = [
-  { ...WITHDRAW, situation: "Ist der Widerruf angenommen", answer: reply(HTTP_OK, { receivedAt: "24. Dezember 2026, 15:10 Uhr (deutsche Zeit)", confirmationSent: true }), says: "Dein Widerruf ist eingegangen." },
-  { ...UNDO, situation: "Ist der Widerruf rückgängig gemacht", answer: reply(HTTP_OK, { status: "undone" }), says: "Dieser Widerruf ist rückgängig gemacht." },
-  { ...UNDO, situation: "Ist das Abo schon beendet", answer: reply(HTTP_CONFLICT, { error: "already_ended" }), says: "Dein Abo ist schon beendet." },
-  { ...UNDO, situation: "Ist der Link ungültig", answer: reply(HTTP_NOT_FOUND, { error: "not_found" }), says: "Dieser Link ist ungültig." },
+  { ...WITHDRAW, situation: "Ist der Widerruf angenommen", answer: WITHDRAWAL_ANSWERS.received, says: "Dein Widerruf ist eingegangen." },
+  { ...UNDO, situation: "Ist der Widerruf rückgängig gemacht", answer: UNDO_ANSWERS.undone, says: "Dieser Widerruf ist rückgängig gemacht." },
+  { ...UNDO, situation: "Ist das Abo schon beendet", answer: UNDO_ANSWERS.alreadyEnded, says: "Dein Abo ist schon beendet." },
+  { ...UNDO, situation: "Ist der Link ungültig", answer: UNDO_ANSWERS.invalidLink, says: "Dieser Link ist ungültig." },
 ];
 const ANSWERS_TO_TRY_AGAIN = [
-  { ...WITHDRAW, situation: "Lehnt der Server den Widerruf ab", answer: reply(HTTP_BAD_REQUEST, { error: "invalid_input" }), says: "Dein Widerruf wurde nicht angenommen." },
-  { ...WITHDRAW, situation: "Ist unklar, ob der Widerruf ankam", answer: NO_ANSWER, says: "Wir haben keine Bestätigung bekommen." },
-  { ...UNDO, situation: "Ist der Dienst zum Zurücknehmen nicht erreichbar", answer: reply(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" }), says: "Das ist gerade nicht möglich." },
+  { ...WITHDRAW, situation: "Lehnt der Server den Widerruf ab", answer: WITHDRAWAL_ANSWERS.invalidInput, says: "Dein Widerruf wurde nicht angenommen." },
+  { ...WITHDRAW, situation: "Ist unklar, ob der Widerruf ankam", answer: WITHDRAWAL_ANSWERS.none, says: "Wir haben keine Bestätigung bekommen." },
+  { ...UNDO, situation: "Ist der Dienst zum Zurücknehmen nicht erreichbar", answer: UNDO_ANSWERS.unavailable, says: "Das ist gerade nicht möglich." },
 ];
 
 const QUESTION_OPEN = "Cookie-Frage offen";
@@ -201,7 +195,7 @@ function contentBlocks(band) {
     blocks.add(blockAround(parentElement));
   }
   return [...blocks].flatMap((block) => {
-    const text = block.innerText.trim();
+    const text = shownText(block);
     return [...block.getClientRects()].map((box) => ({ text, ...box.toJSON() }));
   });
 }
@@ -223,7 +217,7 @@ function contentPlaces(band) {
     blocks: contentBlocks(band),
     fields: named("input").map((field) => placeOf(field, labelOf(field))),
     buttons: named("button, a").map((button) => placeOf(button, button.innerText.trim())),
-    focused: document.activeElement.innerText,
+    focused: shownText(document.activeElement),
   };
 }
 
@@ -231,7 +225,7 @@ const inPage = (call) => `(() => {
   const HALF = ${HALF};
   const HERMES_DRAWING = ${JSON.stringify(HERMES_DRAWING)};
   const displayOf = ${displayOf};
-  ${[isShown, linesOf, pictureIn, isLoaded, lookAtPage, firstField, blockAround, contentBlocks, labelOf, contentPlaces].map(String).join("\n")}
+  ${[isShown, shownText, linesOf, pictureIn, isLoaded, lookAtPage, firstField, blockAround, contentBlocks, labelOf, contentPlaces].map(String).join("\n")}
   return ${call};
 })()`;
 const PAGE_LOOK = inPage(`lookAtPage(${BAND})`);
@@ -362,15 +356,11 @@ function assertDirectlyBelow(message, sendButton) {
 
 function answerTests(currentBrowser) {
   async function afterSending({ path, button, answer, shows }, check) {
-    const answerToWithdrawal = ({ url, method }) => (method === "POST" && new URL(url).pathname.startsWith("/api/widerruf") ? answer : null);
-    const tab = await currentBrowser().openTab({ ...DESKTOP, browserLanguage: "de-DE", reducedMotion: true, answer: answerToWithdrawal });
+    const tab = await currentBrowser().openTab({ ...DESKTOP, browserLanguage: "de-DE", reducedMotion: true, answer: answerToWithdrawal(answer) });
     try {
       assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
       await answerCookieQuestion(tab, "de-DE");
-      await tab.evaluate(`document.querySelectorAll("main input:not([type=hidden])").forEach((field, index) => { field.value = ${JSON.stringify(TYPED)}[index]; })`);
-      assert.ok(await tab.evaluate(clickByText("main button", button)), `Auf der Seite fehlt der Knopf „${button}“`);
-      await tab.until(`Auf der Seite steht „${shows}“`, `document.querySelector("main").innerText.includes(${JSON.stringify(shows)})`);
-      await tab.settle();
+      await sendFromPage(tab, { button, shows });
       const places = await tab.evaluate(CONTENT_PLACES);
       await check({ ...places, message: places.blocks.find(({ text }) => text.startsWith(shows)), sendButton: places.buttons.find(({ text }) => text === button) });
     } finally {
@@ -398,7 +388,7 @@ function answerTests(currentBrowser) {
 
   for (const { path, button, sending } of [WITHDRAW, UNDO]) {
     test(`Solange am Rechner nach „${button}“ noch keine Antwort da ist, steht „${sending}“ direkt unter dem Knopf`, () =>
-      afterSending({ path, button, answer: new Promise(() => {}), shows: sending }, ({ message, sendButton }) => assertDirectlyBelow(message, sendButton)));
+      afterSending({ path, button, answer: STILL_WAITING, shows: sending }, ({ message, sendButton }) => assertDirectlyBelow(message, sendButton)));
   }
 }
 
