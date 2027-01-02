@@ -3,6 +3,7 @@ import { laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.ts";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
 import { macheSchreibstand } from "./schreibstand.ts";
+import { macheSpeicher } from "./speicher-aufbau.ts";
 import { macheSpeicherSperre } from "./sperre.ts";
 import {
   besitzLage as besitzLageVon,
@@ -10,10 +11,11 @@ import {
 } from "./instanz-besitz.ts";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-export const { schreibvorgaenge, schreibreihe, wache } = macheSchreibstand();
+const schreibstand = macheSchreibstand();
+export const { schreibvorgaenge, schreibreihe, wache } = schreibstand;
 
-async function oeffnePgSpeicher(makePgStore, { runner, direkt }) {
-  const store = makePgStore(runner, { schreibvorgaenge, schreibreihe, wache });
+async function oeffnePgSpeicher({ runner, direkt, config }) {
+  const store = macheSpeicher(runner, { schreibstand, config });
   await direkt(async (startRunner) => {
     await startRunner.withClient(abfragefristAnRolleSetzen);
     await store.init(startRunner);
@@ -25,12 +27,11 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const { makePgStore } = await import("./pg.ts");
   const startSperre = await import("./start-sperre.ts");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);
-  const store = await oeffnePgSpeicher(makePgStore, { runner, direkt });
+  const store = await oeffnePgSpeicher({ runner, direkt, config });
   const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
@@ -125,7 +126,7 @@ export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { imMandantenArbeit, inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
-export { macheDatenbankzustand };
+export { macheDatenbankzustand, macheSchreibstand, macheSpeicher, macheSpeicherSperre };
 
 export { imMandanten } from "./im-mandanten.ts";
 export { beanspruecheJeKunde, faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";

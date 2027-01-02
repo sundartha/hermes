@@ -7,10 +7,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { macheKundendaten } from "../src/kundendaten/eingang.ts";
-import * as pgSpeicher from "../src/store/pg.ts";
+import { config } from "../src/config.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
-import { macheSchreibstand, macheSpeicherSperre } from "../src/store/pg.ts";
-import { besitzLageVon, eigeneKennung, mitSchritten } from "../src/store/eingang.js";
+import { besitzLageVon, eigeneKennung, macheSchreibstand, macheSpeicher, macheSpeicherSperre, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufAnlegen, macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { macheAnrufAnspruch, macheAnrufedaten, macheAnrufende } from "../src/anrufe/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
@@ -235,13 +234,13 @@ export async function testdatenbankAlsRolleOhneSuperuser() {
   return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
-export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
+export { liesUeberAlleKunden } from "../src/db/ueber-alle-kunden.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen } = {}) {
   const schreibstand = macheSchreibstand();
-  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, ...schreibstand });
+  const speicher = macheSpeicher(runner, { ...optionen, schreibstand, config });
   speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
   const leseVerbindung = runner;
@@ -292,7 +291,6 @@ const FASSADE_DATENBANK = "postgres://fassade-testdatenbank.invalid/hermes";
 
 export async function oeffneFassadeAufTestdatenbank() {
   const { pgSpeicherKonfiguration } = await import("./gemeinsam/pg-start-umgebung.js");
-  const { config } = await import("../src/config.ts");
   Object.assign(config.store, pgSpeicherKonfiguration(FASSADE_DATENBANK));
   const db = await neueHermesDatenbank();
   const { poolAufTestdatenbank } = await import("./abrechnung/server-mit-testdatenbank.js");
@@ -488,7 +486,6 @@ export async function starteHermesAufTestdatenbankBisAbbruch(optionen = {}) {
 }
 
 export async function oeffneSpeicherAufGesetzterUmgebung() {
-  const { config } = await import("../src/config.ts");
   if (!config.store.databaseUrl) throw new Error("Speicher ist nicht pg: keine Datenbankadresse gesetzt");
   const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
   const speicher = await import("../src/store/eingang.js");

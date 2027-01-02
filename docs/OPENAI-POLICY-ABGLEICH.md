@@ -215,7 +215,7 @@ nie gemessen.
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
-  Pruefverfahren (`src/store/pg.ts#aufbauen`). Ein Konto mit fremdem Namen im
+  Pruefverfahren (`src/db/migrate.ts#betreiberEintragen`). Ein Konto mit fremdem Namen im
   Login-Profil liesse die KI "im Auftrag von" dieser Person anrufen.
 - Status: `teilweise`. Luecke 10 in Teil C.
 
@@ -921,7 +921,7 @@ src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard") | Freitext
-src/store/pg.ts#aufbauen | UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL
+src/db/migrate.ts#betreiberEintragen | UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL
 src/mcp/mcp-tools.ts#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.ts#pickAgentStatus.number | number: s.agent.number ?? null
 src/mcp/mcp-tools.ts#pickAgentStatus.owner | owner: s.agent.owner ?? null

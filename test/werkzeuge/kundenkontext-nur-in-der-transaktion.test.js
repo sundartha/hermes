@@ -14,7 +14,7 @@ const DATEIEN = [
   "src/anrufe/anrufende-sql.ts",
   "src/billing/anrufkosten-ablage.ts",
   "src/billing/ueber-alle-kunden.ts",
-  "src/store/pg.ts",
+  "src/store/speicher-aufbau.ts",
   "src/billing/nutzung-ablage.ts",
   "src/anrufdaten/anruf-felder.ts",
   "src/db/migrate.ts",

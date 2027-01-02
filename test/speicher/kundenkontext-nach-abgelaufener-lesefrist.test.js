@@ -85,7 +85,8 @@ async function leseMitAbgelaufenerFrist(t, { waehrend, lesen }) {
   );
   await warteBis(t, { quellen: [angehalten.halteliste] }, () => angehalten.zustand.gehalten > 0);
   t.mock.timers.tick(ZUGRIFFSFRIST_MS);
-  const fehler = await ausgang;
+  const ohneAusgang = new Promise((fertig) => setImmediate(fertig, "wartet nach Ablauf der Frist noch auf die Datenbank"));
+  const fehler = await Promise.race([ausgang, ohneAusgang]);
   t.mock.timers.reset();
   angehalten.oeffnen();
   await warteBis(t, { quellen: [pool.rueckgaben] }, () => pool.zustand.rueckgaben > rueckgabenVorher);
@@ -111,6 +112,15 @@ test("kundenkontext: läuft die Frist beim Lesen eines Anrufs mit Lesefrist der 
     lesen: (store, callId) => store.leseCall(callId),
   });
   assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
+  assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
+});
+
+test("antwortet die Datenbank nicht, während ein Kunde seinen Anruf abfragt, lehnt die Abfrage nach der Lesefrist mit dem Fristfehler ab, und der nächste Nutzer der Verbindung sieht weder den Kontext noch die offene Transaktion des Kunden", async (t) => {
+  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, {
+    waehrend: KONTEXT_IN_DER_TRANSAKTION,
+    lesen: (store, callId) => store.imArbeitsschritt({ tenantId: KUNDE_A, callId }, () => store.leseCall(callId)),
+  });
+  assert.ok(fehler instanceof Error && fehler.frist === true, `die Abfrage lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
   assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
 });
 

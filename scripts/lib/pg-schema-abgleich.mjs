@@ -3,9 +3,9 @@ import { macheAnrufende } from "../../src/anrufe/eingang.ts";
 import { anrufZaehlen, macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
 import { machePosteingangsdaten } from "../../src/posteingang/eingang.ts";
-import { macheSchreibstand, makePgStore } from "../../src/store/pg.ts";
+import { config } from "../../src/config.ts";
 import { migrate } from "../../src/db/migrate.ts";
-import { createPgPoolRunner } from "../../src/store/eingang.js";
+import { createPgPoolRunner, macheSchreibstand, macheSpeicher } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { legeDatenbankAn, lokaleDatenbank } from "../ausfallproben/datenbank.mjs";
 
@@ -83,7 +83,7 @@ function schemaCheck(expected) {
 
 export async function openPgStoreWithoutMigration(runner, expected) {
   const schreibstand = macheSchreibstand();
-  const store = makePgStore(runner, { ...schreibstand, prepareSchema: schemaCheck(expected) });
+  const store = macheSpeicher(runner, { schreibstand, config, prepareSchema: schemaCheck(expected) });
   await store.init();
   const { nachLaufendenSchreibern } = store;
   const verbindungen = { lesend: runner, schreibend: schreibstand.schreibvorgaenge.laeufer(runner), nachLaufendenSchreibern };
