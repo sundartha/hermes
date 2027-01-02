@@ -2,7 +2,7 @@ import {
   ANRUF_AKTIV,
   type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
-import { omitKeys, jetztDatum } from "../utils/eingang.ts";
+import { omitKeys } from "../utils/eingang.ts";
 
 export type AnrufSicht = Partial<GespeicherterAnruf>;
 
@@ -34,11 +34,4 @@ export function publicCall(call: AnrufSicht): Record<string, unknown> {
   if (call.status !== ANRUF_AKTIV && "transcript" in sicht) sicht["transcript"] = [];
   const stimmenAnzahl = call.elDetectorCounts?.stimmenAnzahl;
   return Number.isInteger(stimmenAnzahl) ? { ...sicht, stimmenAnzahl } : sicht;
-}
-
-export async function upcomingCalendar(
-  store: { getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]> },
-  tenantId: string,
-): Promise<{ end: string }[]> {
-  return (await store.getCalendar(tenantId)).filter((event) => event.end >= jetztDatum().toISOString());
 }

@@ -9,8 +9,7 @@ import {
   type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { newIdImZustand as newId } from "../store/eingang.js";
-import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
+import { jetztDatum, newId, ok, type Ergebnis } from "../utils/eingang.ts";
 import { ersatzEntscheidung, type ErsatzLage } from "./ersatz-regeln.ts";
 import { zeileZuNummer } from "./nummern-lesen.ts";
 import { SPERRE_SQL, SPUR_SQL } from "./nummern-schreiben.ts";

@@ -10,8 +10,7 @@ import {
   USAGE_CORRUPT_REASON,
   USAGE_EVENT_KIND,
 } from "../begriffe/eingang.ts";
-import { jetztDatum, yearMonthKey } from "../utils/eingang.ts";
-import { newIdImZustand } from "../store/eingang.js";
+import { jetztDatum, newId, yearMonthKey } from "../utils/eingang.ts";
 import type { Nutzungsereignis } from "./nutzungsereignis-ablage.ts";
 
 interface Eingabetokens {
@@ -74,7 +73,7 @@ export function baueUsageEvent({
 }: NeuesEreignis): Nutzungsereignis {
   if (!Object.values<string>(USAGE_EVENT_KIND).includes(kind)) throw new Error(`recordUsageEvent: unbekanntes kind '${kind}'`);
   return {
-    id: id ?? newIdImZustand("ue"),
+    id: id ?? newId("ue"),
     tenantId,
     callId,
     numberId,

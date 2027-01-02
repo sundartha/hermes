@@ -6,8 +6,6 @@ import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { mitZeitgrenze } from "./zeitgrenze.ts";
 
-import { newId } from "./zustand/grundlagen.ts";
-
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_LEVEL,
@@ -21,8 +19,6 @@ import type { Skriptlaeufer } from "./pg-runner.ts";
 import type { Schreibreihe } from "./schreibreihe.ts";
 import type { Schreibvorgaenge } from "./schreibvorgaenge.ts";
 import type { WacheRegister } from "./wache-register.ts";
-
-import { macheKalenderSql } from "./kalender-sql.ts";
 
 type Schemavorbereitung = (client: Skriptverbindung, tenantId: string) => Promise<void>;
 
@@ -44,8 +40,6 @@ interface PgStore {
   init: (startRunner?: Skriptlaeufer) => Promise<void>;
   schreibvorgaengeAbwarten: Schreibvorgaenge["abwarten"];
   imArbeitsschritt: Arbeitsschritt;
-  getCalendar: ReturnType<typeof macheKalenderSql>["liste"];
-  newId: typeof newId;
   nachLaufendenSchreibern: ReturnType<typeof macheNachLaufendenSchreibern>;
 }
 
@@ -80,10 +74,6 @@ export function makePgStore(
     init,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
-
-    getCalendar: macheKalenderSql({ runner }).liste,
-
-    newId,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
   };
 }

@@ -21,8 +21,8 @@ import {
   type Stammdatenergaenzung,
   type Verbindung,
 } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen, newIdImZustand as newId } from "../store/eingang.js";
-import { fehler, fehlerText, jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
+import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../store/eingang.js";
+import { fehler, fehlerText, jetztDatum, newId, ok, type Ergebnis } from "../utils/eingang.ts";
 import { zeileZuNummer } from "./nummern-lesen.ts";
 import { startnummer } from "./nummernkauf-regeln.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege.ts";
