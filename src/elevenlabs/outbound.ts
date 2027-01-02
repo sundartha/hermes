@@ -45,8 +45,9 @@ import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
-type Auftrag = Pick<GespeicherterAnruf, "costProfile"> &
-  Partial<Pick<GespeicherterAnruf, "to" | "goal" | "constraints" | "context" | "briefing" | "mandate" | "consults" | "elBoundAt" | "calleeIsOwner">>;
+type Auftrag = Partial<
+  Pick<GespeicherterAnruf, "to" | "goal" | "constraints" | "context" | "briefing" | "mandate" | "consults" | "elBoundAt" | "calleeIsOwner">
+>;
 
 type Anruf = Pick<
   GespeicherterAnruf,
@@ -80,6 +81,7 @@ interface Werkzeugtore {
 
 interface Variablenquelle extends Werkzeugtore {
   call: Auftrag;
+  agentBegruesst: boolean;
   owner: string;
   begruessung: Begruessung;
   openingLine: string;
@@ -116,7 +118,7 @@ type Variablen = Record<
 >;
 
 interface Inhaltsanfrage extends Werkzeugtore {
-  call: Auftrag & Pick<GespeicherterAnruf, "maxDurationS">;
+  call: Auftrag & Pick<GespeicherterAnruf, "costProfile" | "maxDurationS">;
   openingLine: string;
   ownerName: string;
   firstName: string;
@@ -210,6 +212,7 @@ const ohneRechercheTor = () => false;
 
 export function dynamicVariables({
   call,
+  agentBegruesst,
   owner,
   begruessung,
   openingLine,
@@ -225,7 +228,7 @@ export function dynamicVariables({
   const gesagt = eroeffnungGesagt || eroeffnung;
   return {
     eroeffnung_gesagt: gesagt,
-    begruessung_hinweis: begruessungHinweis({ umgebung: environment, agentBegruesst: elevenLabsWaehlt(call), gesagt }),
+    begruessung_hinweis: begruessungHinweis({ umgebung: environment, agentBegruesst, gesagt }),
     consult_available: werkzeugTor(consultAllowed),
     lookup_available: werkzeugTor(lookupAllowed),
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
@@ -296,6 +299,7 @@ function initiationContent({
     dynamic_variables: {
       ...dynamicVariables({
         call,
+        agentBegruesst: elevenLabsWaehlt(call),
         owner,
         begruessung,
         openingLine,
