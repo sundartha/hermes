@@ -18,9 +18,9 @@ export function umhuelleSdkHandler<Schema extends AnyObjectSchema, Antwort exten
   { methode, schema, umhuelle }: Umhuellung<Schema, Antwort>,
 ): void {
   const registriert = z
-    .custom<Map<string, Handler<SchemaOutput<Schema>, Antwort>> | undefined>()
+    .custom<Map<string, Handler<SchemaOutput<Schema>, Antwort>>>()
     .parse(Reflect.get(server, "_requestHandlers"));
-  const original = registriert?.get(methode);
+  const original = registriert.get(methode);
   if (!original) throw new Error(`MCP-SDK-Naht verloren: kein ${methode}-Handler zum Umhüllen`);
   server.setRequestHandler(schema, umhuelle(original));
 }
