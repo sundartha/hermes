@@ -129,8 +129,8 @@ const hasChannelLimit = (text: unknown): boolean => typeof text === "string" && 
 const detailOf = (source: string, code: Zahlenwert, carrier?: Zahlenwert): string => [source, code, carrier].filter(Boolean).join("-");
 const reasonOf = (base: string, detail: string): string => `${base}${DETAIL_SEPARATOR}${detail}`;
 
-function statusNumber(value: Zahlenwert, max: number): number | null {
-  const zahl = typeof value === "number" ? value : Number.parseInt(value ?? "", 10);
+function statusNumber(value: unknown, max: number): number | null {
+  const zahl = typeof value === "number" ? value : Number.parseInt(typeof value === "string" ? value : "", 10);
   return Number.isInteger(zahl) && zahl >= HTTP_BAD_REQUEST && zahl <= max ? zahl : null;
 }
 
@@ -154,13 +154,15 @@ export function elevenLabsAuftragGrund({ status, success }: { status: Zahlenwert
   return startRejectionReason(status);
 }
 
-export function providerErrorReason(error: { reason?: unknown; code?: Zahlenwert } | null | undefined): string | null {
+export function providerErrorReason(error: unknown): string | null {
   if (!error || typeof error !== "object") return null;
-  const reason = typeof error.reason === "string" ? error.reason : "";
+  const gemeldet: unknown = Reflect.get(error, "reason");
+  const code: unknown = Reflect.get(error, "code");
+  const reason = typeof gemeldet === "string" ? gemeldet : "";
   const sip = statusNumber(SIP_STATUS_IN_REASON.exec(reason)?.[1], SIP_STATUS_MAX);
   const carrier = CARRIER_CODE_IN_REASON.exec(reason)?.[0] ?? null;
   if (sip === null)
-    return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_PROVIDER, statusNumber(error.code, HTTP_STATUS_MAX)));
+    return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_PROVIDER, statusNumber(code, HTTP_STATUS_MAX)));
   return reasonOf(sipBase(sip, hasChannelLimit(reason)), detailOf(SOURCE_INVITE, sip, carrier));
 }
 

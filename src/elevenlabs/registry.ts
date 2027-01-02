@@ -8,7 +8,7 @@ import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
 import { anrufSprechtextHatKlammer } from "./sprechtext.ts";
 import type * as Sprachdienste from "./sprachdienste.ts";
 
-export type { ConvaiKonto } from "./convai.ts";
+export type { ConvaiGespraech, ConvaiKonto } from "./convai.ts";
 export { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
 export type { AnrufBeauftragung } from "./anruf-beauftragen.ts";
 export { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";

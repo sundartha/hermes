@@ -1,3 +1,4 @@
+import type { ConvaiGespraech } from "../elevenlabs/registry.ts";
 import { ANRUF_AKTIV, AUSWERTUNG, fertigesAnbieterErgebnis, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 
 interface Anruf extends Pick<GespeicherterAnruf, "id" | "tenantId" | "endedAt"> {
@@ -8,11 +9,7 @@ interface Anruf extends Pick<GespeicherterAnruf, "id" | "tenantId" | "endedAt"> 
 
 type Lage = Pick<Anruf, "status" | "auswertung" | "gespraechGesichert">;
 
-export interface GemeldetesGespraech {
-  conversation_id: string;
-  status?: unknown;
-  metadata?: unknown;
-}
+export type GemeldetesGespraech = Pick<ConvaiGespraech, "status" | "metadata"> & { conversation_id: string };
 
 interface Wege {
   store: { anrufZumGespraech: (conversationId: string) => Promise<Anruf | null> };

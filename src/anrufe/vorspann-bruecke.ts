@@ -45,7 +45,7 @@ interface EreignisAuftrag extends BrueckenAuftrag {
 }
 
 interface WiedergabeEndeAuftrag extends EreignisAuftrag {
-  ereignis: { wiedergabeStatus?: string | null };
+  ereignis: { wiedergabeStatus?: string | number | null };
 }
 
 export interface VorspannBruecke {
@@ -54,14 +54,18 @@ export interface VorspannBruecke {
 }
 
 
+interface Tonablage {
+  release: (token: string) => unknown;
+}
+
 interface BrueckenAbhaengigkeiten {
   voiceControl: (provider: string | null) => Steuerung;
   store: {
-    leseCall: (callId: string) => Promise<Anruf>;
+    leseCall: (callId: string) => Promise<Anruf | null>;
     recordBridgedAt: (callId: string, zeitpunkt: string) => Promise<unknown>;
     addTranscript: (callId: string, rolle: string, text: string | undefined) => Promise<unknown>;
   };
-  ttsStore: { release: (token: string | undefined) => unknown };
+  ttsStore: Tonablage;
   vorspannZustand: {
     beanspruecheMarke: (anfrage: { tenantId: string; callId: string; marke: string | undefined; ms: number }) => Promise<Record<string, number> | null | undefined>;
   };
@@ -87,6 +91,10 @@ export const standNachObjekt = (stand: Stand): Record<string, number> => Object.
 export const standAusObjekt = (objekt: Record<string, number>): Stand => new Map(Object.entries(objekt).map(([name, ms]) => [STAND[name], ms]));
 
 export const elBeinVon = (call: Pick<Bezug, "elCallControlId">, zustand: VorspannZustand): Bein => call.elCallControlId ?? zustand.elBeinId;
+
+export const gibTonFrei = (ttsStore: Tonablage, { token }: Pick<VorspannZustand, "token">): void => {
+  if (token) ttsStore.release(token);
+};
 
 const standName = (marke: symbol): string | undefined => nameDerMarke(marke);
 
@@ -130,6 +138,10 @@ export function makeVorspannBruecke({
     return Boolean(stand);
   }
 
+  async function elBeinFuerBruecke({ call, zustand }: BrueckenAuftrag): Promise<Bein> {
+    return elBeinVon(call, zustand) ?? (await store.leseCall(call.id))?.elCallControlId;
+  }
+
   async function bruecke({ call, zustand, meldeErledigt }: EreignisAuftrag): Promise<void> {
     const { stand } = zustand;
     if (!stand.has(STAND.WIEDERGABE) || !stand.has(STAND.EL_BEIN) || stand.has(STAND.BRUECKE) || stand.has(STAND.ABGEBROCHEN)) return;
@@ -138,7 +150,7 @@ export function makeVorspannBruecke({
     meldeErledigt?.(true);
     const steuerung = voiceControl(call.provider);
     try {
-      await steuerung.bridge(zustand.calleeId, { zielId: elBeinVon(call, zustand) ?? (await store.leseCall(call.id)).elCallControlId });
+      await steuerung.bridge(zustand.calleeId, { zielId: await elBeinFuerBruecke({ call, zustand }) });
     } catch (fehler) {
       logFehler("bruecke", call.id, fehler);
       await vermerkeElFehler(call);
@@ -156,7 +168,7 @@ export function makeVorspannBruecke({
   }
 
   async function beiWiedergabeEnde({ call, zustand, ereignis, meldeErledigt }: WiedergabeEndeAuftrag): Promise<void> {
-    ttsStore.release(zustand.token);
+    gibTonFrei(ttsStore, zustand);
     if (zustand.stand.has(STAND.ABGEBROCHEN)) return;
     if (ereignis.wiedergabeStatus !== WIEDERGABE_VOLLSTAENDIG) {
       meldeErledigt?.(true);
