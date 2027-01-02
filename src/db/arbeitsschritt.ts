@@ -21,15 +21,15 @@ export interface Verbindung {
 
 export type Verwerfen = (fehler: unknown) => void;
 
-interface Schritt extends OffenerSchritt {
-  verbindung: Verbindung;
+interface Schritt<Art extends Verbindung> extends OffenerSchritt {
+  verbindung: Art;
   verwerfen: Verwerfen;
   gescheitert: { fehler: unknown } | null;
 }
 
-interface Ebene {
-  schritt: Schritt;
-  darueber: Ebene | null;
+interface Ebene<Art extends Verbindung> {
+  schritt: Schritt<Art>;
+  darueber: Ebene<Art> | null;
   beendet: boolean;
   einreihen: <Ergebnis>(arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
   beenden: () => Promise<void>;
@@ -46,14 +46,14 @@ interface Zugang {
   oeffnen?: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
 }
 
-interface Laeufer {
-  withClient: <Ergebnis>(arbeit: (client: Verbindung, verwerfen: Verwerfen) => Promise<Ergebnis>) => Promise<Ergebnis>;
+interface Laeufer<Art extends Verbindung> {
+  withClient: <Ergebnis>(arbeit: (client: Art, verwerfen: Verwerfen) => Promise<Ergebnis>) => Promise<Ergebnis>;
 }
 
-function neueEbene(schritt: Schritt, darueber: Ebene | null): Ebene {
+function neueEbene<Art extends Verbindung>(schritt: Schritt<Art>, darueber: Ebene<Art> | null): Ebene<Art> {
   const hintereinander = makeChainMutex();
   let unfertig = 0;
-  const ebene: Ebene = {
+  const ebene: Ebene<Art> = {
     schritt,
     darueber,
     beendet: false,
@@ -76,7 +76,7 @@ function neueEbene(schritt: Schritt, darueber: Ebene | null): Ebene {
   return ebene;
 }
 
-function naechsteOffene(ebene: Ebene | null | undefined): Ebene | null {
+function naechsteOffene<Art extends Verbindung>(ebene: Ebene<Art> | null | undefined): Ebene<Art> | null {
   let offen = ebene ?? null;
   while (offen?.beendet) offen = offen.darueber;
   return offen;
@@ -95,17 +95,17 @@ export function verbindungVerwerfen(client: Verbindung, fehler: unknown): void {
   client[ZUGANG]?.verwerfen(fehler);
 }
 
-export function mitSchritten(runner: Laeufer): Laeufer {
-  const laufend = new AsyncLocalStorage<Ebene>();
+export function mitSchritten<Art extends Verbindung>(runner: Laeufer<Art>): Laeufer<Art> {
+  const laufend = new AsyncLocalStorage<Ebene<Art>>();
 
-  function aktuelleEbene(ebene: Ebene): Ebene {
+  function aktuelleEbene(ebene: Ebene<Art>): Ebene<Art> {
     const aufrufer = naechsteOffene(laufend.getStore());
     const offen = aufrufer?.schritt === ebene.schritt ? aufrufer : naechsteOffene(ebene);
     if (!offen) throw new Error(BEENDET);
     return offen;
   }
 
-  async function ausfuehren<Ergebnis>(ebene: Ebene, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
+  async function ausfuehren<Ergebnis>(ebene: Ebene<Art>, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
     const { schritt } = ebene;
     const lauf = laufend.run(ebene, async () => arbeit());
     await lauf.catch((fehler: unknown) => {
@@ -116,20 +116,21 @@ export function mitSchritten(runner: Laeufer): Laeufer {
     return lauf;
   }
 
-  async function anschliessen<Ergebnis>(ebene: Ebene, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
+  async function anschliessen<Ergebnis>(ebene: Ebene<Art>, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
     const darueber = aktuelleEbene(ebene);
     return darueber.einreihen(() => ausfuehren(neueEbene(darueber.schritt, darueber), arbeit));
   }
 
-  async function abfragen(ebene: Ebene, sql: string, werte?: unknown[]): Promise<Antwort> {
+  async function abfragen(ebene: Ebene<Art>, sql: string, werte?: unknown[]): Promise<Antwort> {
     return aktuelleEbene(ebene).einreihen(() => ebene.schritt.verbindung.query(sql, werte));
   }
 
-  function sichtImSchritt(ebene: Ebene): Verbindung {
+  function sichtImSchritt(ebene: Ebene<Art>): Art {
     const { schritt } = ebene;
     let angeschlosseneAufrufe = 0;
     return {
-      async query(sql, werte) {
+      ...schritt.verbindung,
+      async query(sql: string, werte?: unknown[]) {
         if (angeschlosseneAufrufe === 0) {
           const fehler = new Error(OHNE_HILFE);
           schritt.gescheitert ??= { fehler };
@@ -155,11 +156,11 @@ export function mitSchritten(runner: Laeufer): Laeufer {
     };
   }
 
-  function sichtMitEigenemSchritt(verbindung: Verbindung, verwerfen: Verwerfen): Verbindung {
-    let eigene: Ebene | null = null;
+  function sichtMitEigenemSchritt(verbindung: Art, verwerfen: Verwerfen): Art {
+    let eigene: Ebene<Art> | null = null;
     return {
       ...verbindung,
-      query: (sql, werte) => (eigene ? abfragen(eigene, sql, werte) : verbindung.query(sql, werte)),
+      query: (sql: string, werte?: unknown[]) => (eigene ? abfragen(eigene, sql, werte) : verbindung.query(sql, werte)),
       [ZUGANG]: {
         verwerfen,
         get offen(): Offen | null {

@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { startFrist } from "../utils/eingang.ts";
+import { fehlerText, startFrist } from "../utils/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
@@ -65,7 +65,7 @@ function macheArbeitsschritt({ runner, schreibreihe }) {
       const imSchritt = (client) => imMandantenArbeit(client, { tenantId, fristMs: lesefristMs() }, () => arbeit());
       return await mitZeitgrenze(runner, { arbeit: imSchritt, nurFrist: true });
     } catch (err) {
-      console.error("[pg] Arbeitsschritt zu einem Anruf fehlgeschlagen:", err.message);
+      console.error("[pg] Arbeitsschritt zu einem Anruf fehlgeschlagen:", fehlerText(err));
       throw err;
     }
   }
@@ -74,7 +74,7 @@ function macheArbeitsschritt({ runner, schreibreihe }) {
 }
 
 async function betreiberAnmeldungEintragen(client) {
-  const anmeldung = config.auth.ownerIdpSubject?.trim();
+  const anmeldung = config.auth.ownerIdpSubject.trim();
   if (!anmeldung) return;
   await client.query(`UPDATE tenant SET idp_subject = $2 WHERE id = $1 AND COALESCE(idp_subject, '') = ''`, [
     BOOTSTRAP_TENANT_ID,

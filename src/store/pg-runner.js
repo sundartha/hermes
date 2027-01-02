@@ -9,7 +9,9 @@ const sichtAuf = (client) => ({
 export async function createPgPoolRunner(connectionString, { name = "haupt", ...ueberschreibungen } = {}) {
   const pg = (await import("pg")).default;
   const pool = new pg.Pool(hauptPoolOptionen(connectionString, ueberschreibungen));
-  pool.on("error", (err) => console.error(poolFehlerZeile(name, err)));
+  pool.on("error", (err) => {
+    console.error(poolFehlerZeile(name, err));
+  });
   ueberwacheClients(pool, name);
   const runner = mitSchritten({
     async withClient(fn) {
@@ -17,7 +19,7 @@ export async function createPgPoolRunner(connectionString, { name = "haupt", ...
       let verworfen;
       try {
         return await fn(sichtAuf(client), (fehler) => {
-          verworfen = fehler;
+          verworfen = fehler instanceof Error ? fehler : true;
         });
       } finally {
         client.release(verworfen);

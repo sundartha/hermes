@@ -1,9 +1,11 @@
+import { z } from "zod";
+
 import {
   LEBENSZEICHEN_FRIST_S,
   LEBENSZEICHEN_LOESCHALTER_MIN,
   LEBENSZEICHEN_TAKT_MS,
 } from "../begriffe/eingang.ts";
-import { loescheTakt, stelleTakt } from "../utils/eingang.ts";
+import { fehlerText, loescheTakt, stelleTakt } from "../utils/eingang.ts";
 
 const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())
@@ -14,12 +16,14 @@ export const LEBENDE_SQL = `
 const AUFRAEUMEN_SQL = `
   DELETE FROM instanz_lebenszeichen WHERE gemeldet_um < now() - make_interval(mins => $1)`;
 
+const LEBENDE = z.array(z.object({ kennung: z.string() }));
+
 export async function besitzLage(runner, kennung) {
   try {
     const { rows } = await runner.withClient((client) => client.query(LEBENDE_SQL, [LEBENSZEICHEN_FRIST_S]));
-    return { eigene: kennung, lebende: rows.map((zeile) => zeile.kennung) };
+    return { eigene: kennung, lebende: LEBENDE.parse(rows).map((zeile) => zeile.kennung) };
   } catch (fehler) {
-    console.error("[instanz] Lebenszeichen nicht lesbar:", fehler.message);
+    console.error("[instanz] Lebenszeichen nicht lesbar:", fehlerText(fehler));
     return { eigene: kennung, lebende: null };
   }
 }
@@ -39,8 +43,8 @@ function ohneUeberlappung() {
   };
 }
 
-export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {} } = {}) {
-  let timer = null;
+export function makeInstanzTakt(runner, { kennung, nachMeldung = () => Promise.resolve() }) {
+  let timer;
   let meldeLauf = Promise.resolve();
   const uebernahme = ohneUeberlappung();
 
@@ -51,14 +55,14 @@ export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {} 
         await client.query(AUFRAEUMEN_SQL, [LEBENSZEICHEN_LOESCHALTER_MIN]);
       });
     } catch (fehler) {
-      console.error("[instanz] Lebenszeichen nicht geschrieben:", fehler.message);
+      console.error("[instanz] Lebenszeichen nicht geschrieben:", fehlerText(fehler));
     }
   };
   const uebernehmen = async () => {
     try {
       await nachMeldung();
     } catch (fehler) {
-      console.error("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen:", fehler.message);
+      console.error("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen:", fehlerText(fehler));
     }
   };
   const takt = () => {
@@ -82,7 +86,7 @@ export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {} 
       try {
         await runner.withClient((client) => client.query(ABMELDEN_SQL, [kennung]));
       } catch (fehler) {
-        console.error("[instanz] Abmelden fehlgeschlagen:", fehler.message);
+        console.error("[instanz] Abmelden fehlgeschlagen:", fehlerText(fehler));
       }
     },
   };

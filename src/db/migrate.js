@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import path from "path";
-import { fileURLToPath } from "url";
+import { z } from "zod";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
@@ -8,16 +7,13 @@ import {
   periodStartFromEnd,
 } from "../begriffe/eingang.ts";
 import { DEFAULT_GREETING } from "../i18n/eingang.ts";
-import { MS_PER_SECOND, POOL_GRENZEN, jetztDatum, jetztMs, schlafe } from "../utils/eingang.ts";
+import { MS_PER_SECOND, POOL_GRENZEN, fehlerText, jetztDatum, jetztMs, schlafe } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
-import { migrationenLesen } from "./migrationen-lesen.ts";
+import { MIGRATIONSORDNER, migrationenLesen } from "./migrationen-lesen.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
-
-const MIGRATIONSORDNER = path.join(__dirname, "migrations");
 
 const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;
@@ -26,10 +22,15 @@ const UNGUELTIGER_INDEX_SQL = `SELECT 1 FROM pg_class c JOIN pg_index x ON x.ind
 const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout";
 const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
 
+const FRISTEN = z.object({ rows: z.tuple([z.object({ statement_timeout: z.string(), lock_timeout: z.string() })]) });
+const EINGETRAGENE = z.array(z.object({ version: z.coerce.number(), name: z.string(), checksum: z.string() }));
+const KUNDEN_OHNE_BEGINN = z.array(z.object({ id: z.string(), end_sec: z.coerce.number() }));
+const NUMMERN_OHNE_LAND = z.array(z.object({ id: z.string(), tenant_id: z.string(), e164: z.string().nullable() }));
+const MIGRATIONSSPERRE = z.object({ rows: z.tuple([z.object({ got: z.boolean() })]) });
+
 async function ungueltigenIndexEntfernen(db, anweisung) {
-  const treffer = INDEX_ANWEISUNG.exec(anweisung);
-  if (!treffer) return;
-  const name = treffer[1];
+  const name = INDEX_ANWEISUNG.exec(anweisung)?.[1];
+  if (!name) return;
   const { rows } = await db.query(UNGUELTIGER_INDEX_SQL, [name]);
   if (rows.length > 0) await db.query(`DROP INDEX CONCURRENTLY IF EXISTS "${name}"`);
 }
@@ -37,14 +38,14 @@ async function ungueltigenIndexEntfernen(db, anweisung) {
 async function runWithoutTransaction(db, entry) {
   const zeilen = entry.read().split("\n");
   const anweisungen = zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile !== "");
-  const { rows } = await db.query(FRISTEN_LESEN_SQL);
+  const [fristen] = FRISTEN.parse(await db.query(FRISTEN_LESEN_SQL)).rows;
   try {
     for (const anweisung of anweisungen) {
       await ungueltigenIndexEntfernen(db, anweisung);
       await db.query(anweisung);
     }
   } finally {
-    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
+    await db.query(FRISTEN_SETZEN_SQL, [fristen.statement_timeout, fristen.lock_timeout]);
   }
 }
 
@@ -94,7 +95,7 @@ async function versionsTableExists(db) {
 function assertRecordedMatchFiles(rows, eintraege) {
   const nachVersion = new Map(eintraege.map((entry) => [entry.version, entry]));
   for (const row of rows) {
-    const entry = nachVersion.get(Number(row.version));
+    const entry = nachVersion.get(row.version);
     if (!entry) {
       console.log(`[migrate] Eintrag ohne Datei in schema_migrations: ${row.name}`);
       continue;
@@ -117,7 +118,7 @@ async function applyOneWithoutTransaction(db, entry) {
   try {
     await runWithoutTransaction(db, entry);
   } catch (err) {
-    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${err.message}`, { cause: err });
+    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${fehlerText(err)}`, { cause: err });
   }
   await recordMigration(db, entry);
 }
@@ -131,14 +132,15 @@ async function applyOne(db, entry) {
     await db.query("COMMIT");
   } catch (err) {
     await db.query("ROLLBACK");
-    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${err.message}`, { cause: err });
+    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${fehlerText(err)}`, { cause: err });
   }
 }
 
 async function applyPendingMigrations(db, eintraege) {
   const { rows } = await db.query("SELECT version, name, checksum FROM schema_migrations");
-  assertRecordedMatchFiles(rows, eintraege);
-  const done = new Set(rows.map((row) => Number(row.version)));
+  const eingetragene = EINGETRAGENE.parse(rows);
+  assertRecordedMatchFiles(eingetragene, eintraege);
+  const done = new Set(eingetragene.map((row) => row.version));
   if (done.size === 0) await wiederholungVorbereiten(db);
   for (const entry of eintraege) {
     if (!done.has(entry.version)) await applyOne(db, entry);
@@ -158,7 +160,7 @@ async function applyFirstRun(db, entries) {
   } catch (err) {
     await db.query("ROLLBACK");
     const names = entries.map((entry) => entry.name).join(MIGRATIONSNAMEN_TRENNER);
-    throw new Error(`Migration fehlgeschlagen (${names}): ${err.message}`, { cause: err });
+    throw new Error(`Migration fehlgeschlagen (${names}): ${fehlerText(err)}`, { cause: err });
   }
 }
 
@@ -175,15 +177,13 @@ function periodStartSecFromEnd(endSec) {
 }
 
 async function backfillPeriodStart(db) {
-  const rows = (
-    await db.query(
-      `SELECT id, stripe_current_period_end AS end_sec FROM tenant
+  const { rows } = await db.query(
+    `SELECT id, stripe_current_period_end AS end_sec FROM tenant
         WHERE stripe_current_period_start IS NULL AND stripe_current_period_end IS NOT NULL`,
-    )
-  ).rows;
-  for (const zeile of rows) {
+  );
+  for (const zeile of KUNDEN_OHNE_BEGINN.parse(rows)) {
     await db.query(`UPDATE tenant SET stripe_current_period_start = $1 WHERE id = $2`, [
-      periodStartSecFromEnd(Number(zeile.end_sec)),
+      periodStartSecFromEnd(zeile.end_sec),
       zeile.id,
     ]);
   }
@@ -196,7 +196,7 @@ export async function backfillAccountEmailCase(db) {
 async function backfillNumberGeo(db) {
   const { rows } = await db.query(`SELECT id, tenant_id, e164 FROM nummern_aller_mandanten() WHERE country IS NULL`);
   let written = 0;
-  for (const row of rows) {
+  for (const row of NUMMERN_OHNE_LAND.parse(rows)) {
     const country = countryForE164(row.e164);
     if (!country) continue;
     await imMandantenArbeit(db, { tenantId: row.tenant_id }, () =>
@@ -204,7 +204,7 @@ async function backfillNumberGeo(db) {
     );
     written++;
   }
-  if (written) console.log(`[migrate] number geo backfill: ${written} Zeile(n) geheilt`);
+  if (written) console.log(`[migrate] number geo backfill: ${String(written)} Zeile(n) geheilt`);
 }
 
 const MINUTES_PER_HOUR = 60;
@@ -255,7 +255,7 @@ export async function seedDefaults(db, tenantId) {
     [tenantId],
   );
 
-  const s = defaultSettings();
+  const einstellungen = defaultSettings();
   await db.query(
     `INSERT INTO settings
        (tenant_id, agent_name, greeting, allow_calendar, allow_booking,
@@ -265,16 +265,16 @@ export async function seedDefaults(db, tenantId) {
      ON CONFLICT (tenant_id) DO NOTHING`,
     [
       tenantId,
-      s.agentName,
-      s.greeting,
-      s.allowCalendar,
-      s.allowBooking,
-      s.allowSummaries,
-      s.allowPersonalData,
-      s.allowBankData,
-      s.smsSummaryOptIn,
-      s.allowResearch ?? false,
-      s.allowCallMemory ?? false,
+      einstellungen.agentName,
+      einstellungen.greeting,
+      einstellungen.allowCalendar,
+      einstellungen.allowBooking,
+      einstellungen.allowSummaries,
+      einstellungen.allowPersonalData,
+      einstellungen.allowBankData,
+      einstellungen.smsSummaryOptIn,
+      einstellungen.allowResearch,
+      einstellungen.allowCallMemory,
     ],
   );
 
@@ -306,8 +306,8 @@ const MIGRATION_LOCK_KEY = [MIGRATION_LOCK_CLASS, MIGRATION_LOCK_OBJECT];
 const MIGRATION_LOCK_RETRY_MS = 500;
 
 async function tryMigrationLock(db) {
-  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
-  return rows[0].got;
+  const [sperre] = MIGRATIONSSPERRE.parse(await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY)).rows;
+  return sperre.got;
 }
 
 async function acquireMigrationLock(db) {

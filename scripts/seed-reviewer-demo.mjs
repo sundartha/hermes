@@ -90,7 +90,7 @@ function seedEndedAtIso() {
 async function openStore({ databaseUrl }) {
   const { expectedSchemaColumns, openPgStoreWithoutMigration } =
     await import("./lib/pg-schema-abgleich.mjs");
-  const { createPgPoolRunner } = await import("../src/store/pg-runner.js");
+  const { createPgPoolRunner } = await import("../src/store/eingang.js");
   const { runner, close } = await createPgPoolRunner(databaseUrl);
   try {
     const expected = await expectedSchemaColumns(env.HERMES_TEST_POSTGRES_URL);

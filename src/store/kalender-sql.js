@@ -1,7 +1,12 @@
+import { z } from "zod";
+
+import { fehlerText } from "../utils/eingang.ts";
 import { imMandanten } from "./im-mandanten.ts";
 
 const FEHLER = "[pg] kalender fehlgeschlagen:";
 const LESEN_SQL = `SELECT id, title, starts_at, ends_at FROM calendar_event WHERE tenant_id = $1 ORDER BY seq ASC`;
+
+const TERMINE = z.array(z.object({ id: z.string(), title: z.string(), starts_at: z.string(), ends_at: z.string() }));
 
 function zeileZuTermin(zeile) {
   return { id: zeile.id, title: zeile.title, start: zeile.starts_at, end: zeile.ends_at };
@@ -14,9 +19,9 @@ export function macheKalenderSql({ runner, protokoll = console }) {
     async liste(tenantId) {
       try {
         const zeilen = await runner.withClient((client) => imMandanten(client, tenantId, [LESEN_SQL, [tenantId]]));
-        return nachBeginn(zeilen.map(zeileZuTermin));
+        return nachBeginn(TERMINE.parse(zeilen).map(zeileZuTermin));
       } catch (fehler) {
-        protokoll.error(FEHLER, fehler.message);
+        protokoll.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
     },
