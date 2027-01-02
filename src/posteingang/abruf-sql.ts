@@ -6,7 +6,7 @@ import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import type { Aufgabenablage } from "./aufgaben-sql.ts";
 
-const GELESEN = z.array(z.object({ id: z.string().nullable(), offen_anzahl: z.number() }).passthrough());
+const GELESEN = z.array(z.object({ offen_anzahl: z.number() }).passthrough());
 
 type Laeufer = typeof leseVerbindung;
 type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
@@ -36,8 +36,8 @@ export interface PosteingangAbruf {
 const OFFEN_BEDINGUNG = `tenant_id = $1 AND inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)`;
 const OFFENE_ZULETZT = `(NOT $2 AND auswertung IS NOT DISTINCT FROM '${AUSWERTUNG.OFFEN}')`;
 const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY ${OFFENE_ZULETZT}, started_at COLLATE "C", seq LIMIT $3)
-  SELECT wahl.*, (SELECT count(*)::int FROM call WHERE ${OFFEN_BEDINGUNG}) AS offen_anzahl
-  FROM (SELECT 1) AS anker LEFT JOIN wahl ON true ORDER BY ${OFFENE_ZULETZT}, wahl.started_at COLLATE "C", wahl.seq`;
+  SELECT *, (SELECT count(*)::int FROM call WHERE ${OFFEN_BEDINGUNG}) AS offen_anzahl
+  FROM wahl ORDER BY ${OFFENE_ZULETZT}, started_at COLLATE "C", seq`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
 const inAuswertung = (anruf: UebersetzbarerAnruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
@@ -61,8 +61,8 @@ export function machePosteingangAbruf({ lesend, aufgabenLesen, posteingangGesehe
     try {
       return await lesend.withClient((client) =>
         imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
-          const alle = GELESEN.parse((await client.query(LESEN_SQL, [tenantId, includeSeen, limit])).rows);
-          return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
+          const rows = GELESEN.parse((await client.query(LESEN_SQL, [tenantId, includeSeen, limit])).rows);
+          return { rows, anzahl: rows[0]?.offen_anzahl ?? 0 };
         }));
     } catch (err) {
       console.error(FEHLER, fehlerText(err));
