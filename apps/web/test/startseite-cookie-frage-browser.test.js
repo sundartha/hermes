@@ -84,7 +84,17 @@ function placesOnPage() {
   return { "Cookie-Frage": top("[data-consent-root]"), Überschrift: top("h1"), Hauptteil: top("main") };
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter, placesOnPage].map(String).join("\n")} return ${call}; })()`;
+function questionOnDesktop() {
+  const quote = document.createRange();
+  quote.selectNodeContents(document.querySelector("#consent-zitat"));
+  const [privacy, settings] = ["Datenschutz", "Einstellungen"].map((label) => placeOf([...document.querySelectorAll("[data-consent-root] :is(a, button)")].find((element) => shownText(element) === label)));
+  return {
+    linesOfQuestion: new Set([...quote.getClientRects()].map(({ bottom }) => Math.round(bottom))).size,
+    linksSideBySide: settings.left >= privacy.right && settings.top < privacy.bottom,
+  };
+}
+
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter, placesOnPage, questionOnDesktop].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -151,6 +161,12 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
   for (const size of [{ width: 360, height: 640 }, { width: 375, height: 553 }, { width: 720, height: 789 }]) {
     unanswered(`${size.width}×${size.height}: „Einstellungen“ steht neben „Datenschutz“ und nicht allein in einer Zeile`, { size, lang: "de" }, async (tab) => {
       assert.deepEqual(await tab.evaluate(inPage("settingsPlace()")), { besideLink: true });
+    });
+  }
+
+  for (const size of [{ width: 1100, height: 800 }, { width: 1440, height: 900 }, { width: 1800, height: 1043 }]) {
+    unanswered(`${size.width} px: Die Cookie-Frage steht am Rechner in einer Zeile, Datenschutz und Einstellungen stehen nebeneinander darunter`, { size, lang: "de" }, async (tab) => {
+      assert.deepEqual(await tab.evaluate(inPage("questionOnDesktop()")), { linesOfQuestion: 1, linksSideBySide: true });
     });
   }
 

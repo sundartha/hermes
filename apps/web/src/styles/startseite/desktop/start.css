@@ -163,7 +163,8 @@
   text-wrap: balance;
 }
 
-@media (max-width: 1359.98px) {
+/* Bis zur vollen Breite eines großen Bildschirms macht Alexander Platz, damit die Frage in einer Zeile steht. */
+@media (max-width: 1919.98px) {
   [data-fassung="desktop"] .stimme-cookie:has(> :not([hidden])) ~ .stimme:nth-child(3) {
     display: none;
   }
