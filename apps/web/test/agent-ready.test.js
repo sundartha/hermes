@@ -25,6 +25,9 @@ const { workDir, distDir: DIST_DIR } = builtSite();
 const LIVE_GATEWAY = "https://app.sundartha.com";
 const SKILL_FILE = `.well-known/agent-skills/${SKILL_NAME}/SKILL.md`;
 const CENTS_PER_EURO = 100;
+const SEARCH_ICON_PIXELS = 192;
+const PNG_WIDTH_OFFSET = 16;
+const PNG_HEIGHT_OFFSET = 20;
 const ASSISTANT_DOCS = ["index.md", "llms.txt", "llms-full.txt", "agents.md", SKILL_FILE];
 
 const HOME = "index.html";
@@ -294,6 +297,24 @@ test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem
       priceCurrency: plan.currency.toUpperCase(),
     })),
   );
+});
+
+test("Startseite: Google erfährt auf Englisch und Deutsch, dass die Website Sundartha heißt", () => {
+  for (const page of [HOME, "de/index.html"]) {
+    const block = parseHtml(readDist(page)).querySelector('script[type="application/ld+json"]');
+    const website = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "WebSite");
+    assert.equal(website?.name, "Sundartha", `${page}: Name der Website`);
+    assert.equal(website.alternateName, "Hermes by Sundartha", `${page}: zweiter Name der Website`);
+    assert.equal(website.url, "https://sundartha.com/", `${page}: Adresse der Website`);
+  }
+});
+
+test("Startseite: Google findet ein quadratisches PNG-Symbol mit 192 Pixeln für die Suchergebnisse", () => {
+  const icon = parseHtml(readDist(HOME)).querySelector('link[rel="icon"][type="image/png"]');
+  assert.ok(icon, "Die Startseite nennt kein PNG-Symbol");
+  assert.equal(icon.getAttribute("sizes"), "192x192");
+  const png = readFileSync(join(DIST_DIR, icon.getAttribute("href").split("?")[0]));
+  assert.deepEqual([png.readUInt32BE(PNG_WIDTH_OFFSET), png.readUInt32BE(PNG_HEIGHT_OFFSET)], [SEARCH_ICON_PIXELS, SEARCH_ICON_PIXELS], "Breite und Höhe der Datei");
 });
 
 test("Startseite: Suchmaschinen erfahren, welche LinkedIn-Seite zur Firma gehört", () => {
