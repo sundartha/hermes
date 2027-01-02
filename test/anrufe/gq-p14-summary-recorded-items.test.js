@@ -71,7 +71,7 @@ after(async () => {
 
 const userContent = () => lastRequest.messages[0].content;
 async function eingabeFuer(call, startedAt) {
-  await sprachdienste.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt });
+  await sprachdienste.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt }, null, { imPosteingang: false });
   return userContent();
 }
 

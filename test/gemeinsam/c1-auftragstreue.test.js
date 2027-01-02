@@ -80,7 +80,7 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
   Object.assign(MOCK_DECISION, { next_steps: [schritt] });
   const call = await store.leseCall(ANRUF.schritte);
   try {
-    await summarizeCall(call);
+    await summarizeCall(call, null, { imPosteingang: false });
   } finally {
     delete MOCK_DECISION.next_steps;
   }
@@ -88,6 +88,6 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
 });
 
 test("summarizeCall ohne next_steps in der Modell-Antwort speichert die Schritte als unbekannt, nicht als leere Liste", async () => {
-  await summarizeCall(await store.leseCall(ANRUF.ohneSchritte));
+  await summarizeCall(await store.leseCall(ANRUF.ohneSchritte), null, { imPosteingang: false });
   assert.deepEqual((await store.leseCall(ANRUF.ohneSchritte)).result.nextSteps, null);
 });
