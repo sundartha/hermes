@@ -62,7 +62,7 @@ export async function starteAnrufansicht(t) {
   const [modul, { makeReadRoutes }, { erzeugeTexte }] = await importNachKonfiguration(
     { ANTHROPIC_BASE_URL: modell.url },
     { store: pgSpeicherKonfiguration(db.adresse), llm: { anthropicApiKey: "test-anrufansicht" } },
-    () => import("../../src/store/eingang.js"),
+    () => import("../../src/store/eingang.ts"),
     () => import("../../src/anrufe/routen/api-read.ts"),
     () => import("../../src/anrufe/eingang.ts"),
   );

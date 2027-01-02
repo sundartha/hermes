@@ -18,12 +18,12 @@ test("Kennt Hermes von einem Kunden nur das Ende des Abrechnungszeitraums, träg
   const db = await echteDatenbank(t);
   if (!db) return;
   Object.assign(config.store, pgSpeicherKonfiguration(db.adresse));
-  await (await import("../../src/store/eingang.js?erster-start")).oeffneSpeicher();
+  await (await import("../../src/store/eingang.ts?erster-start")).oeffneSpeicher();
   const sql = await db.verbinden();
   for (const { id, beginn, ende } of KUNDEN)
     await sql.query("INSERT INTO tenant (id, status, stripe_current_period_start, stripe_current_period_end) VALUES ($1, 'active', $2, $3)", [id, beginn, ende]);
 
-  await (await import("../../src/store/eingang.js?zweiter-start")).oeffneSpeicher();
+  await (await import("../../src/store/eingang.ts?zweiter-start")).oeffneSpeicher();
 
   const { rows } = await sql.query(
     "SELECT id, to_char(to_timestamp(stripe_current_period_start) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS beginn FROM tenant WHERE id = ANY ($1) ORDER BY id",

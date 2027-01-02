@@ -11,7 +11,7 @@ const WARTENDE_ANFRAGEN = 2;
 const OFFENE_VERBINDUNGEN = 4;
 const pools = poolAufTestdatenbank(await neueTestdatenbank());
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const pool = hauptPoolAus(pools);
 
 async function mitAbgelehnterVerbindung(aufruf) {

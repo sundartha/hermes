@@ -57,8 +57,8 @@ Object.assign(config.store, pgSpeicherKonfiguration("postgres://spaet-bestaetigt
 config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
 const datenbank = await neueHermesDatenbank();
 const datenbankVonA = mitSpaeterBestaetigung(datenbank);
-const a = await starteInstanz(datenbankVonA, () => import("../../src/store/eingang.js?instanz=a"));
-const b = await starteInstanz(datenbank, () => import("../../src/store/eingang.js?instanz=b"));
+const a = await starteInstanz(datenbankVonA, () => import("../../src/store/eingang.ts?instanz=a"));
+const b = await starteInstanz(datenbank, () => import("../../src/store/eingang.ts?instanz=b"));
 
 async function bestaetigeErstNachDerFrist(anweisung, starteZugriff, { danachErreichbar = true } = {}) {
   const { ausgefuehrt, bestaetige } = datenbankVonA.halteZurueck(anweisung);

@@ -38,7 +38,7 @@ async function oeffneWelt() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   Object.assign(config.store, pgSpeicherKonfiguration("postgres://kundenkontext-anrufkosten.invalid/hermes"));
   poolAufTestdatenbank(db);
-  const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.js"));
+  const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.ts"));
   await kundeAnlegen(db, KUNDE_A);
   await kundeAnlegen(db, KUNDE_B);
   const store = makePgStore({ withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) });

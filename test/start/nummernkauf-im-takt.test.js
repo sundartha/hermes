@@ -90,7 +90,7 @@ await nachbau.bestelle({ ...NUMMER_BESTELLEN, ausbleibt: true, anzahl: "alle" })
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 const protokoll = protokollMitschreiben();
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await mandantMitAktiverNummer(store, db);
 await mandantMitOffenemAuftrag(store, db);

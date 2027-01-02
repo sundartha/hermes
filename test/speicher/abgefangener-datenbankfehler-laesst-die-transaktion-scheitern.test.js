@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.ts";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
 const KUNDE = "t_abgefangener_fehler";

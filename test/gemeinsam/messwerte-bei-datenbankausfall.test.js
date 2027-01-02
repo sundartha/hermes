@@ -29,7 +29,7 @@ const DATENBANKZUSTAND = [
 ];
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.ts");
 const { anrufedaten } = await import("../../src/anrufe/eingang.ts");
 const { macheBetriebsdaten } = await import("../../src/betrieb/eingang.ts");
 const betriebsdaten = macheBetriebsdaten({

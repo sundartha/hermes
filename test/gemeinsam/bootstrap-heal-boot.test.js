@@ -67,7 +67,7 @@ poolAufTestdatenbank({
     return db.exec(sql);
   },
 }, { exklusiv: false });
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 
 afterEach(async () => {
   vorAbfrage = () => {};

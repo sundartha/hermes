@@ -56,7 +56,7 @@ pg.Pool = class HaengenderPool extends PoolAufTestdatenbank {
 };
 
 Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { warteBis } = await import("../pg-helpers.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
 const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");

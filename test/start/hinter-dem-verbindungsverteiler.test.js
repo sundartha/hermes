@@ -134,7 +134,7 @@ test("Dauert eine Abfrage hinter dem Verbindungsverteiler zu lange, bricht die D
   if (!verteiler) return;
   const db = await echteDatenbankMitRolle(t);
   hermesKonfigurieren(t, { databaseUrl: db.adresse, poolerUrl: verteiler.adresse });
-  const speicher = await import("../../src/store/eingang.js?frist-hinter-dem-verteiler");
+  const speicher = await import("../../src/store/eingang.ts?frist-hinter-dem-verteiler");
   await speicher.oeffneSpeicher();
 
   const { rows } = await mitPortal((client) => client.query("SELECT current_setting('statement_timeout') AS frist"));
@@ -147,7 +147,7 @@ for (const { weg, abfragen } of [
   {
     weg: "der Hauptspeicher",
     abfragen: async () => {
-      const speicher = await import("../../src/store/eingang.js?ohne-verteiler");
+      const speicher = await import("../../src/store/eingang.ts?ohne-verteiler");
       await speicher.oeffneSpeicher();
       await speicher.pruefeVerbindung();
     },

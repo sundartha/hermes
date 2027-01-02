@@ -107,10 +107,10 @@ async function speicherStartenAuf(db, starten) {
 
 async function fristenBeimStartOhnePostgres() {
   const db = await neueTestdatenbank();
-  await speicherStartenAuf(db, () => import("../../src/store/eingang.js?startfrist-schema").then(oeffneSpeicherAn));
+  await speicherStartenAuf(db, () => import("../../src/store/eingang.ts?startfrist-schema").then(oeffneSpeicherAn));
   for (const anweisung of FRIST_MERKEN) await db.query(anweisung);
   await db.query("SET statement_timeout = 0");
-  await speicherStartenAuf(db, () => import("../../src/store/eingang.js?startfrist-protokoll").then(oeffneSpeicherAn));
+  await speicherStartenAuf(db, () => import("../../src/store/eingang.ts?startfrist-protokoll").then(oeffneSpeicherAn));
   const gemerkt = await db.query("SELECT frist FROM frist_protokoll");
   const sitzung = await db.query("SHOW statement_timeout");
   return {

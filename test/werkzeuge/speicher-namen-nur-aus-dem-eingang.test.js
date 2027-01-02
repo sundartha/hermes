@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const DATEI = "src/billing/beispiel.js";
-const SPEICHER_SELBST_IMPORTIERT = 'import * as store from "../store/eingang.js";\n';
+const SPEICHER_SELBST_IMPORTIERT = 'import * as store from "../store/eingang.ts";\n';
 const meldungenIn = regelMeldungen("hermes/speicher-fassade");
 
 const meldungen = async (quelltext) => (await meldungenIn(DATEI, quelltext)).map(({ message }) => message);

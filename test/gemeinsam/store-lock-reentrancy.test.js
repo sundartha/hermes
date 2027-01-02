@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withStoreLock } from "../../src/store/eingang.js";
+import { withStoreLock } from "../../src/store/eingang.ts";
 import { ohneZuWarten } from "./speicher-mit-haltestellen.js";
 
 const verschachtelt = () =>

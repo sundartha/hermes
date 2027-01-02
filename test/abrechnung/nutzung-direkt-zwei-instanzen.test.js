@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createPgPoolRunner } from "../../src/store/eingang.js";
+import { createPgPoolRunner } from "../../src/store/eingang.ts";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";

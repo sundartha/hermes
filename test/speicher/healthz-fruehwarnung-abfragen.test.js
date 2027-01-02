@@ -37,7 +37,7 @@ poolAufTestdatenbank({
     return db.exec(sql);
   },
 });
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { registerPublicRoutes } = await import("../../src/app.js");
 const { macheFruehwarnung } = await import("../../src/betrieb/routen/intern-anrufe-laufend.ts");
 

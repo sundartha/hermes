@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { mitSchritten } from "../../src/store/eingang.js";
+import { mitSchritten } from "../../src/store/eingang.ts";
 import { makePgStore, warteBis } from "../pg-helpers.js";
 import { datenbankMitKunde, gespeicherterAnruf, schranke } from "../helpers/anruf-lesen-speicher.js";
 

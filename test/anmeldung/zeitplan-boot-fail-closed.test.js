@@ -30,7 +30,7 @@ pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
     }
   }
 };
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 {
   const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");
   const nummer = { id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };

@@ -13,7 +13,7 @@ test("Lebenszeichen: eine haengende Uebernahme haelt das Lebenszeichen nicht auf
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const speicher = await import("../../src/store/eingang.js");
+  const speicher = await import("../../src/store/eingang.ts");
   const { warteBis } = await import("../pg-helpers.js");
   const { postgresAenderungen } = await import("../anrufe/hermes-mit-postgres.js");
   await speicher.oeffneSpeicher();

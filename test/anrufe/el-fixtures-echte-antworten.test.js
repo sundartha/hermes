@@ -18,7 +18,7 @@ const { withFetch } = await import("../helpers.js");
 const { neueAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } = await import("../../src/anrufe/eingang.ts");
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");

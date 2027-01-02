@@ -71,7 +71,7 @@ globalThis.fetch = async (url, optionen = {}) => {
   anfrageMeldungen.emit("aenderung", "anfrage");
   return new Response("{}", { status: form.get("Url") ? 500 : 200 });
 };
-store = await import("../../src/store/eingang.js");
+store = await import("../../src/store/eingang.ts");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Uebergabe Boot", ...kontingentSaat() });

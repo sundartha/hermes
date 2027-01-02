@@ -23,7 +23,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;

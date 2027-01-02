@@ -5,7 +5,7 @@ import pg from "pg";
 import { starteWeiche } from "../gemeinsam/einfrierbare-leitung.js";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
-import { mitSchritten } from "../../src/store/eingang.js";
+import { mitSchritten } from "../../src/store/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { liesUeberAlleKunden, warteBis } from "../pg-helpers.js";

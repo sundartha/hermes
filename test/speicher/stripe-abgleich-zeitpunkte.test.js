@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createPgPoolRunner } from "../../src/store/eingang.js";
+import { createPgPoolRunner } from "../../src/store/eingang.ts";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { bisEineAnfrageBlockiertIst } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { merkeTrennungenNeuerPools } from "../helpers/pool-getrennt.js";

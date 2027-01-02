@@ -6,7 +6,7 @@ import { messwerte } from "../gemeinsam/otlp-empfaenger.js";
 import { punkteVon, starteExport, zahl } from "../gemeinsam/tageszahlen-export.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.ts");
 
 const ZEITGRENZE = { timeout: 120_000 };
 const BELEGT = "hermes.db.connections.used";

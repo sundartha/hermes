@@ -26,7 +26,7 @@ const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { steuereTestUhr, jetztMs } = await import("../../src/utils/zeitquelle.ts");
 
 for (const id of [A, B, VIEL, WENIG]) {

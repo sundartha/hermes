@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createPgPoolRunner, imMandantenArbeit } from "../../src/store/eingang.js";
+import { createPgPoolRunner, imMandantenArbeit } from "../../src/store/eingang.ts";
 import { merkeTrennungenNeuerPools } from "../helpers/pool-getrennt.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { makePgStore } from "../pg-helpers.js";

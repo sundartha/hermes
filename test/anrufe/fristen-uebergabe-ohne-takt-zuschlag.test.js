@@ -41,7 +41,7 @@ const imMandanten = (anweisung, parameter = []) =>
     return (await tx.query(anweisung, parameter)).rows;
   });
 
-store = await import("../../src/store/eingang.js");
+store = await import("../../src/store/eingang.ts");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag", ...kontingentSaat() });

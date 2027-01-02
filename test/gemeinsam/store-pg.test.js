@@ -4,7 +4,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf, setzeAufgabeErledigt } from "../gemeinsam/aufgaben-am-anruf.js";
 import { seedDefaults } from "../../src/db/migrate.ts";
 import { config } from "../../src/config.ts";
-import { defaultSettings } from "../../src/store/eingang.js";
+import { defaultSettings } from "../../src/store/eingang.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";

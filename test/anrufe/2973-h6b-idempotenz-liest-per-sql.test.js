@@ -30,7 +30,7 @@ Object.assign(config.store, pgSpeicherKonfiguration("postgres://h6b.invalid/herm
 config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-const b = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const b = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
 await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
 

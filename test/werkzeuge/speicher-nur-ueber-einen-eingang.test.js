@@ -9,7 +9,7 @@ import { echteKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const SPEICHER = "speicher";
-const EINGANG = "src/store/eingang.js";
+const EINGANG = "src/store/eingang.ts";
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/speicher-aufbau.ts";
@@ -88,7 +88,7 @@ test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tage
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
 
-test("Lesen über alle Kunden: src/store/eingang.js gibt die Funktion nicht an die Bereiche weiter", async () => {
-  const fassade = await import("../../src/store/eingang.js");
+test("Lesen über alle Kunden: src/store/eingang.ts gibt die Funktion nicht an die Bereiche weiter", async () => {
+  const fassade = await import("../../src/store/eingang.ts");
   assert.equal("liesUeberAlleKunden" in fassade, false);
 });

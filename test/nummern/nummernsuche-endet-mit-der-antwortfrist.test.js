@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 
-import { bisZeitpunkt, mitSchritten } from "../../src/store/eingang.js";
+import { bisZeitpunkt, mitSchritten } from "../../src/store/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { starteWeiche } from "../gemeinsam/einfrierbare-leitung.js";

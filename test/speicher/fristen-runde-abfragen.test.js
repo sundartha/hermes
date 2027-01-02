@@ -31,7 +31,7 @@ poolAufTestdatenbank({
     return db.exec(sql);
   },
 });
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { makeFristenLauf } = await import("../../src/anrufe/eingang.ts");
 
 const kunde = (nr) => `t_fr_${String(nr).padStart(4, "0")}`;

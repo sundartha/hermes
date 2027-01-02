@@ -32,7 +32,7 @@ test("Verliert Hermes alle ruhenden Verbindungen zur Datenbank, läuft es weiter
   if (!db) return;
   Object.assign(process.env, pgSpeicherUmgebung(db.adresse));
   const poolEreignisse = poolEreignisseMelden(t);
-  const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+  const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
   const { warteBis } = await import("../pg-helpers.js");
   await speicher.pruefeVerbindung();
   const zustand = speicher.poolZustand();

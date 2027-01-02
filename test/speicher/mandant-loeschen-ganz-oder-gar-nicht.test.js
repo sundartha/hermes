@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mitSchritten } from "../../src/store/eingang.js";
+import { mitSchritten } from "../../src/store/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ganz_oder_gar_nicht";

@@ -15,7 +15,7 @@ const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { makeFristenLauf } = await import("../../src/anrufe/eingang.ts");
 
 async function anrufOhneInstanzMitFaelligerAbfrage() {

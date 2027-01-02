@@ -13,7 +13,7 @@ const OFFENE_VERBINDUNGEN = 7;
 
 const pools = poolAufTestdatenbank(await neueTestdatenbank());
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const pool = hauptPoolAus(pools);
 
 test("Der Speicher öffnet den Hauptpool mit dessen Grenzen und meldet wartende Anfragen und offene Verbindungen", () => {

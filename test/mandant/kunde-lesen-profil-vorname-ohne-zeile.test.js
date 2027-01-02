@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { defaultSettings } from "../../src/store/eingang.js";
+import { defaultSettings } from "../../src/store/eingang.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const { store, db } = await makePgTestStore();

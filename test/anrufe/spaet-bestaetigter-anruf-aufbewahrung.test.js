@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANBIETER } from "../../src/anrufe/eingang.ts";
-import { bisZeitpunkt } from "../../src/store/eingang.js";
+import { bisZeitpunkt } from "../../src/store/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { halteDatenbankAn, hermesImSelbenProzess } from "../gemeinsam/datenbank-stoerung.js";
 import { bisDatenbankRuhig, legeMandantAn, makePgTestStore } from "../pg-helpers.js";

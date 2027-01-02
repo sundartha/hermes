@@ -23,7 +23,7 @@ const { liesUeberAlleKunden, testdatenbankAlsRolleOhneSuperuser } = await import
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { steuereTestUhr, jetztMs } = await import("../../src/utils/zeitquelle.ts");
 
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);

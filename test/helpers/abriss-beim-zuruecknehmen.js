@@ -1,4 +1,4 @@
-import { mitSchritten } from "../../src/store/eingang.js";
+import { mitSchritten } from "../../src/store/eingang.ts";
 
 export function runnerMitAbrissBeimZuruecknehmen(db, verworfen) {
   const client = {

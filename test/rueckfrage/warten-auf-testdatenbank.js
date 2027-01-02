@@ -31,7 +31,7 @@ pg.Pool = class GezaehlterPool extends TestdatenbankPool {
   }
 };
 
-export const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+export const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 const { makeAnrufAenderungen } = await import("../../src/consult/eingang.ts");
 

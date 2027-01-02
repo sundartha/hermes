@@ -14,7 +14,7 @@ const ZEITGRENZE_MS = 120_000;
 const ERSTER_ABRUF_NACH_MS = 60_000;
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { offeneArbeitAbwarten, starteGeplantenLauf } = await import("../../src/utils/eingang.ts");
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 

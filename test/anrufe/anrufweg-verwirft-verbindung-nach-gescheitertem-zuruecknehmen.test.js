@@ -68,7 +68,7 @@ const datenbank = mitAbrissBeimZuruecknehmen(db);
 const verworfen = [];
 poolAufTestdatenbank(datenbank);
 merkeVerworfene(verworfen);
-const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.js"));
+const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.ts"));
 await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), { callId: ANRUF, tenantId: KUNDE });
 await db.exec(ANRUF_SPEICHERN_SCHEITERT_SQL);
 datenbank.zustand.abriss = true;

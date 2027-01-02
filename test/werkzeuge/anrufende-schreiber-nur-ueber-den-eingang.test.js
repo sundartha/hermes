@@ -8,7 +8,7 @@ const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts
 const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/gespraech-beenden.ts", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
 const ANRUFDATEN = ["src/anrufdaten/eingang.ts", "src/anrufdaten/anruf-wege.ts"];
-const SPEICHER = ["src/store/eingang.js", "src/store/speicher-aufbau.ts", "src/anrufdaten/anruf-ende.ts"];
+const SPEICHER = ["src/store/eingang.ts", "src/store/speicher-aufbau.ts", "src/anrufdaten/anruf-ende.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER, ...ANRUFDATEN, ...SPEICHER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const ANRUFENDE = "src/anrufe/anrufende-sql.ts";
@@ -73,7 +73,7 @@ test("anrufende-schreiber: ein Zugriff in Klammerschreibweise ist rot", async ()
 });
 
 test("anrufende-schreiber: ein Import unter anderem Namen ist rot", async () => {
-  await istRot(AUSSERHALB, (name) => `import { ${name} as schreibe } from "../store/eingang.js";\nexport const a = schreibe;\n`);
+  await istRot(AUSSERHALB, (name) => `import { ${name} as schreibe } from "../store/eingang.ts";\nexport const a = schreibe;\n`);
 });
 
 test("anrufende-schreiber: ein Typfeld mit dem Namen ist rot", async () => {

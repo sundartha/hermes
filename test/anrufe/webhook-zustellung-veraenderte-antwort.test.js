@@ -12,7 +12,7 @@ Object.assign(config.store, pgSpeicherKonfiguration("postgres://veraenderte-antw
 config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
 const datenbank = await neueHermesDatenbank();
 poolAufTestdatenbank(datenbank);
-const { webhookZustellung } = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const { webhookZustellung } = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 
 async function beantworteteMeldung(callSid) {
   const meldung = { anker: [`in:${callSid}`], callSid };
