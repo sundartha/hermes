@@ -1,0 +1,11 @@
+---
+// Ein Absatz aus dem Wörterbuch in beiden Sprachen, sichtbar ist die Fassung zu <html lang> (styles/lang-only.css).
+// Kein data-i18n: Beim Umschalten setzte es den Text ohne Trennstellen ein.
+import Absatz from "./Absatz.astro";
+import { t } from "../../lib/i18n.js";
+import "../../styles/lang-only.css";
+
+const { schluessel, ...rest } = Astro.props;
+---
+
+<p {...rest}>{["en", "de"].map((lang) => <Absatz tag="span" lang={lang} data-lang-only={lang}>{t(schluessel, lang)}</Absatz>)}</p>
