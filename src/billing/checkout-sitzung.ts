@@ -25,7 +25,7 @@ export async function machUngueltig(billing: Pick<Billing, "expireCheckoutSessio
 
 interface Store extends SperreStore {
   aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
-  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string>;
+  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string | null>;
   setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 

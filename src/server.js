@@ -270,7 +270,6 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
-  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),

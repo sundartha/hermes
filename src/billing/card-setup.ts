@@ -4,7 +4,7 @@ import { schlafe } from "../utils/eingang.ts";
 
 interface Store {
   aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }>;
-  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string>;
+  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string | undefined) => Promise<string | null>;
   setTenantStripe: (tenant: string, patch: Partial<KundenStripe>) => unknown;
 }
 
@@ -32,7 +32,9 @@ export async function ensureCustomer({
   const { customerId } = (await store.aboGelesen(tenant)).stripe;
   if (customerId) return customerId;
   const angelegt = await billing.createCustomer({ tenantRef: tenant });
-  return store.stripeKundeSetzenFallsLeer(tenant, angelegt.customerId);
+  const gespeichert = await store.stripeKundeSetzenFallsLeer(tenant, angelegt.customerId);
+  if (!gespeichert) throw new Error("Stripe hat keine Kundennummer geliefert");
+  return gespeichert;
 }
 
 export async function startCheckoutWithStaleCustomerHeal<Session>(

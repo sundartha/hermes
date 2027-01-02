@@ -113,8 +113,8 @@ async function aufbau(t) {
 const nummerInEinrichtung = { numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }] };
 const mitAuftrag = { ...nummerInEinrichtung, provisioningJobs: [{ id: AUFTRAG_ID, tenantId: MANDANT, numberId: NUMMER_ID }] };
 
-async function verarbeite({ orchestrator, queue, ausgang, store }) {
-  const id = queue.enqueue({ kind: "provision_number", payload: PAYLOAD, idempotencyKey: SCHLUESSEL });
+async function verarbeite({ orchestrator, queue, ausgang, store }, payload = PAYLOAD) {
+  const id = queue.enqueue({ kind: "provision_number", payload, idempotencyKey: SCHLUESSEL });
   await orchestrator.runProvisioningDrainExclusive();
   await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   return ausgang(id);
@@ -165,6 +165,29 @@ for (const [was, ausfall] of LESEAUSFAELLE) {
     assert.deepEqual({ suchen, nachfragen, bestellungen }, { suchen: 0, nachfragen: 0, bestellungen: [] });
     assert.equal(status, "failed", "nur ein gescheiterter Auftrag wird von der Warteschlange wiederholt");
     assert.deepEqual(await umgebung.nummer(), OFFEN);
+  });
+}
+
+const UNVOLLSTAENDIGE_KAUFAUFTRAEGE = [
+  ["ohne Nummer", { tenantId: MANDANT }],
+  ["mit leerer Nummer", { numberId: "", tenantId: MANDANT }],
+  ["ohne Mandant", { numberId: NUMMER_ID }],
+  ["mit leerem Mandanten", { numberId: NUMMER_ID, tenantId: "" }],
+  ["ohne Nummer und Mandant", {}],
+];
+
+for (const [was, payload] of UNVOLLSTAENDIGE_KAUFAUFTRAEGE) {
+  test(`Kaufauftrag ${was}: keine Anfrage beim Anbieter, der Auftrag gilt als gescheitert und nicht als erledigt`, async (t) => {
+    const umgebung = await aufbau(t);
+    await umgebung.anlegen(mitAuftrag);
+    const b = await umgebung.server(neueWarteschlange());
+
+    const warteschlange = await verarbeite(b, payload);
+
+    const { suchen, nachfragen, bestellungen } = umgebung.telnyx;
+    assert.deepEqual({ suchen, nachfragen, bestellungen }, { suchen: 0, nachfragen: 0, bestellungen: [] });
+    assert.equal(warteschlange, "failed", "nur ein gescheiterter Auftrag wird von der Warteschlange wiederholt");
+    assert.equal((await umgebung.auftrag()).status, "queued", "gekauft ist nichts, der Auftrag des Kunden bleibt offen");
   });
 }
 

@@ -94,7 +94,7 @@ interface Koerper {
   context?: unknown;
 }
 
-interface Kontext extends AblehnungsKontext {
+export interface Kontext extends AblehnungsKontext {
   req: Request;
   tenantId: string;
   requestedBy: string;
@@ -110,6 +110,25 @@ interface Kontext extends AblehnungsKontext {
   numberRecord: unknown;
   mandate: unknown;
   context: unknown;
+}
+
+type Startwerte = Pick<
+  Kontext,
+  "tenantId" | "requestedBy" | "kunde" | "profile" | "fromNumber" | "outboundProvider" | "numberRecord" | "mandate" | "context"
+>;
+
+export function vorDenToren(): Startwerte {
+  return {
+    tenantId: "",
+    requestedBy: "",
+    kunde: { ownerName: null, firstName: null, country: null, privateNumber: null },
+    profile: resolveProfileFrom("", null),
+    fromNumber: null,
+    outboundProvider: null,
+    numberRecord: null,
+    mandate: null,
+    context: null,
+  };
 }
 
 export const E164_FORMAT_ERROR = "invalid_e164";

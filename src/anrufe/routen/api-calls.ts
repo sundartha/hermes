@@ -63,7 +63,8 @@ import type { Leitungsplaetze } from "../leitungsplaetze-sql.ts";
 import {
   leitungsplatzAblehnung,
   runOutboundGates,
-  type KundeLesung,
+  vorDenToren,
+  type Kontext as Torkontext,
 } from "../outbound-gates.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../gates-bestanden.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
@@ -141,23 +142,10 @@ interface Wartet {
   created?: undefined;
 }
 
-interface Kontext {
-  req: Request;
-  to: string;
-  objective: unknown;
+interface Kontext extends Torkontext {
   koerper: Koerper;
-  callId: string;
   language: string;
-  tenantId?: string | undefined;
-  numberRecord?: unknown;
-  context?: AnrufKontext | undefined;
-  mandate?: unknown;
-  fromNumber?: string | undefined;
-  requestedBy?: string | undefined;
-  outboundProvider?: string | null | undefined;
-  minutenfaktor?: number | undefined;
-  restminuten?: number | undefined;
-  kunde?: KundeLesung | undefined;
+  context: AnrufKontext | null;
 }
 
 interface AnrufKontext {
@@ -192,7 +180,7 @@ interface Konfiguration {
 }
 
 interface Speicher extends Endespeicher, Abrechnungsspeicher, Partial<Anspruchsspeicher> {
-  activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
+  activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   gebuchteSprachminuten: RestminutenSpeicher["gebuchteSprachminuten"];
   zusatzminuten: RestminutenSpeicher["zusatzminuten"];
@@ -432,8 +420,8 @@ const vorWahlAbgebrochenBody = (callId: string) => ({
 
 const CLAIM_ERROR_MESSAGE = "call_not_created";
 
-const platzAnfrage = ({ tenantId }: { tenantId?: string | undefined }) => ({
-  tenantId: String(tenantId),
+const platzAnfrage = ({ tenantId }: { tenantId: string }) => ({
+  tenantId,
   weg: ANBIETER.ELEVENLABS,
   hoechstzahlKunde: AUSGEHEND_JE_KUNDE,
 });
@@ -477,7 +465,7 @@ async function claimCallRecord({
   };
   const ergebnis = await store.beanspruecheAnruf({
     felder,
-    tenantId: String(ctx.tenantId),
+    tenantId: ctx.tenantId,
     platz: platzAnfrage(ctx),
     wartet,
     pruefe,
@@ -513,11 +501,11 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
 
 function antwortOhneNeuenAnruf({ claim, ctx, req, audit, config }: { claim: Anspruch; ctx: Kontext; req: Request; audit: Protokoll; config: Konfiguration }) {
   if (claim.denial) {
-    beobachteAblehnung({ audit, denial: claim.denial, req, country: ctx.kunde?.country ?? null, language: ctx.language });
+    beobachteAblehnung({ audit, denial: claim.denial, req, country: ctx.kunde.country, language: ctx.language });
     return { status: claim.denial.status, body: denialResponseBody(claim.denial) };
   }
   const { call } = claim;
-  audit("place_call_dedup", req, `to=${ctx.to} call=${call.id} tenant=${String(ctx.tenantId)}`);
+  audit("place_call_dedup", req, `to=${ctx.to} call=${call.id} tenant=${ctx.tenantId}`);
   return {
     status: HTTP_OK,
     body: placeCallResponseBody({ call, ctx, config, deduplicated: true }),
@@ -539,7 +527,7 @@ function antwortOhneAnruf({ claim, ctx, req, res, audit, config }: AntwortOhneAn
 }
 
 function meldeAnlegenFehler(ctx: Kontext, fehler: unknown) {
-  console.error(`[place_call] Anlegen fehlgeschlagen tenant=${String(ctx.tenantId)}:`, nachrichtOf(fehler));
+  console.error(`[place_call] Anlegen fehlgeschlagen tenant=${ctx.tenantId}:`, nachrichtOf(fehler));
 }
 
 type AbschlussWege = Abschlusswege<Abhaengigkeiten["finishCall"], Speicher>;
@@ -809,7 +797,7 @@ async function reiheWartendenAnrufEin(werk: Werk, { call, ctx, res }: { call: An
 
 async function emitOpeningConsult({ store, audit }: Werk, { req, call, ctx }: { req: Request; call: Anruf; ctx: Kontext }) {
   const { context, tenantId, kunde } = ctx;
-  if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
+  if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde.profile))) return;
   const questions = context?.open_questions ?? [];
   if (!questions.length) return;
   await store.emitConsult(call.id, questions);
@@ -877,7 +865,7 @@ interface Anlage {
 async function pruefeSperren(werk: Werk, { req, res, ctx }: Anlage): Promise<GatesBestanden | null> {
   const ergebnis = await torePruefen({ gates: werk.outboundGates, ctx });
   if (ergebnis instanceof GatesBestanden) return ergebnis;
-  lehneAb(werk, { denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
+  lehneAb(werk, { denial: ergebnis, country: ctx.kunde.country, language: ctx.language, req, res });
   return null;
 }
 
@@ -890,7 +878,7 @@ async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
       ownerNotes: briefing,
       constraints,
       to: ctx.to,
-      tenantId: String(ctx.tenantId),
+      tenantId: ctx.tenantId,
       callId: ctx.callId,
     }),
   );
@@ -917,7 +905,7 @@ function anrufFelder({ ctx, eingabe }: Anlage) {
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
     minutenfaktor: ctx.minutenfaktor,
-    calleeIsOwner: calleeIsOwner({ to: ctx.to, ownNumber: ctx.kunde?.privateNumber }),
+    calleeIsOwner: calleeIsOwner({ to: ctx.to, ownNumber: ctx.kunde.privateNumber }),
   };
 }
 
@@ -939,7 +927,7 @@ async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt |
     await ergaenzeBriefing(anlage);
     const felder = anrufFelder(anlage);
     const stoppeSperre = vorlauf.starte("ms_sperre");
-    const claim = await jeSchluessel(String(ctx.tenantId), () =>
+    const claim = await jeSchluessel(ctx.tenantId, () =>
       claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
     );
     if (!claim.created) {
@@ -950,7 +938,7 @@ async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt |
     audit(
       "place_call",
       req,
-      `to=${ctx.to} call=${call.id} provider=${String(ctx.outboundProvider)} requestedBy=${String(ctx.requestedBy)}`,
+      `to=${ctx.to} call=${call.id} provider=${String(ctx.outboundProvider)} requestedBy=${ctx.requestedBy}`,
     );
     return { call, wartet: claim.wartet === true };
   } catch (fehler) {
@@ -993,7 +981,7 @@ function makeLegeAnrufAn(werk: Werk, waehleAnruf: WaehleAnruf) {
     if (!eingabe) return undefined;
     const { koerper, to, objective, requestedLanguage } = eingabe;
     const callId = newId("call");
-    const ctx: Kontext = { req, to, objective, koerper, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
+    const ctx: Kontext = { ...vorDenToren(), context: null, req, to, objective, koerper, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const anlage: Anlage = { req, res, ctx, eingabe, vorlauf };
 
     const bestanden = await pruefeSperren(werk, anlage);
