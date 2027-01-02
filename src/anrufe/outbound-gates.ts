@@ -82,7 +82,6 @@ interface Fehlschlag {
 
 interface AblehnungsKontext {
   to: string;
-  language?: string | undefined;
   tenantId?: string | undefined;
   requestedBy?: string | undefined;
 }
@@ -387,7 +386,7 @@ function identitaetsTore({
       name: "klammer_im_sprechtext",
       run(ctx) {
         const { ownerName, firstName } = ctx.kunde;
-        if (!elevenlabsOutbound().anrufSprechtextHatKlammer({ ownerName, firstName, language: ctx.language })) return null;
+        if (!elevenlabsOutbound().anrufSprechtextHatKlammer({ ownerName, firstName })) return null;
         return deny(
           HTTP_BAD_REQUEST,
           { error: "klammer_im_sprechtext" },

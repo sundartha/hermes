@@ -20,7 +20,6 @@ import {
 import { callLocaleOf } from "./call-locale.ts";
 import {
   type Begruessung,
-  begruessungAus,
   besitzerEroeffnung,
   sprachwahlAus,
   afterGreeting,
@@ -41,7 +40,7 @@ import { type GespraechAbruf, macheGespraechAbfrage, macheGespraechAbruf } from 
 import { type GespraechBeenden, macheGespraechBeenden } from "./gespraech-beenden.ts";
 import { macheGespraechSichern } from "./gespraech-sichern.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
-import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
+import { sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
@@ -172,7 +171,7 @@ interface Abhaengigkeiten
     Pick<Inhaltsteile, "texte" | "config">,
     Partial<Pick<Inhaltsteile, "consultAllowedForCall" | "lookupAvailableFor">>,
     Partial<Pick<Abfrageteile, "umhuelleAbschluss">>,
-    Partial<Pick<Festhalteteile, "wendeStartfehlerAn">> {
+    Pick<Festhalteteile, "wendeStartfehlerAn"> {
   store: Inhaltsteile["store"] &
     Beendeteile["store"] &
     Abfrageteile["store"] &
@@ -322,36 +321,6 @@ function initiationContent({
   });
 }
 
-const PRUEFZEILE = ".";
-
-const OHNE_ANRUF = Object.freeze({ costProfile: null, maxDurationS: null });
-
-export function anrufSprechtextHatKlammer({
-  ownerName,
-  firstName,
-  language,
-}: {
-  ownerName: string | null;
-  firstName: string | null;
-  language: string | undefined;
-}): boolean {
-  try {
-    initiationContent({
-      call: OHNE_ANRUF,
-      openingLine: PRUEFZEILE,
-      ownerName: alsText(ownerName),
-      firstName: alsText(firstName),
-      time: {},
-      locale: callLocaleOf({ call: { language } }),
-      begruessung: begruessungAus(null),
-      tenantToken: "",
-    });
-    return false;
-  } catch (fehler) {
-    return fehler instanceof KlammerImSprechtext;
-  }
-}
-
 function makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, lookupAvailableFor }: Inhaltsteile) {
   return async function inhaltsAnfrageFor(call: Anruf, kunde?: Kunde) {
     const { ownerName, firstName, timezone, profile } = kunde ?? (await store.tenantContext(call.tenantId));
@@ -454,7 +423,7 @@ export function makeElevenLabsOutbound({
   lookupAvailableFor = ohneRechercheTor,
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
-  wendeStartfehlerAn = () => Promise.resolve(),
+  wendeStartfehlerAn,
   hatAusgang,
 }: Abhaengigkeiten): ElevenLabsOutbound {
   for (const [name, funktion] of Object.entries<unknown>({ beendeAnruf, ergebnisSchreiben }))

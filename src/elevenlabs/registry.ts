@@ -1,10 +1,11 @@
 import { endConversation, fetchConversation, fetchPhoneNumber } from "./convai.ts";
 import { ANSWERED_REASON_NOT_ANSWERED } from "./gespraech-auswerten.ts";
 import { endeZeitpunktFuer } from "./gespraech-beenden.ts";
-import { anrufSprechtextHatKlammer, makeElevenLabsOutbound } from "./outbound.ts";
+import { makeElevenLabsOutbound } from "./outbound.ts";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
+import { anrufSprechtextHatKlammer } from "./sprechtext.ts";
 import type * as Sprachdienste from "./sprachdienste.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
