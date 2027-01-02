@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
+import { buildInitiationResponse, elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { agentKonfig, rendern } from "../helpers/el-vorlage-variablen.mjs";
 import { pinCallMitZeile, pinConfig, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
@@ -31,6 +31,14 @@ const variablenAusgehend = ({ umgebung, kostenprofil, eroeffnungGesagt }) =>
 const nachGespielterBegruessung = (umgebung) =>
   variablenAusgehend({ umgebung, kostenprofil: HERMES_SPIELT_BEGRUESSUNG, eroeffnungGesagt: VORAB_GESPROCHEN });
 
+const variablenEingehend = (umgebung) =>
+  buildInitiationResponse({
+    kunde: { ownerName: "Jonas Beispiel", firstName: "Jonas", timezone: "Europe/Berlin" },
+    config: konfigurationIn(umgebung),
+    call: { id: "anruf-1", tenantId: "mandant-1", status: "active", language: "de", callerIsOwner: false },
+    jetzt: () => new Date("2026-03-12T10:00:00.000Z"),
+  }).dynamic_variables;
+
 const fertigerPrompt = (datei, variablen) => rendern(agentKonfig(datei).agent.prompt.prompt, variablen);
 
 for (const { umgebung, datei } of [
@@ -47,6 +55,16 @@ for (const { umgebung, datei } of [
     const [hinweisAufGesagtes] = (await nachGespielterBegruessung(umgebung)).begruessung_hinweis.split(VORAB_GESPROCHEN);
 
     const variablen = await variablenAusgehend({ umgebung, kostenprofil: ELEVENLABS_WAEHLT });
+
+    assert.equal(variablen.begruessung_hinweis, "");
+    const prompt = fertigerPrompt(datei, variablen);
+    assert.ok(!prompt.includes(hinweisAufGesagtes), `Im fertigen Prompt steht „${hinweisAufGesagtes}“:\n${prompt}`);
+  });
+
+  test(`${umgebung}: Nimmt Hermes einen Anruf an, spricht der Agent die Begrüßung selbst, und sein fertiger Prompt sagt nichts von einer schon gesagten`, async () => {
+    const [hinweisAufGesagtes] = (await nachGespielterBegruessung(umgebung)).begruessung_hinweis.split(VORAB_GESPROCHEN);
+
+    const variablen = variablenEingehend(umgebung);
 
     assert.equal(variablen.begruessung_hinweis, "");
     const prompt = fertigerPrompt(datei, variablen);
