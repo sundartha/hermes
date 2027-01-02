@@ -1,7 +1,7 @@
 import express, { type Express, type Request, type Response, type Router } from "express";
 import { z } from "zod";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { fehlerText, HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
+import { fehlerText, HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR, withParserErrors } from "../utils/eingang.ts";
 
 export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
 
@@ -117,7 +117,7 @@ export function makeCookieConsentRoutes({ consentLog }: { consentLog: CookieCons
   }
   router.post(
     COOKIE_CONSENT_PATH,
-    express.text({ type: BEACON_CONTENT_TYPE, limit: BODY_LIMIT }),
+    withParserErrors(express.text({ type: BEACON_CONTENT_TYPE, inflate: false, limit: BODY_LIMIT })),
     recordCookieConsent,
   );
   return router;

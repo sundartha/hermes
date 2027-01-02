@@ -8,6 +8,7 @@ import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 
 const KENNUNG = /^[a-z0-9_]+$/;
 const HTTP_BAD_REQUEST = 400;
@@ -19,6 +20,8 @@ const HTTP_SERVER_ERROR = 500;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const KOERPERGRENZE_BYTES = 100 * 1024;
 const ZU_GROSSER_KOERPER = JSON.stringify({ objective: "x".repeat(KOERPERGRENZE_BYTES + 1) });
+const ZWEI_KB = 2048;
+const COOKIE_EINWILLIGUNG = JSON.stringify({ id: "3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f", version: 1, statistics: true, marketing: false });
 const KAPUTTES_JSON = '{"to": "+4917312345678",';
 const KAPUTTE_PROZENTKODIERUNG = "%E0%A4%A";
 const LOGIN_GRENZE = 10;
@@ -115,6 +118,22 @@ const SERVER_FAELLE = [
     kennung: "encoding_unsupported",
   },
   {
+    ausloeser: "gzip-komprimierte Cookie-Einwilligung an /api/cookie-consent",
+    pfad: "/api/cookie-consent",
+    kopfzeilen: { "content-type": "text/plain", "content-encoding": "gzip", origin: "https://sundartha.com" },
+    koerper: gzipSync(COOKIE_EINWILLIGUNG),
+    status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+    kennung: "encoding_unsupported",
+  },
+  {
+    ausloeser: "Körper über 1 kB an /api/cookie-consent",
+    pfad: "/api/cookie-consent",
+    kopfzeilen: { "content-type": "text/plain", origin: "https://sundartha.com" },
+    koerper: "x".repeat(ZWEI_KB),
+    status: HTTP_PAYLOAD_TOO_LARGE,
+    kennung: "entity_too_large",
+  },
+  {
     ausloeser: "unbehandelter Fehler an /api/calls/:id",
     pfad: `/api/calls/call_x${KAPUTTE_PROZENTKODIERUNG}`,
     methode: "GET",
@@ -126,7 +145,7 @@ const SERVER_FAELLE = [
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufTestdatenbank({});
+  srv = await starteHermesAufTestdatenbank({ env: { SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS } });
 });
 
 after(async () => {
