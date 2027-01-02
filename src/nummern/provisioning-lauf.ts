@@ -19,6 +19,7 @@ const TAKT_INTERVALL_MS = 30_000;
 const SCHNELLER_TAKT_MS = 2000;
 const STRIPE_KUNDEN_GLEICHZEITIG = 5;
 const STRIPE_KUNDE = z.object({ kunde: z.string().min(1) });
+const KAUFAUFTRAG = z.object({ numberId: z.string().min(1), tenantId: z.string().min(1) });
 
 type Taktgeber = ReturnType<typeof stelleTakt>;
 
@@ -45,7 +46,11 @@ type ElevenlabsKonfig = Parameters<ReturnType<typeof elevenlabsNummern>["sipRegi
 
 export interface WarteschlangenJob {
   idempotencyKey: string;
-  payload: { numberId: string; tenantId: string };
+  payload: unknown;
+}
+
+interface Kaufauftrag extends WarteschlangenJob {
+  payload: z.infer<typeof KAUFAUFTRAG>;
 }
 
 export interface LaufAbhaengigkeiten {
@@ -56,7 +61,7 @@ export interface LaufAbhaengigkeiten {
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (
     nummernkauf: Nummernkauf,
-    job: WarteschlangenJob,
+    job: Kaufauftrag,
     deps: LaufDeps & { opts: JobOptionen; number: GespeicherteNummer | null },
   ) => Promise<JobErgebnis>;
   istGestoppt: () => boolean;
@@ -86,9 +91,11 @@ export function makeProvisioningLauf({
   istGestoppt,
   jetzt,
 }: LaufAbhaengigkeiten): () => Promise<void> {
-  async function leseKaufstand({ payload, idempotencyKey }: WarteschlangenJob): Promise<Kaufstand> {
+  async function leseKaufstand(queuedJob: WarteschlangenJob): Promise<{ auftrag: Kaufauftrag; stand: Kaufstand }> {
     try {
-      return await store.kaufstand({ numberId: payload.numberId, tenantId: payload.tenantId, idempotencyKey });
+      const auftrag = { ...queuedJob, payload: KAUFAUFTRAG.parse(queuedJob.payload) };
+      const stand = await store.kaufstand({ ...auftrag.payload, idempotencyKey: auftrag.idempotencyKey });
+      return { auftrag, stand };
     } catch (fehler) {
       console.error("[provision-worker]", Reflect.get(Object(fehler), "message"));
       throw fehler;
@@ -97,17 +104,17 @@ export function makeProvisioningLauf({
 
   async function runQueuedJob(queuedJob: WarteschlangenJob, deps: LaufDeps) {
     if (istGestoppt()) throw new Error(ABGESCHALTET_MELDUNG);
-    const stand = await leseKaufstand(queuedJob);
-    const result = stand.number ? await kaufe(queuedJob, { deps, stand }) : { skipped: true, status: null };
+    const { auftrag, stand } = await leseKaufstand(queuedJob);
+    const result = stand.number ? await kaufe(auftrag, { deps, stand }) : { skipped: true, status: null };
     const monatsbeleg = meterNewNumber(result);
     if (istErledigt(result)) await markiere(stand, PROVISIONING_JOB_STATUS.DONE);
     await monatsbeleg;
     if (result.registrierungOffen) throw new Error(`Registrierung nicht gespeichert, Auftrag wird wiederholt: number=${String(stand.number?.id)}`);
   }
 
-  async function kaufe(queuedJob: WarteschlangenJob, { deps, stand }: { deps: LaufDeps; stand: Kaufstand }) {
+  async function kaufe(auftrag: Kaufauftrag, { deps, stand }: { deps: LaufDeps; stand: Kaufstand }) {
     try {
-      return await handleProvisionJob(store, queuedJob, { ...deps, opts: jobOptionsFor(stand.number), number: stand.number });
+      return await handleProvisionJob(store, auftrag, { ...deps, opts: jobOptionsFor(stand.number), number: stand.number });
     } catch (fehler) {
       const meldung: unknown = Reflect.get(Object(fehler), "message");
       console.error("[provision-worker]", meldung);

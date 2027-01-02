@@ -13,7 +13,7 @@ interface Verbrauchsereignis {
   numberId?: string;
   kind: string;
   quantity: number;
-  costCents: number | undefined;
+  costCents: number;
   occurredAt?: string | undefined;
 }
 
@@ -124,8 +124,9 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
     return store.recordUsageEventBestaetigt(ereignis);
   }
 
-  function monthlyRentCents(number: Nummer): number | null | undefined {
-    return Number.isInteger(number.monthlyCostCents) ? number.monthlyCostCents : null;
+  function monthlyRentCents(number: Nummer): number | null {
+    const { monthlyCostCents } = number;
+    return typeof monthlyCostCents === "number" && Number.isInteger(monthlyCostCents) ? monthlyCostCents : null;
   }
 
   const monatsbelege = makeMonatsbelege(store);
