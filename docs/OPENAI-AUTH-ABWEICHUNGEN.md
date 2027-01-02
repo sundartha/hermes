@@ -653,7 +653,7 @@ require a completed login (owner-only).
 ### 2c.5 Duplicate paths (completeness check; German original: Section 8)
 
 - **HTTP `/mcp` vs. stdio:** `mcpAuth` is the **only** token-check path - it exists only on the
-  HTTP route (`src/mcp/routen/mcp.ts#router.post("/mcp")`). stdio (`src/mcp-server.js`) registers tools without
+  HTTP route (`src/mcp/routen/mcp.ts#router.post("/mcp")`). stdio (`src/mcp-server.ts`) registers tools without
   the auth middleware and deliberately never calls `applyToolSecuritySchemes`;
   T-9/T-11/T-12/T-14/T-16 are **not applicable** to stdio (no token, no OpenAI connector path
   there) - this is a limitation of scope, not a claim that stdio meets them.
@@ -835,7 +835,7 @@ sie verlangen einen abgeschlossenen Login (Owner-Only).
 ## 8. Doppelte Pfade (Vollstaendigkeits-Check)
 
 - **HTTP `/mcp` vs. stdio:** `mcpAuth` ist der **einzige** Token-Pruefpfad — er existiert nur fuer
-  die HTTP-Route (`src/mcp/routen/mcp.ts#router.post("/mcp")`). stdio (`src/mcp-server.js`) registriert Tools
+  die HTTP-Route (`src/mcp/routen/mcp.ts#router.post("/mcp")`). stdio (`src/mcp-server.ts`) registriert Tools
   ohne Auth-Middleware und ruft bewusst kein `applyToolSecuritySchemes` auf;
   T-9/T-11/T-12/T-14/T-16 sind fuer stdio **nicht anwendbar** (kein Token, kein
   OpenAI-Connector-Pfad dort).

@@ -27,13 +27,13 @@
       "quellen": [
         "src/server.js",
         "src/boot.js",
-        "src/abschalten.js",
-        "src/abschaltweiche.js",
-        "src/zeitsteuerung.js",
+        "src/abschalten.ts",
+        "src/abschaltweiche.ts",
+        "src/zeitsteuerung.ts",
         "src/app.js",
         "src/wiring/web-login.js",
-        "src/mcp-server.js",
-        "src/process-guards.js"
+        "src/mcp-server.ts",
+        "src/process-guards.ts"
       ],
       "eingaenge": [],
       "nutzt": [],
@@ -356,16 +356,9 @@
     "^src/kundenkonto/geo/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
-    "src/abschalten.js",
-    "src/abschaltweiche.js",
     "src/app.js",
     "src/boot.js",
-    "src/mcp-server.js",
-    "src/process-guards.js",
     "src/server.js",
-    "src/utils/brand-icon-data.js",
-    "src/utils/config-fingerprint.js",
-    "src/wiring/web-login.js",
-    "src/zeitsteuerung.js"
+    "src/wiring/web-login.js"
   ]
 }

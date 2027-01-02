@@ -1,4 +1,4 @@
-import "../../src/process-guards.js";
+import "../../src/process-guards.ts";
 import "../../src/config.ts";
 import { once } from "node:events";
 import express from "express";

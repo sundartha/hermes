@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { makeGracefulShutdown } from "../../src/abschalten.js";
+import { makeGracefulShutdown } from "../../src/abschalten.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
