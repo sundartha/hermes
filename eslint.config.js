@@ -110,7 +110,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
       "src/kundenkonto/geo/resolve.js",
-      "src/store/eingang.js",
       "src/betrieb/kundenkennzahlen-sql.ts",
       "src/begriffe/sprache-zeit.js",
       "src/kundendaten/stammdaten.ts",
@@ -264,9 +263,6 @@ const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
-  speicher: [
-    { datei: "src/store/speicher-aufbau.ts", fabrik: "macheSpeicher" },
-  ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },

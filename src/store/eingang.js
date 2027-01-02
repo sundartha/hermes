@@ -1,10 +1,11 @@
 import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
-import { laufendeAdresse } from "../utils/eingang.ts";
+import { fehlerText, laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.ts";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
 import { macheSchreibstand } from "./schreibstand.ts";
 import { macheSpeicher } from "./speicher-aufbau.ts";
 import { macheSpeicherSperre } from "./sperre.ts";
+import { mitStartSperre as unterStartSperre } from "./start-sperre.ts";
 import {
   besitzLage as besitzLageVon,
   makeInstanzTakt,
@@ -14,110 +15,92 @@ import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 const schreibstand = macheSchreibstand();
 export const { schreibvorgaenge, schreibreihe, wache } = schreibstand;
 
-async function oeffnePgSpeicher({ runner, direkt, config }) {
-  const store = macheSpeicher(runner, { schreibstand, config });
-  await direkt(async (startRunner) => {
-    await startRunner.withClient(abfragefristAnRolleSetzen);
-    await store.init(startRunner);
-  });
-  return store;
-}
+export const withStoreLock = macheSpeicherSperre();
 
 export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).EIGENE_KENNUNG;
 
-async function createPgBackend() {
-  const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const startSperre = await import("./start-sperre.ts");
-  const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
-  const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
-  const schreiber = schreibvorgaenge.laeufer(runner);
-  const store = await oeffnePgSpeicher({ runner, direkt, config });
-  const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
-  const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, { ...optionen, kennung });
-    await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
-  };
-  return {
-    ...store,
-
-    runner,
-    schreiber,
-    poolZustand,
-    pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
-    mitStartSperre,
-    besitzLage: () => besitzLageVon(runner, kennung),
-    starteInstanzTakt,
-    datenbankzustand: macheDatenbankzustand(runner),
-  };
-}
-
-let offenesBackend = null;
+let geoeffnet = null;
 let oeffnung = null;
 
-async function pgOeffnen() {
-  let ursache = null;
+async function oeffneDatenbank() {
+  const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
+  const { runner, poolZustand: zustandDesPools } = await createPgPoolRunner(laufendeAdresse(config.store));
+  const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
+  const speicher = macheSpeicher(runner, { schreibstand, config });
+  await direkt(async (startRunner) => {
+    await startRunner.withClient(abfragefristAnRolleSetzen);
+    await speicher.init(startRunner);
+  });
+  return { runner, schreiber: schreibvorgaenge.laeufer(runner), direkt, kennung, zustandDesPools, speicher };
+}
+
+async function oeffneOderBeende() {
   try {
-    offenesBackend = await createPgBackend();
+    geoeffnet = await oeffneDatenbank();
   } catch (err) {
-    ursache = err && err.message ? err.message : String(err);
-  }
-  if (ursache !== null) {
     console.error(
       "[store] FATAL: pg-Backend nicht initialisierbar. " +
         "DB unerreichbar oder Init fehlgeschlagen. Ursache: " +
-        ursache,
+        (fehlerText(err) || String(err)),
     );
     process.exit(1);
   }
 }
 
 export function oeffneSpeicher() {
-  if (!oeffnung) {
-    oeffnung = pgOeffnen();
-  }
+  oeffnung ??= oeffneOderBeende();
   return oeffnung;
 }
 
-function geoeffnetesBackend() {
-  if (offenesBackend) return offenesBackend;
+function geoeffnete() {
+  if (geoeffnet) return geoeffnet;
   throw new Error("[store] Speicher nicht geoeffnet: oeffneSpeicher() muss vor dem ersten Zugriff laufen.");
 }
 
-const backend = new Proxy(
-  {},
-  { get: (_ziel, name) => (...argumente) => geoeffnetesBackend()[name](...argumente) },
-);
+export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnete().runner);
+export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnete().schreiber);
 
-export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().runner);
-export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
+export function poolZustand() {
+  return geoeffnete().zustandDesPools();
+}
 
-export const withStoreLock = macheSpeicherSperre();
+export function pruefeVerbindung() {
+  return geoeffnete().runner.withClient((client) => client.query("SELECT 1"));
+}
 
-export const {
-  poolZustand,
-  pruefeVerbindung,
-  mitStartSperre,
-  starteInstanzTakt,
-  datenbankzustand,
-  schreibvorgaengeAbwarten,
-  imArbeitsschritt,
-} = backend;
+export function datenbankzustand() {
+  return macheDatenbankzustand(geoeffnete().runner)();
+}
+
+export function mitStartSperre(routine, arbeit) {
+  return geoeffnete().direkt((startRunner) => unterStartSperre(startRunner, routine, arbeit));
+}
+
+export async function starteInstanzTakt(optionen) {
+  const { runner, kennung } = geoeffnete();
+  const { starten, stoppen, abmelden } = makeInstanzTakt(runner, { ...optionen, kennung });
+  await starten();
+  return { stoppen, abmelden };
+}
 
 export function besitzLage() {
-  return backend.besitzLage();
+  const { runner, kennung } = geoeffnete();
+  return besitzLageVon(runner, kennung);
+}
+
+export function imArbeitsschritt(bezug, arbeit) {
+  return geoeffnete().speicher.imArbeitsschritt(bezug, arbeit);
+}
+
+export function schreibvorgaengeAbwarten(bis) {
+  return geoeffnete().speicher.schreibvorgaengeAbwarten(bis);
 }
 
 export function nachLaufendenSchreibern(tenantId, loeschen) {
-  return backend.nachLaufendenSchreibern(tenantId, loeschen);
+  return geoeffnete().speicher.nachLaufendenSchreibern(tenantId, loeschen);
 }
 
-export {
-  defaultSettings,
-
-  demoCalendar,
-} from "../db/migrate.ts";
-
+export { defaultSettings } from "../db/migrate.ts";
 export { LEBENDE_SQL, arbeitGehoertLebenderFremder } from "./instanz-besitz.ts";
 export { besitzLageVon };
 

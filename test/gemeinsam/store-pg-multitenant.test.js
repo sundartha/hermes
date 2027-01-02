@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSettings, demoCalendar } from "../../src/store/eingang.js";
+import { defaultSettings } from "../../src/store/eingang.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, legeTerminAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, demoCalendar, legeMandantAn, legeNummernAn, legeTerminAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 

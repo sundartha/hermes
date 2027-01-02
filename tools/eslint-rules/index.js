@@ -395,8 +395,6 @@ const EINSTELLUNGEN = { ecmaVersion: "latest", sourceType: "module", range: true
 const BAUM_SCHLUESSEL = tseslint.parser.parseForESLint("", EINSTELLUNGEN).visitorKeys;
 const FEHLT =
   "{{name}} gibt es an diesem Speicher nicht, erlaubt sind die Namen aus {{quellen}}. Im Betrieb ist der hineingereichte Speicher der Namensraum von {{fassade}} samt den Datenbausteinen, der selbst importierte nur der Namensraum; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} dort ein oder ruf einen vorhandenen Namen auf.";
-const FEHLT_IN_FASSADE =
-  "{{name}} aus {{datei}} fehlt in der Exportliste von {{fassade}}. Im Betrieb ist der Speicher der Namensraum dieser Fassade; Tests mit dem PG- oder JSON-Speicher bleiben grün, der Betrieb wirft einen TypeError. Trag {{name}} in die Exportliste von {{fassade}} ein.";
 const UNBENANNT =
   "Dieser Zugriff auf den Speicher nennt keinen festen Namen (berechneter Schlüssel oder Rest); ob es ihn in der Exportliste von {{fassade}} gibt, lässt sich nicht prüfen, und ein fehlender Name wirft im Betrieb einen TypeError. Schreib den Namen aus.";
 const UNLESBAR =
@@ -519,22 +517,6 @@ function istSelbstImportiert(context, { speicher, fassade }) {
   return false;
 }
 
-function istAufbauAufruf(zugriff) {
-  return zugriff.parent.type === "CallExpression" && zugriff.parent.callee === zugriff;
-}
-
-function speicherAbgleich(context, { fassade, speicher, ergaenzt, exporte, aufbau }) {
-  return (node) => {
-    for (const { unlesbar } of ergaenzt) if (unlesbar) context.report({ node, messageId: "unlesbar", data: unlesbar });
-    for (const quelle of speicher) {
-      const { wert, unlesbar } = ausgewertet(quelle.datei, () => speicherNamen(context.cwd, quelle));
-      if (unlesbar) context.report({ node, messageId: "unlesbar", data: unlesbar });
-      for (const name of (wert ?? []).filter((eintrag) => !exporte.has(eintrag) && !aufbau.has(eintrag)))
-        context.report({ node, messageId: "fehltInFassade", data: { name, datei: quelle.datei, fassade } });
-    }
-  };
-}
-
 const SPEICHER_QUELLE = {
   type: "object",
   properties: { datei: { type: "string" }, fabrik: { type: "string" } },
@@ -550,23 +532,21 @@ const speicherFassade = {
         type: "object",
         properties: {
           fassade: { type: "string" },
-          speicher: { type: "array", items: SPEICHER_QUELLE },
           dazu: { type: "array", items: SPEICHER_QUELLE },
         },
-        required: ["fassade", "speicher", "dazu"],
+        required: ["fassade", "dazu"],
         additionalProperties: false,
       },
     ],
-    messages: { fehlt: FEHLT, unbenannt: UNBENANNT, fehltInFassade: FEHLT_IN_FASSADE, unlesbar: UNLESBAR },
+    messages: { fehlt: FEHLT, unbenannt: UNBENANNT, unlesbar: UNLESBAR },
   },
   create(context) {
-    const [{ fassade, speicher, dazu }] = context.options;
+    const [{ fassade, dazu }] = context.options;
     const { wert: exporte, unlesbar } = ausgewertet(fassade, () => exporteDerDatei(context.cwd, fassade));
     if (unlesbar) return { Program: (node) => context.report({ node, messageId: "unlesbar", data: unlesbar }) };
     const ergaenzt = dazu.map((quelle) => ausgewertet(quelle.datei, () => speicherNamen(context.cwd, quelle)));
     const zusammengesetzt = new Set([...exporte, ...ergaenzt.flatMap(({ wert }) => wert ?? [])]);
     const inDerFassade = pfadInDerWurzel(context.cwd, context.filename) === fassade;
-    const aufbau = new Set();
     const pruefen = (node, { name, speicher: zugriffAuf }) => {
       if (name === undefined) {
         context.report({ node, messageId: "unbenannt", data: { fassade } });
@@ -580,18 +560,16 @@ const speicherFassade = {
     return {
       MemberExpression(node) {
         if (!istSpeicher(node.object)) return;
-        const name = zugriffsName(node);
-        if (inDerFassade && name !== undefined && istAufbauAufruf(node)) {
-          aufbau.add(name);
-          return;
-        }
-        pruefen(node, { name, speicher: node.object });
+        pruefen(node, { name: zugriffsName(node), speicher: node.object });
       },
       VariableDeclarator(node) {
         if (node.id.type !== "ObjectPattern" || !istSpeicher(node.init)) return;
         for (const eigenschaft of node.id.properties) pruefen(eigenschaft, { name: schluesselName(eigenschaft), speicher: node.init });
       },
-      "Program:exit": inDerFassade ? speicherAbgleich(context, { fassade, speicher, ergaenzt, exporte, aufbau }) : () => {},
+      "Program:exit"(node) {
+        if (!inDerFassade) return;
+        for (const { unlesbar: daten } of ergaenzt) if (daten) context.report({ node, messageId: "unlesbar", data: daten });
+      },
     };
   },
 };

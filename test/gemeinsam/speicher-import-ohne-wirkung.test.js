@@ -8,6 +8,7 @@ import { skriptLauf } from "./skript-lauf.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BAD_URL = "postgres://baduser:s3cretpass@127.0.0.1:1/nodb";
+const SPAETER_GESETZTE_URL = "postgres://baduser:s3cretpass@127.0.0.1:2/nodb";
 
 const POOL_WIRFT = pathToFileURL(path.join(ROOT, "test", "gemeinsam", "pool-wirft.mjs")).href;
 const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher();`;
@@ -55,6 +56,21 @@ test("Laesst sich die Datenbank beim Start nicht oeffnen, endet Hermes mit Exit 
   const r = await lauf(MIT_WERFENDEM_POOL, PG);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /mit-meldung/);
+});
+
+test("Hat der Fehler beim Oeffnen keine Meldung, nennt Hermes dem Betreiber wenigstens die Art des Fehlers", { timeout: ZEITGRENZE_MS }, async () => {
+  const r = await lauf(MIT_WERFENDEM_POOL, { ...PG, POOL_FEHLER: "ohne-meldung" });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(fatalZeile(r) ?? r.stderr, /Ursache: AggregateError$/);
+});
+
+test("Wird DATABASE_URL erst nach dem Import gesetzt, oeffnet Hermes die neue Adresse", { timeout: ZEITGRENZE_MS }, async () => {
+  const r = await lauf(
+    `const s = await import("./src/store/eingang.js"); process.env.DATABASE_URL = ${JSON.stringify(SPAETER_GESETZTE_URL)}; await s.oeffneSpeicher();`,
+    PG,
+  );
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(fatalZeile(r) ?? r.stderr, /ECONNREFUSED 127\.0\.0\.1:2$/);
 });
 
 for (const [skript, argumente] of SKRIPTE) {
