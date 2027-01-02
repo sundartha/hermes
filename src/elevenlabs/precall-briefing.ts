@@ -151,7 +151,7 @@ const zeile = (name: string, wert: unknown): string => `${name}: ${String(wert)}
 function ownerMessage({ objective, ownerNotes, constraints, to }: Auftrag): string {
   return [
     zeile("AUFTRAG DES NUTZERS", objective),
-    ownerNotes ? zeile("ZUSATZANGABEN DES NUTZERS", ownerNotes) : "ZUSATZANGABEN DES NUTZERS: ",
+    zeile("ZUSATZANGABEN DES NUTZERS", ownerNotes ?? ""),
     to && zeile("ANGERUFENER", to),
     constraints && zeile("HARTE GRENZEN DES NUTZERS", constraints),
   ]

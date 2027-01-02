@@ -48,7 +48,6 @@ function sprachKlausel(language: string): string {
 }
 
 function anrufDatumZeile({ startedAt }: Pick<Anruf, "startedAt">, { timezone, label }: Zeitzone & { label: string }): string {
-  if (!startedAt) return "";
   const timeZone = resolveTimezone(timezone);
   const callDate = todayIn(timeZone, () => new Date(startedAt));
   return `\n${label} ${callDate} (${timeZone})`;
