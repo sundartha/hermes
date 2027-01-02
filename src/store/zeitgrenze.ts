@@ -4,7 +4,7 @@ import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 import type { macheLaufendeVerbindung } from "./verbindung.ts";
 
-const FRIST_SQLSTATES: ReadonlySet<unknown> = new Set(["57014", "55P03"]);
+const ABFRAGE_ABGEBROCHEN = "57014";
 const GRUND = "Die Annahme muss vor der Antwort gespeichert sein, eine doppelte rollt zurueck";
 
 type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
@@ -77,7 +77,7 @@ export async function mitZeitgrenze<Ergebnis>(
     );
     return await Promise.race([zugriff, ablauf.promise]);
   } catch (err) {
-    if (err instanceof Error && "code" in err && FRIST_SQLSTATES.has(err.code)) Object.assign(err, { frist: true });
+    if (Reflect.get(Object(err), "code") === ABFRAGE_ABGEBROCHEN) Object.assign(Object(err), { frist: true });
     throw err;
   } finally {
     loescheWecker(zeitgeber);
