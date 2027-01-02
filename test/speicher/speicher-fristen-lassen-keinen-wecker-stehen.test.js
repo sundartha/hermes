@@ -21,7 +21,7 @@ async function belegenUndBeenden(callId) {
     weg: "elevenlabs",
     hoechstzahlKunde: BELEGUNGEN,
   });
-  assert.equal(entscheidung, speicher.LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, "die Belegung gelingt");
+  assert.equal(entscheidung, "frei", "die Belegung gelingt");
   await beendeAnrufOhneLeitung(sql, callId);
 }
 

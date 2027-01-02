@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entscheideAus, entscheideEingehendAus, entscheideWartendeAus } from "../../src/store/eingang.js";
+import { entscheideAus, entscheideEingehendAus, entscheideWartendeAus } from "../../src/anrufe/eingang.ts";
 
 const GRENZEN = { kapazitaet: { telnyx: 10, elevenlabs: 4 }, reserve: { telnyx: 2, elevenlabs: 1 } };
 

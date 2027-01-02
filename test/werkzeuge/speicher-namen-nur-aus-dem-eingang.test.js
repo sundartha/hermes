@@ -18,6 +18,8 @@ for (const [fall, quelltext] of [
   ["das Anlegen einer Aufgabe am übergebenen store", 'export const lege = (store) => store.addActionItem("call_1", "Rückruf");\n'],
   ["das Anlegen einer Meldung am übergebenen store", 'export const melde = (store) => store.addNotification("Anruf beendet", "Text", "call_1");\n'],
   ["das Anlegen eines ausgehenden Anrufs am übergebenen store", "export const lege = (store, anfrage) => store.beanspruecheAnruf(anfrage);\n"],
+  ["das Annehmen eines eingehenden Anrufs am übergebenen store", "export const nimmAn = (store, anfrage) => store.beanspruecheEingehend(anfrage);\n"],
+  ["das Prüfen der Leitungsplätze am übergebenen store", "export const pruefe = (store, anfrage) => store.leitungsplaetze.pruefenAusgehend(anfrage);\n"],
   ["das Setzen der Höchstdauer-Frist am übergebenen store", "export const setze = (store, frist) => store.setzeHoechstdauerFrist(frist);\n"],
   ["das Laden des Vorspanns am übergebenen store", "export const lade = (store, anruf) => store.vorspannZustand.lade(anruf);\n"],
   ["das Vermerken eines Auflegens am übergebenen store", "export const vermerke = (store, auflegen) => store.vermerkeAuflegen(auflegen);\n"],
@@ -90,6 +92,11 @@ for (const [fall, name, quelltext] of [
     "das Holen fälliger Fristen am selbst importierten Speicher",
     "faelligeFristen",
     `${SPEICHER_SELBST_IMPORTIERT}export const hole = (anfrage) => store.faelligeFristen(anfrage);\n`,
+  ],
+  [
+    "das Prüfen der Leitungsplätze am selbst importierten Speicher",
+    "leitungsplaetze",
+    `${SPEICHER_SELBST_IMPORTIERT}export const pruefe = (anfrage) => store.leitungsplaetze.pruefenAusgehend(anfrage);\n`,
   ],
   [
     "das Setzen der Höchstdauer-Frist am selbst importierten Speicher",

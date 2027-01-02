@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
+import { makePgStore } from "../pg-helpers.js";
 
 const KUNDE = "t_schreibfrist";
 const ANDERER = "t_schreibfrist_anderer";
@@ -63,8 +63,8 @@ test("das Belegen der zwei Plaetze eines ausgehenden Anrufs bricht nach 5 Sekund
   const callId = await gespeicherterAnruf(store, KUNDE);
   await db.exec(beobachtungSql("INSERT ON leitungsplatz"));
 
-  const plaetze = makePostgresLeitungsplaetze({ withClient: (arbeit) => arbeit(db) });
-  const ergebnis = await plaetze.belegenAusgehend({ callId, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 });
+  const { leitungsplaetze } = makePgStore({ withClient: (arbeit) => arbeit(db) });
+  const ergebnis = await leitungsplaetze.belegenAusgehend({ callId, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 });
 
   assert.deepEqual(ergebnis, { entscheidung: "frei" });
   const fristen = (await beobachtet(db)).map(({ anweisung, sperre }) => ({ anweisung, sperre }));
