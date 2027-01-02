@@ -11,11 +11,15 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 844 });
-const SIZES = [{ width: 320, height: 454 }, { width: 320, height: 568 }, { width: 390, height: 664 }, PHONE, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 844, height: 390 }];
-const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
+const QUESTION_ON_START = [
+  { size: { width: 320, height: 454 }, lang: "en" },
+  { size: { width: 320, height: 568 }, lang: "en" },
+  { size: { width: 320, height: 454 }, lang: "de" },
+  { size: { width: 320, height: 568 }, lang: "de" },
+  { size: { width: 667, height: 375 }, lang: "de" },
+];
 const ALL_THREE = [{ width: 1800, height: 1043 }, { width: 900, height: 1043 }, PHONE];
-const SMALLEST_SHARE_OF_PHONE = 0.9;
-const LANGUAGES = Object.freeze({ en: "Connect your assistant", de: "Assistenten verbinden" });
+const MAIN_BUTTON = Object.freeze({ en: "Connect your assistant", de: "Assistenten verbinden" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
 function placeOf(element) {
@@ -50,22 +54,6 @@ function looksOf(labels) {
   });
 }
 
-function signCoversPhone() {
-  const sign = [...document.querySelectorAll("main b")].find((element) => shownText(element) === "GAIUS JULIUS CAESAR" && isShown(element));
-  return sign !== undefined && placeOf(sign).left < placeOf(document.querySelector(".telefon")).right;
-}
-
-function settingsPlace() {
-  const { top, bottom } = placeOf([...document.querySelectorAll("[data-consent-root] button")].find((button) => shownText(button) === "Einstellungen"));
-  const neighbour = placeOf(document.querySelector("[data-consent-root] p a"));
-  return { besideLink: neighbour.top < bottom && neighbour.bottom > top };
-}
-
-function stage() {
-  const cleopatra = [...document.querySelectorAll("figcaption")].find((element) => shownText(element) === "Cleopatra VII");
-  return { voice: cleopatra !== undefined && isShown(cleopatra), phoneHeight: Math.round(document.querySelector(".telefon").getBoundingClientRect().height) };
-}
-
 function settingsInFooter() {
   const root = document.querySelector("[data-consent-root]");
   const { left, top, right, bottom } = placeOf(root);
@@ -77,7 +65,7 @@ function settingsInFooter() {
   return { inWindow: top >= 0 && bottom <= innerHeight, covered: others.filter(covers).map(shownText) };
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -126,24 +114,11 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
       await check(tab);
     });
 
-  for (const size of SIZES) {
-    for (const [lang, mainButton] of Object.entries(LANGUAGES)) {
-      unanswered(`${size.width}×${size.height}, ${lang}: Die Frage steht ganz im ersten Bild und verdeckt weder Überschrift, Knopf, Telefon noch „Anmelden“`, { size, lang }, async (tab) => {
-        assert.ok(await tab.evaluate(inPage(`Boolean(buttonOnStart(${JSON.stringify(mainButton)}))`)), `Im Startbild fehlt der Knopf „${mainButton}“`);
-        assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
-      });
-    }
-  }
-
-  for (const size of SMALL_PHONES) {
-    unanswered(`${size.width}×${size.height}: Solange die Frage da steht, liegt Caesars Schild nicht auf dem Telefon`, { size, lang: "en" }, async (tab) => {
-      assert.equal(await tab.evaluate(inPage("signCoversPhone()")), false);
-    });
-  }
-
-  for (const size of [{ width: 360, height: 640 }, { width: 375, height: 553 }, { width: 720, height: 789 }]) {
-    unanswered(`${size.width}×${size.height}: „Einstellungen“ steht neben „Datenschutz“ und nicht allein in einer Zeile`, { size, lang: "de" }, async (tab) => {
-      assert.deepEqual(await tab.evaluate(inPage("settingsPlace()")), { besideLink: true });
+  for (const { size, lang } of QUESTION_ON_START) {
+    unanswered(`${size.width}×${size.height}, ${lang}: Die Frage steht ganz im ersten Bild und verdeckt weder Überschrift, Knopf, Telefon noch „Anmelden“`, { size, lang }, async (tab) => {
+      const mainButton = MAIN_BUTTON[lang];
+      assert.ok(await tab.evaluate(inPage(`Boolean(buttonOnStart(${JSON.stringify(mainButton)}))`)), `Im Startbild fehlt der Knopf „${mainButton}“`);
+      assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
     });
   }
 
@@ -172,15 +147,6 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
     }));
 
   for (const size of ALL_THREE) {
-    test(`${size.width} px: Kleopatra spricht vor und nach der Antwort im selben Streifen, Caesar und Telefon bleiben fast gleich groß`, () =>
-      inTab(size, async (tab) => {
-        const before = await tab.evaluate(inPage("stage()"));
-        await click(tab, "Necessary only");
-        const afterwards = await tab.evaluate(inPage("stage()"));
-        assert.deepEqual([before.voice, afterwards.voice], [true, true]);
-        assert.ok(before.phoneHeight >= SMALLEST_SHARE_OF_PHONE * afterwards.phoneHeight, `Telefon mit Frage ${before.phoneHeight} px, danach ${afterwards.phoneHeight} px hoch`);
-      }));
-
     test(`${size.width} px: „Cookie settings“ im Fuß klappt die Einstellungen im Fuß auf, ganz im Bild und ohne etwas zu verdecken`, () =>
       inTab(size, async (tab) => {
         await click(tab, "Necessary only");

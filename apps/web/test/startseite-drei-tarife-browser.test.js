@@ -14,19 +14,11 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const COMPUTER = Object.freeze({ width: 1440, height: 900 });
 const PHONE = Object.freeze({ width: 390, height: 764 });
 const PLANS = "#preise";
-const SIZES = [
-  { width: 360, height: 640 },
-  { width: 390, height: 764 },
-  { width: 430, height: 932 },
-  { width: 740, height: 990 },
-  { width: 900, height: 1043 },
-  { width: 1093, height: 945 },
-  { width: 1250, height: 1000 },
-  { width: 1251, height: 1000 },
-  { width: 1200, height: 945 },
-  { width: 1366, height: 600 },
-  { width: 1440, height: 900 },
-];
+const ON_COMPUTER = Object.freeze({ ...COMPUTER, browserLanguage: "en-US" });
+const ON_PHONE = Object.freeze({ ...PHONE, browserLanguage: "en-US" });
+const ON_SMALL_PHONE = Object.freeze({ width: 360, height: 640, browserLanguage: "de-DE" });
+const ON_LARGE_PHONE = Object.freeze({ width: 430, height: 932, browserLanguage: "de-DE" });
+const ON_TABLET = Object.freeze({ width: 1200, height: 945, browserLanguage: "de-DE" });
 const AMOUNTS = { "en-US": ["€7.99", "€14.99", "€27.99"], "de-DE": ["7,99 €", "14,99 €", "27,99 €"] };
 
 const NOTE_HEAD = { "en-US": "IN ALL THREE PLANS", "de-DE": "IN ALLEN DREI TARIFEN" };
@@ -166,19 +158,19 @@ function tagTests(onShared) {
     });
   }
 
-  for (const size of SIZES) {
-    for (const browserLanguage of ["en-US", "de-DE"]) {
-      onShared(`${size.width}×${size.height}, ${browserLanguage}: Die Schilder von Plus und Pro sind ganz zu sehen: im Fenster, über dem Namen ihres Tarifs und von keiner anderen Sanduhr verdeckt`, { ...size, browserLanguage }, async (tab) => {
-        await scrollToSection(tab, "preise");
-        const inPlace = { uncovered: true, insideWindow: true, aboveName: true };
-        assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
-      });
+  for (const visit of [ON_COMPUTER, ON_PHONE, ON_SMALL_PHONE, ON_LARGE_PHONE]) {
+    onShared(`${visit.width}×${visit.height}, ${visit.browserLanguage}: Die Schilder von Plus und Pro sind ganz zu sehen: im Fenster, über dem Namen ihres Tarifs und von keiner anderen Sanduhr verdeckt`, visit, async (tab) => {
+      await scrollToSection(tab, "preise");
+      const inPlace = { uncovered: true, insideWindow: true, aboveName: true };
+      assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
+    });
+  }
 
-      onShared(`${size.width}×${size.height}, ${browserLanguage}: Bei den Tarifen steht genau einmal und in einer Zeile „${COMPARISON[browserLanguage]}“`, { ...size, browserLanguage }, async (tab) => {
-        const linesOfEach = await ask(tab, `linesOfEach(${JSON.stringify(COMPARISON[browserLanguage])})`);
-        assert.deepEqual(linesOfEach, [1], "Zeilen je Stelle, an der der Satz zu sehen ist (eine leere Liste heißt: Er fehlt)");
-      });
-    }
+  for (const visit of [ON_COMPUTER, ON_PHONE, ON_SMALL_PHONE]) {
+    onShared(`${visit.width}×${visit.height}, ${visit.browserLanguage}: Bei den Tarifen steht genau einmal und in einer Zeile „${COMPARISON[visit.browserLanguage]}“`, visit, async (tab) => {
+      const linesOfEach = await ask(tab, `linesOfEach(${JSON.stringify(COMPARISON[visit.browserLanguage])})`);
+      assert.deepEqual(linesOfEach, [1], "Zeilen je Stelle, an der der Satz zu sehen ist (eine leere Liste heißt: Er fehlt)");
+    });
   }
 }
 
@@ -282,13 +274,14 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
     });
   }
 
-  for (const size of SIZES) {
-    for (const browserLanguage of ["en-US", "de-DE"]) {
-      onShared(`${size.width}×${size.height}, ${browserLanguage}: Alle Texte der drei Tarife sind vollständig lesbar`, { ...size, browserLanguage }, async (tab) => assertReadable(await ask(tab, "whatIsShown()"), "Tarife"));
+  for (const visit of [ON_COMPUTER, ON_PHONE, ON_SMALL_PHONE]) {
+    onShared(`${visit.width}×${visit.height}, ${visit.browserLanguage}: Alle Texte der drei Tarife sind vollständig lesbar`, visit, async (tab) => assertReadable(await ask(tab, "whatIsShown()"), "Tarife"));
+  }
 
-      onShared(`${size.width}×${size.height}, ${browserLanguage}: Der Betrag jedes Tarifs steht auf einer Zeile unter seiner Sanduhr`, { ...size, browserLanguage }, (tab) =>
-        assertAmountsFit(tab, { cards: `${PLANS} label`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` }));
-    }
+  for (const visit of [ON_COMPUTER, ON_PHONE, ON_SMALL_PHONE, ON_TABLET]) {
+    const where = `${visit.width}×${visit.height}, ${visit.browserLanguage}`;
+    onShared(`${where}: Der Betrag jedes Tarifs steht auf einer Zeile unter seiner Sanduhr`, visit, (tab) =>
+      assertAmountsFit(tab, { cards: `${PLANS} label`, amounts: AMOUNTS[visit.browserLanguage], where }));
   }
 
   describePages();

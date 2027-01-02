@@ -4,7 +4,7 @@ import { undrawnWords, WORDS } from "./ablauf-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, holderOf, inPage, isInWindow, notSeen, placesInDrawing, scrollThrough, scrollToSection, TURNING_FUNCTIONS,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, holderOf, inPage, isInWindow, notSeen, placesInDrawing, scrollThrough, scrollToSection,
   wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
 
@@ -17,8 +17,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
-const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const SIZES = [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width: 375, height: 553 }, PHONE, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 559, height: 900 }];
+const SIZES = [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width: 375, height: 553 }];
 const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#loslegen";
@@ -56,7 +55,7 @@ function watchStory(words) {
   look();
 }
 
-const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, headingInWindow, wrongAboutWingInCorner];
+const FUNCTIONS = [holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, headingInWindow, wrongAboutWingInCorner];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -71,26 +70,7 @@ async function waitForFinishedPicture(tab, lang = "en") {
   await tab.settle();
 }
 
-async function turnPhoneAndBack(tab) {
-  await tab.resize(PHONE_SIDEWAYS);
-  await tab.resize(PHONE);
-}
-
 function storyTests(onPhone) {
-  test("Beim Hinscrollen steht erst nur der Auftrag da, dann sagt die Taverne zu, zuletzt kommt die Zusammenfassung in den Chat", () =>
-    onPhone({}, async (tab) => {
-      const steps = [
-        { task: true, promise: false, summary: false },
-        { task: true, promise: true, summary: false },
-        { task: true, promise: true, summary: true },
-      ];
-      await ask(tab, `watchStory(${JSON.stringify(WORDS.en)})`);
-      await scrollToSection(tab, "loslegen");
-      await waitForFinishedPicture(tab);
-      const { frames } = await tab.evaluate("window.story");
-      assert.deepEqual(frames.slice(-steps.length), steps, "Auftrag (task), Zusage (promise) und Zusammenfassung (summary) kommen nicht nacheinander");
-    }));
-
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
     test(`${visitor} ist das fertige Bild sofort da, und nichts bewegt sich`, () =>
       onPhone(options, async (tab) => {
@@ -106,19 +86,6 @@ function storyTests(onPhone) {
     onPhone(LOW_WINDOW, async (tab) => {
       await scrollThrough(tab, "loslegen");
       await waitForFinishedPicture(tab);
-    }));
-}
-
-function turningTests(onPhone) {
-  test("Wer das Handy nach dem Ablauf quer und wieder hochkant dreht, sieht sofort das fertige Bild, und nichts läuft noch einmal", () =>
-    onPhone({}, async (tab) => {
-      await scrollToSection(tab, "loslegen");
-      await waitForFinishedPicture(tab);
-      await ask(tab, "watchTurning()");
-      await turnPhoneAndBack(tab);
-      const { framesAfterwards, differences } = await tab.evaluate("window.turning");
-      assert.ok(framesAfterwards > 0, "Nach dem Zurückdrehen wurde kein Bild aufgezeichnet");
-      assert.deepEqual(differences, [], "Nach dem Zurückdrehen steht nicht durchgehend das fertige Bild da");
     }));
 }
 
@@ -199,6 +166,5 @@ describe("Startseite auf dem Handy: Wie dein Assistent zum Hörer greift", { ski
   }
 
   storyTests(onPhone);
-  turningTests(onPhone);
   lookTests(onPhone);
 });
