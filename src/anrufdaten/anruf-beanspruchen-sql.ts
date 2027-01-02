@@ -1,20 +1,20 @@
-import { type Leser, ANRUF_SPERRE_FRIST_MS } from "../begriffe/eingang.ts";
+import { type AktiverAnruf, type Leser, ANRUF_SPERRE_FRIST_MS } from "../begriffe/eingang.ts";
 import { inEigenerTransaktion, kundeFestlegen, ohneZeitpunkt, pruefeZeitpunkt } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";
 import { zaehleAusgehendMitVerbindung } from "./ausgehende-zaehlen-sql.ts";
-import type { Laeufer, NeuerAnruf, Verbindung } from "./typen.ts";
+import type { Laeufer, Verbindung } from "./typen.ts";
 
 const GRUND = "Der Anruf muss vor dem Waehlen gespeichert sein, eine Ablehnung rollt zurueck";
 const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
 interface Abhaengigkeiten {
   runner: Laeufer;
-  baueAnruf: (felder: object) => NeuerAnruf;
-  schreibeAnrufZeile: (client: Verbindung, call: NeuerAnruf) => Promise<unknown>;
-  uebernehme: (call: NeuerAnruf) => void;
-  zuruecknehmen: (call: NeuerAnruf) => Promise<void>;
+  baueAnruf: (felder: object) => AktiverAnruf;
+  schreibeAnrufZeile: (client: Verbindung, call: AktiverAnruf) => Promise<unknown>;
+  uebernehme: (call: AktiverAnruf) => void;
+  zuruecknehmen: (call: AktiverAnruf) => Promise<void>;
 }
 
 interface Schritt {
@@ -25,7 +25,7 @@ interface Schritt {
 }
 
 interface Anspruch {
-  call: NeuerAnruf;
+  call: AktiverAnruf;
   inTransaktion: <E>(ablauf: (schritt: Schritt) => Promise<E>) => Promise<E>;
 }
 

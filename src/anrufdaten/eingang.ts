@@ -4,7 +4,10 @@ import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";
 
 export { macheAnrufAnlegen } from "./anruf-anlegen.ts";
+export { publicCall } from "./anruf-ansicht.ts";
 export { macheAnrufBeenden } from "./anruf-beenden.ts";
+export { endCallRecordMitGrund } from "./anruf-ende.ts";
+export { findeAnrufZuKennung } from "./anruf-finden.ts";
 export { inhaltStehtAmAnruf, leitungAmAnruf } from "./anrufstart-sql.ts";
 export { zeilenZuAnrufen } from "./anruf-lesen.ts";
 export { hoechstdauerAmAnruf } from "./hoechstdauer-sql.ts";

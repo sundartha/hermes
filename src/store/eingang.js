@@ -10,9 +10,6 @@ import {
 } from "./instanz-besitz.ts";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-import * as anrufFelder from "./anruf-felder.ts";
-import * as anrufRueckfragen from "./anruf-rueckfragen.ts";
-
 export const { schreibvorgaenge, schreibreihe, wache } = macheSchreibstand();
 
 async function oeffnePgSpeicher(makePgStore, { runner, direkt }) {
@@ -114,8 +111,6 @@ export function nachLaufendenSchreibern(tenantId, loeschen) {
   return backend.nachLaufendenSchreibern(tenantId, loeschen);
 }
 
-export { publicCall } from "./views.ts";
-
 export {
   defaultSettings,
 
@@ -132,11 +127,7 @@ export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 
-export { endCallRecordMitGrund } from "./anruf-ende.ts";
-export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
-export { neuerAnruf } from "./neuer-anruf.ts";
 export { imMandanten } from "./im-mandanten.ts";
 export { beanspruecheJeKunde, faelligeInPortionen, jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 export { macheLesefrist } from "./lesefrist.ts";
 export { mitZeitgrenze } from "./zeitgrenze.ts";
-export { anrufFelder, anrufRueckfragen };

@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV, BESTAETIGTE_ZEITZONE_SPALTEN, type GespeicherterAnruf, type Transkriptzeile } from "../begriffe/eingang.ts";
-import { findeAnrufZuKennung, imMandantenArbeit, mitZeitgrenze } from "../store/eingang.js";
+import { imMandantenArbeit, mitZeitgrenze } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
 import { anrufAusSpalten, leseAnrufzeile, type Anrufzeile } from "./anruf-aus-zeile.ts";
+import { findeAnrufZuKennung } from "./anruf-finden.ts";
 import { anlegenAbwarten, lesefristMs } from "./lesefrist.ts";
 import type { Laeufer, Schreibreihe, Verbindung, WacheRegister } from "./typen.ts";
 

@@ -4,7 +4,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { omitKeys } from "../utils/eingang.ts";
 
-export type AnrufSicht = Partial<GespeicherterAnruf>;
+type AnrufSicht = Partial<GespeicherterAnruf>;
 
 type AltesFeld = "_finished" | "summarySmsSentAt" | "summaryMailSentAt" | "notPlacedMailSentAt" | "fromRegistrationSource";
 

@@ -14,7 +14,7 @@ const AUSSERHALB_TS = [
   "src/kundenkonto/web-auth.ts",
   "src/billing/activation.ts",
   "src/anrufe/routen/api-calls.ts",
-  "src/store/anruf-ende.ts",
+  "src/anrufdaten/anruf-ende.ts",
   "src/anrufe/anruf-abschluss.ts",
 ];
 const BEGRIFF_OHNE_ERLAUBNIS = "src/begriffe/rueckfrage.ts";

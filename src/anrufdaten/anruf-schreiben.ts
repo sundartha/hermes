@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import type { Detektorzahlen, GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { anrufFelder as regeln, imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.js";
 import { jetztDatum, jetztMs } from "../utils/eingang.ts";
-import type { Anrufbestand, Feldaenderung, Laeufer, Schreibreihe } from "./typen.ts";
+import * as regeln from "./anruf-felder.ts";
+import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
+import type { Laeufer, Schreibreihe } from "./typen.ts";
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;

@@ -8,7 +8,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../gemeinsam/anrufzustand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { publicCall } from "../../src/store/views.ts";
+import { publicCall } from "../../src/anrufdaten/anruf-ansicht.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

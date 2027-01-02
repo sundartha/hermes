@@ -1,7 +1,6 @@
 import { ANRUF_AKTIV, type AnrufBeendetZustand } from "../begriffe/eingang.ts";
-import { type Anrufbestand, type Feldaenderung, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
+import { type Anrufbestand, type Feldaenderung, getCall, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
 import { expireOpenConsults } from "./anruf-rueckfragen.ts";
-import { getCall } from "./zustand/grundzugriffe.ts";
 
 interface Ende {
   status: AnrufBeendetZustand;

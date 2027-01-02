@@ -15,7 +15,7 @@ const ANBIETER = ["src/elevenlabs/outbound.ts", "src/anrufe/vorspann-ablauf.ts",
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
 const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
 const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/openai-kompatibel.ts"];
-const SPEICHERDATEI = "src/store/anruf-ende.ts";
+const SPEICHERDATEI = "src/anrufdaten/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
 const FREIE_PAARE = [
   ["src/elevenlabs/claude.ts", "parsed"],
@@ -32,7 +32,7 @@ async function istRot(dateien, anweisung) {
   for (const datei of dateien) {
     const gefunden = await meldungen(datei, inFunktion(anweisung));
     assert.equal(gefunden.length, 1, `${datei}: ${anweisung}`);
-    assert.match(gefunden[0].message, /nur src\/store\/anruf-ende\.ts/, `${datei}: ${anweisung}`);
+    assert.match(gefunden[0].message, /nur src\/anrufdaten\/anruf-ende\.ts/, `${datei}: ${anweisung}`);
   }
 }
 

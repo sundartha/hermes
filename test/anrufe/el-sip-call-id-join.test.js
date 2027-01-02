@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 
 import { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { publicCall } from "../../src/store/views.ts";
+import { publicCall } from "../../src/anrufdaten/anruf-ansicht.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   JOIN_SCHLUESSEL_ANRUF_2,

@@ -166,8 +166,8 @@ to an external party on at least one path is `true`, even if some invocations se
 - **answer_consult** (registered `src/mcp/mcp-tools.ts#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
   - `readOnlyHint: false` - with `status="final"` it adds the answers to the running call's
-    background facts and marks the question answered (`src/store/anruf-rueckfragen.ts#answerConsult`);
-    with `status="working"` it records an acknowledgement time on the question (`src/store/anruf-rueckfragen.ts#ackConsult`).
+    background facts and marks the question answered (`src/anrufdaten/anruf-rueckfragen.ts#answerConsult`);
+    with `status="working"` it records an acknowledgement time on the question (`src/anrufdaten/anruf-rueckfragen.ts#ackConsult`).
   - `destructiveHint: true` - the answer goes to the phone agent while it is on a live call
     with a third party. It reaches the agent as background information (the description:
     "Answers reach the agent as background information"), can influence what the agent
@@ -177,10 +177,10 @@ to an external party on at least one path is `true`, even if some invocations se
     recipient: the person on the phone, through what the agent says.
   - `idempotentHint: false` - this is the conservative value (it is also the MCP default). It is
     not a claim that a repeat has a second effect: a repeated identical final answer is refused
-    (HTTP 409 `already_answered`, `src/store/anruf-rueckfragen.ts#offeneRueckfrageZu`, `#answerConsult`,
+    (HTTP 409 `already_answered`, `src/anrufdaten/anruf-rueckfragen.ts#offeneRueckfrageZu`, `#answerConsult`,
     `src/anrufe/routen/api-calls.ts#answerConsultFinal`); the tool then returns `accepted: false` and adds nothing
     (`src/mcp/mcp-tools.ts#uiTool("answer_consult")`). A repeated `status="working"` acknowledgement is accepted and
-    changes nothing (`src/store/anruf-rueckfragen.ts#ackConsult`). A repeat does return a different result
+    changes nothing (`src/anrufdaten/anruf-rueckfragen.ts#ackConsult`). A repeat does return a different result
     than the first call (`accepted: false` instead of `true`).
 - **get_call_status** (registered `src/mcp/mcp-tools.ts#uiTool("get_call_status")`, REST `GET /api/calls/:id`,
   `src/anrufe/routen/api-read.ts#router.get("/api/calls/:id")`).

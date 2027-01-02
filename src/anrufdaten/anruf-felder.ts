@@ -12,7 +12,6 @@ import {
 } from "../begriffe/eingang.ts";
 import { entferneKlammern } from "../i18n/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
-import { getCall } from "./zustand/grundzugriffe.ts";
 
 export interface Anrufbestand {
   calls: GespeicherterAnruf[];
@@ -38,6 +37,11 @@ interface ErfassteFelder {
 
 export type Feldregel<Wert> = (bestand: Anrufbestand, callId: string, wert: Wert) => Feldaenderung;
 type Leerbar<Wert> = Wert | null | undefined;
+type AnrufRef = Pick<GespeicherterAnruf, "id" | "twilioSid">;
+
+export function getCall<T extends AnrufRef>(state: { calls: T[] }, id: string): T | null {
+  return state.calls.find((call) => call.id === id || call.twilioSid === id) ?? null;
+}
 
 export const zeitpunktDer = ({ zeitpunkt }: Pick<Anrufbestand, "zeitpunkt">): string => zeitpunkt ?? jetztDatum().toISOString();
 

@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, kundenMitLaufendenAnrufen } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
+import { type AnrufFinden, type Anrufschluessel, kundenMitLaufendenAnrufen } from "./anruf-finden.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";
-import type { AnrufFinden, Anrufschluessel, Laeufer, Verbindung } from "./typen.ts";
+import type { Laeufer, Verbindung } from "./typen.ts";
 
 export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
 const EINZELN_SQL = `SELECT * FROM call WHERE id = $1 AND tenant_id = $2 AND status = 'active'`;

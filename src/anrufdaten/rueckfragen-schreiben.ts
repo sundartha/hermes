@@ -1,7 +1,7 @@
 import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { anrufRueckfragen as regeln } from "../store/eingang.js";
+import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
+import * as regeln from "./anruf-rueckfragen.ts";
 import type { AnrufZeileAendern, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";
-import type { Anrufbestand, Feldaenderung } from "./typen.ts";
 
 const alsJson = (wert: unknown) => (wert ? JSON.stringify(wert) : null);
 const RUECKFRAGEN: readonly Spaltenpaar[] = [["consults", "consults", alsJson]];

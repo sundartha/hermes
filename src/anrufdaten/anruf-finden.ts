@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { liesUeberAlleKunden, liesUeberAlleKundenMitVerbindung, type Angaben, type Leser } from "../db/ueber-alle-kunden.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
+import type { Laeufer } from "./typen.ts";
 
 const NULLZEICHEN = "\u0000";
 const NACH_SCHLUESSEL_SQL = {
@@ -54,7 +53,7 @@ export async function findeAnrufZuKennung(
 export const kundenMitLaufendenAnrufen = async (client: Leser<unknown>): Promise<string[]> =>
   KUNDEN.parse(await liesUeberAlleKundenMitVerbindung(client, MANDANTEN_SQL)).map(({ id }) => id);
 
-export function macheAnrufFinden(runner: Runner<[client: Verbindung]>): AnrufFinden {
+export function macheAnrufFinden(runner: Laeufer): AnrufFinden {
   const nachWert = async (festeAbfrage: string, wert: string | null): Promise<GefundenerAnruf[]> =>
     kannGespeichertSein(wert) ? GEFUNDENE_ANRUFE.parse(await liesUeberAlleKunden(runner, festeAbfrage, { werte: [wert] })) : [];
 
