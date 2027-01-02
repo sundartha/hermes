@@ -4,6 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { config } from "../../src/config.ts";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { leerePreisliste } from "../gemeinsam/preisliste-saat.js";
@@ -16,6 +17,7 @@ const KUNDE = "t_abriss";
 const ANRUF = "call_abriss";
 const ABRISS = "Verbindung beim Zuruecknehmen abgerissen";
 const BEGINN_SCHEITERT = "Verbindung beim Beginnen abgerissen";
+const KEINE_VERBINDUNG = "timeout exceeded when trying to connect";
 const ANRUF_SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION nicht_gespeichert() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Nicht gespeichert: %', TG_TABLE_NAME; END $$;
   CREATE TRIGGER nicht_gespeichert BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION nicht_gespeichert();`;
@@ -99,4 +101,18 @@ test("scheitert beim Speichern einer Aufgabe schon das Beginnen der Transaktion 
   await assert.rejects(speicher.addActionItem(ANRUF, "Zurueckrufen"), { message: BEGINN_SCHEITERT });
 
   assert.deepEqual(verworfen, [ABRISS]);
+});
+
+test("kommt fuer einen ausgehenden Anruf nach 10 Sekunden keine Datenbankverbindung zustande, erfaehrt der Auftraggeber das sofort, statt weitere 10 Sekunden auf eine zweite Verbindung zu warten", async (t) => {
+  steuereTestUhr({ art: "anhalten" });
+  t.mock.method(pg.Pool.prototype, "connect", async () => {
+    steuereTestUhr({ art: "vorstellen", ms: 10_000 });
+    throw new Error(KEINE_VERBINDUNG);
+  });
+  const beginn = jetztMs();
+
+  await assert.rejects(ausgehenderAnruf(), { message: KEINE_VERBINDUNG });
+
+  const gewartetMs = jetztMs() - beginn;
+  assert.equal(gewartetMs, 10_000, `Wartezeit bis zur Absage in ms: erwartet 10000, erhalten ${gewartetMs}`);
 });
