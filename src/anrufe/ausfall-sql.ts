@@ -36,7 +36,7 @@ const ZEILEN = z.array(
 );
 
 interface Beanspruchung {
-  sent?: boolean;
+  sent: boolean;
   channels?: string[];
 }
 
@@ -63,7 +63,7 @@ const markerAus = (zeilen: unknown[]): Ausfallmarker[] =>
 
 const KEIN_MARKER = { lastAttemptAt: null, reportedAt: null, deliveredChannels: null };
 
-function werte(marker: Ausfallmarker | undefined, nowIso: string, { sent = false, channels = [] }: Beanspruchung): (string | null)[] {
+function werte(marker: Ausfallmarker | undefined, nowIso: string, { sent, channels = [] }: Beanspruchung): (string | null)[] {
   const alt = marker ?? KEIN_MARKER;
   const zugestellt = sent && channels.length > 0;
   return [
