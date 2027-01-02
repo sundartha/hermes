@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type Anrufbezug, AUSWERTUNG, type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
 import { DATENBANKZAHL } from "../utils/eingang.ts";
@@ -51,9 +51,9 @@ const KI_OFFENE = z.array(
 );
 const KUNDENMAILS = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
 
-export type BeendeterAnruf = Pick<GespeicherterAnruf, "id" | "tenantId">;
+export type Anrufkennung = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
-export type GespraechZuLoeschen = BeendeterAnruf & {
+export type GespraechZuLoeschen = Anrufkennung & {
   elevenlabsConversationId: NonNullable<GespeicherterAnruf["elevenlabsConversationId"]>;
 };
 
@@ -65,10 +65,8 @@ export interface Beendet {
 export type KiZweck = z.infer<typeof KI_ZWECK>;
 export type KiGrund = z.infer<typeof KI_GRUND>;
 
-export interface KiAntwort {
+export interface KiAntwort extends Anrufbezug {
   id: string;
-  tenantId: string;
-  callId: string;
   zweck: KiZweck;
   modell: string;
   eingabeTokens: number;
@@ -109,7 +107,7 @@ export async function offeneGespraechsloeschungen(lesend: Laeufer, { seitIso, bi
   return zeilen.map((zeile) => ({ id: zeile.id, tenantId: zeile.tenant_id, elevenlabsConversationId: zeile.elevenlabs_conversation_id }));
 }
 
-export async function telnyxKostenFehlende(lesend: Laeufer, { seitIso, bisIso }: Beendet): Promise<BeendeterAnruf[]> {
+export async function telnyxKostenFehlende(lesend: Laeufer, { seitIso, bisIso }: Beendet): Promise<Anrufkennung[]> {
   const zeilen = TELNYX_FEHLENDE.parse(await liesUeberAlleKunden(lesend, TELNYX_FEHLENDE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] }));
   return zeilen.map(({ id, tenant_id: tenantId }) => ({ id, tenantId }));
 }

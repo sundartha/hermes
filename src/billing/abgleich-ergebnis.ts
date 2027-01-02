@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { KUNDENZUSTAND } from "../begriffe/eingang.ts";
 import type { Ergebnis } from "../utils/eingang.ts";
+import type { GescheiterterKunde } from "./offene-kunden.ts";
 
 export const ABGLEICH_ERGEBNIS = Object.freeze({
   WEISS_NICHT: "weiss_nicht",
@@ -64,7 +65,7 @@ export interface StripeAbgleichSpeicher {
   lage: (kunde: string) => Promise<Abgleichlage | null>;
   vermerkeFehlversuch: (kunde: string, versuch: { seit: string; naechster: (versuche: number) => Date }) => Promise<void>;
   faellige: (jetzt: Date) => Promise<string[]>;
-  zuAlarmieren: (abVersuchen: number) => Promise<{ kunde: string; gemeldetAm: string }[]>;
+  zuAlarmieren: (abVersuchen: number) => Promise<GescheiterterKunde[]>;
   vermerkeAlarm: (kunden: string[], jetzt: Date) => Promise<void>;
   loescheErledigte: (vor: Date) => Promise<void>;
 }
