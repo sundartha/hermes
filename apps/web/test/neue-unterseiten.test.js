@@ -379,7 +379,7 @@ function withdrawalByKeyboardTests(visit) {
   }
 
   async function assertAnswerReadable(tab, { path, answer }) {
-    await tab.until("Antwort auf der Seite", `${answer}.test(document.querySelector("main").innerText)`);
+    await tab.until("Antwort auf der Seite", `${answer}.test((${plain})(document.querySelector("main").innerText))`);
     await tab.settle();
     const seen = await inPage(tab, whatIsShown);
     assertNothingCutOff(seen, path);

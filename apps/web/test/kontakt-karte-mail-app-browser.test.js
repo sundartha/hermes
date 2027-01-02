@@ -19,7 +19,7 @@ const GERMAN = Object.freeze({
   contact: "Kontakt",
   mailApp: "Mail-App",
   card: GERMAN_CARD,
-  hint: "Nichts passiert? Dann ist in deinen Ein\u00adstel\u00adlun\u00adgen noch keine Mail\u2011App als Standard fest\u00adge\u00adlegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere Mail\u2011Adresse.",
+  hint: "Nichts passiert? Dann ist in deinen Einstellungen noch keine Mail\u2011App als Standard festgelegt. Nimm gern Gmail oder Outlook, oder kopier einfach unsere Mail\u2011Adresse.",
 });
 const ENGLISH = Object.freeze({
   lang: "en",
@@ -113,7 +113,7 @@ function nothingOpens() {
         await assertHint(tab, language.hint);
         const spoken = await tab.readAloud(HINT_ELEMENT);
         assert.equal(spoken[0].role, "status");
-        assert.ok(spoken.some(({ name }) => name.replace(/\s+/g, " ") === language.hint), `Vorgelesen wird: ${JSON.stringify(spoken)}`);
+        assert.ok(spoken.some(({ name }) => name.replaceAll("\u00AD", "").replace(/\s+/g, " ") === language.hint), `Vorgelesen wird: ${JSON.stringify(spoken)}`);
         assert.equal(await tab.evaluate(FOCUSED_LINK), language.mailApp);
       }));
   }
