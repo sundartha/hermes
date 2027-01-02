@@ -23,6 +23,7 @@
   --weich: cubic-bezier(0.22, 1, 0.36, 1);
   --korn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
   --fliese: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E");
+  --raute-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M17 1 33 17 17 33 1 17z' fill='%23c9a45c'/%3E%3Cpath d='M17 10 24 17 17 24 10 17z' fill='%238f3a2c'/%3E%3C/svg%3E");
 }
 
 /* Sonst vergrößert Safari auf dem quer gehaltenen iPhone einzelne Textblöcke.

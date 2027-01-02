@@ -96,31 +96,22 @@
 }
 
 .seite h1,
-.lesespalte h2,
-.lesespalte .step__title {
+.lesespalte h2 {
   hyphens: auto;
   overflow-wrap: break-word;
 }
 
-.lesespalte .step,
-.lesespalte .step__body,
-.lesespalte .step__title,
-.lesespalte .step__text {
-  display: block;
-}
-
+/* Über jedem Abschnitt die feine Linie der Rechtstexte (rechtstext.css), hier mit der Raute links über dem Anfang des Textes. */
 .lesespalte .step {
   margin-top: 2.75rem;
+  padding-top: 1.75rem;
+  background:
+    var(--raute-gold) 0 0 / 0.875rem 0.875rem no-repeat,
+    linear-gradient(rgba(201, 153, 63, 0.7) 0 0) 1.25rem calc(0.4375rem - 0.5px) / 100% 1px no-repeat;
 }
 
-.lesespalte .step__num,
-.lesespalte .rule {
-  display: none;
-}
-
-.lesespalte h2,
-.lesespalte .step__title {
-  margin-bottom: 0.75rem;
+.lesespalte h2 {
+  margin: 0 0 0.75rem;
   font: 400 clamp(1.6875rem, 5vw, 2.125rem) / 1.14 var(--serif);
   color: var(--tinte);
 }
@@ -132,14 +123,18 @@
 
 /* Blocksatz wie in den Rechtstexten (rechtstext.css): getrennt wird nur an den Stellen aus lib/fliesstext.js, und ohne text-wrap: pretty,
    weil Safari damit keine Silben trennt. */
-.lesespalte :is(.doc-lead, .doc-einleitung > p, noscript p) {
+.lesespalte :is(.doc-lead, .doc-einleitung > p, .step > p, noscript p) {
   text-align: justify;
   hyphens: manual;
 }
 
-/* Mehrere Gedanken am Anfang der Seite (.doc-einleitung): der erste als Einleitung, die anderen darunter. */
-.lesespalte .doc-einleitung > p:not(:last-of-type) {
+/* Mehrere Gedanken untereinander. Am Anfang der Seite (.doc-einleitung) ist der erste die Einleitung. */
+.lesespalte :is(.doc-einleitung, .step) > p:not(:last-of-type) {
   margin-bottom: 0.75em;
+}
+
+.lesespalte .step > p:last-of-type {
+  margin-bottom: 0;
 }
 
 .lesespalte .doc-lead + .doc-actions > .btn-solid {
@@ -171,6 +166,10 @@
 .lesespalte .btn-solid:disabled {
   cursor: progress;
   opacity: 0.7;
+}
+
+.lesespalte .step > .btn-solid {
+  margin-top: 1.5rem;
 }
 
 .lesespalte .field {

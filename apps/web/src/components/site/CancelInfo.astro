@@ -44,8 +44,8 @@ const en = lang === "en";
         dein Assistent wie gewohnt erreichbar.
       </Absatz>
       <Absatz lang="de">
-        Mit dem Vertragsende geben wir deine Hermes-Nummer frei. Leitest du dein Handy
-        auf sie um, schalte die Umleitung vorher aus.
+        Mit dem Vertragsende geben wir deine Hermes-Nummer frei. Leitest du dein Handy auf
+        sie um, schalte die Umleitung vorher aus.
       </Absatz>
     </>
   )}
@@ -53,66 +53,59 @@ const en = lang === "en";
 
 <div class="doc-block doc-steps">
   <div class="sheet__card">
-    <span class="step">
-      <span class="step__num">01</span>
-      <span class="step__body">
-        {en ? (
-          <>
-            <span class="step__title">In your customer area</span>
-            <span class="step__text">
-              The button takes you straight to the cancellation in your customer
-              area — after signing in, if needed. After a short confirmation — showing
-              the exact date on which the cancellation takes effect — your contract is
-              cancelled.
-            </span>
-            <a class="btn-solid step__action" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL_EN}</a>
-          </>
-        ) : (
-          <>
-            <span class="step__title">Im Kundenbereich</span>
-            <span class="step__text">
-              Der Knopf führt dich direkt zur Kündigung in deinem Kundenbereich —
-              falls nötig, nach der Anmeldung. Nach einer kurzen Bestätigung — mit dem
-              genauen Termin, zu dem die Kündigung wirkt — ist der Vertrag gekündigt.
-            </span>
-            <a class="btn-solid step__action" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL}</a>
-          </>
-        )}
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">02</span>
-      <span class="step__body">
-        {en ? (
-          <>
-            <span class="step__title">Informally by email</span>
-            <span class="step__text">
-              Alternatively, an email to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> is
-              enough — no sign-in needed. We confirm the cancellation and the date on which
-              it takes effect.
-            </span>
-          </>
-        ) : (
-          <>
-            <span class="step__title">Formlos per E-Mail</span>
-            <span class="step__text">
-              Alternativ genügt eine E-Mail an <a href={`mailto:${CONTACT}`}>{CONTACT}</a> —
-              ganz ohne Anmeldung. Wir bestätigen die Kündigung und den Termin, zu dem sie wirkt.
-            </span>
-          </>
-        )}
-      </span>
-    </span>
+    <div class="step">
+      {en ? (
+        <>
+          <h2>In your customer area</h2>
+          <Absatz lang="en">
+            The button takes you straight to the cancellation in your customer area —
+            after signing in, if needed.
+          </Absatz>
+          <Absatz lang="en">
+            After a short confirmation — showing the exact date on which the cancellation
+            takes effect — your contract is cancelled.
+          </Absatz>
+          <a class="btn-solid" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL_EN}</a>
+        </>
+      ) : (
+        <>
+          <h2>Im Kundenbereich</h2>
+          <Absatz lang="de">
+            Der Knopf führt dich direkt zur Kündigung in deinem Kundenbereich — falls
+            nötig, nach der Anmeldung.
+          </Absatz>
+          <Absatz lang="de">
+            Nach einer kurzen Bestätigung — mit dem genauen Termin, zu dem die Kündigung
+            wirkt — ist der Vertrag gekündigt.
+          </Absatz>
+          <a class="btn-solid" href={CANCEL_URL}>{CANCEL_BUTTON_LABEL}</a>
+        </>
+      )}
+    </div>
+    <div class="step">
+      {en ? (
+        <>
+          <h2>Informally by email</h2>
+          <Absatz lang="en">
+            Alternatively, an email to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> is
+            enough — no sign-in needed.
+          </Absatz>
+          <Absatz lang="en">
+            We confirm the cancellation and the date on which it takes effect.
+          </Absatz>
+        </>
+      ) : (
+        <>
+          <h2>Formlos per E-Mail</h2>
+          <Absatz lang="de">
+            Alternativ genügt eine E-Mail an <a href={`mailto:${CONTACT}`}>{CONTACT}</a> —
+            ganz ohne Anmeldung.
+          </Absatz>
+          <Absatz lang="de">
+            Wir bestätigen die Kündigung und den Termin, zu dem sie wirkt.
+          </Absatz>
+        </>
+      )}
+    </div>
   </div>
 </div>
-
-<style>
-  /* Knopf im Schritt 01: fuehrt direkt zur Kuendigung im Kundenbereich (CANCEL_URL).
-     Astro buendelt das als externes Stylesheet (CSP style-src 'self'). */
-  .step__action {
-    align-self: flex-start;
-    margin-top: 10px;
-    padding: 13px 26px;
-  }
-</style>
