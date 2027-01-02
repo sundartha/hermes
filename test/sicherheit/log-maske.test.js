@@ -201,17 +201,22 @@ function schreibeMitRekorder(einstieg) {
   return gesehen;
 }
 
-test("SG-13 Crash-Netz maskiert stdout und stderr des Servers", () => {
-  const gesehen = schreibeMitRekorder(path.join("src", "server.js"));
-  assert.deepEqual(gesehen.stdout, [`[audit] place_call to=${maskNumber(NUMMER)}\n`]);
-  assert.deepEqual(gesehen.stderr, [`[error] ***@${hashEmail(EMAIL)}\n`]);
-});
+const OFFEN = `[audit] place_call to=${NUMMER}\n`;
+const MASKIERT = `[audit] place_call to=${maskNumber(NUMMER)}\n`;
 
-test("SG-13 stdio-MCP-Server behält stdout als Datenkanal unverändert", () => {
-  const gesehen = schreibeMitRekorder(path.join("src", "mcp-server.js"));
-  assert.deepEqual(gesehen.stdout, [`[audit] place_call to=${NUMMER}\n`]);
-  assert.deepEqual(gesehen.stderr, [`[error] ***@${hashEmail(EMAIL)}\n`]);
-});
+const AUSGABE_JE_EINSTIEG = [
+  ["der Server maskiert Nummern auf stdout", "server.js", MASKIERT],
+  ["der Server maskiert Nummern auf stdout", "server.ts", MASKIERT],
+  ["der stdio-MCP-Server gibt Nummern auf stdout unverändert an den Assistenten", "mcp-server.js", OFFEN],
+  ["der stdio-MCP-Server gibt Nummern auf stdout unverändert an den Assistenten", "mcp-server.ts", OFFEN],
+];
+
+for (const [verhalten, datei, stdout] of AUSGABE_JE_EINSTIEG) {
+  test(`SG-13 als ${datei} gestartet: ${verhalten}, stderr bleibt maskiert`, () => {
+    const gesehen = schreibeMitRekorder(path.join("src", datei));
+    assert.deepEqual(gesehen, { stdout: [stdout], stderr: [`[error] ***@${hashEmail(EMAIL)}\n`] });
+  });
+}
 
 test("SG-13 als Geheimnis gilt nur ein Schlüssel-Name mit Wert ab der Mindestlänge", () => {
   const genau = "m".repeat(MINDESTLAENGE);
