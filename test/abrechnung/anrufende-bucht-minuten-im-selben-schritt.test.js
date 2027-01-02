@@ -32,12 +32,14 @@ const EREIGNISSE_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cos
 const ANRUF_SQL = "SELECT status, answered_at, ended_at, billed_at FROM call WHERE id = $1";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 
-const EREIGNIS_STOERUNG = [
-  `CREATE FUNCTION ereignis_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'Nutzungsereignis abgelehnt'; END $$`,
-  "CREATE TRIGGER ereignis_abgelehnt BEFORE INSERT ON usage_event FOR EACH ROW EXECUTE FUNCTION ereignis_abgelehnt()",
+const stoerung = (tabelle, bedingung = "") => [
+  `CREATE FUNCTION teil_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Störung in %', TG_TABLE_NAME; END $$`,
+  `CREATE TRIGGER teil_abgelehnt BEFORE INSERT ON ${tabelle} FOR EACH ROW ${bedingung} EXECUTE FUNCTION teil_abgelehnt()`,
 ];
-const EREIGNIS_HEILUNG = "DROP TRIGGER ereignis_abgelehnt ON usage_event";
+const heilung = (tabelle) => `DROP TRIGGER teil_abgelehnt ON ${tabelle}`;
+const EREIGNIS_STOERUNG = stoerung("usage_event");
+const EREIGNIS_HEILUNG = heilung("usage_event");
 
 const nachSekunden = (iso, sekunden) => new Date(Date.parse(iso) + sekunden * 1000).toISOString();
 
@@ -276,31 +278,58 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
   }
 });
 
-test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert; nach der Heilung bucht das nächste Ende genau ein Ereignis", async () => {
-  const gestoerterSpeicher = await speicherMitMandant();
-  const callId = await laufenderAnruf(gestoerterSpeicher);
-  for (const anweisung of EREIGNIS_STOERUNG) await gestoerterSpeicher.db.exec(anweisung);
-  const ende = nachSekunden(ANGENOMMEN, 61);
+describe("Scheitert ein Teil des Anrufendes, ist der Anruf weder beendet noch gebucht", () => {
+  const MIT_LEITUNG_UND_AUSWERTUNG_SQL = `UPDATE call SET call_control_id = 'bein_' || id,
+    elevenlabs_conversation_id = 'gespraech_' || id, cost_profile = 'telnyx_inbound_el_convai' WHERE id = $1`;
+  const TEILE = [
+    { name: "die Buchung der Minuten", tabelle: "usage_event" },
+    {
+      name: "die Frist zum Abholen der Auswertung",
+      tabelle: "anruf_frist",
+      bedingung: "WHEN (NEW.art = 'abfrage')",
+    },
+    { name: "die Vormerkung zum Auflegen", tabelle: "leitung_auflegen" },
+  ];
+  for (const { name, tabelle, bedingung } of TEILE) {
+    test(`Lehnt die Datenbank ${name} ab, meldet das Beenden den Fehler und der Anruf läuft ungebucht weiter; nach der Heilung endet er mit genau einer Buchung`, async () => {
+      const gestoerterSpeicher = await speicherMitMandant();
+      const callId = await laufenderAnruf(gestoerterSpeicher);
+      await gestoerterSpeicher.db.query(MIT_LEITUNG_UND_AUSWERTUNG_SQL, [callId]);
+      for (const anweisung of stoerung(tabelle, bedingung)) {
+        await gestoerterSpeicher.db.exec(anweisung);
+      }
+      const ende = nachSekunden(ANGENOMMEN, 61);
+      const beende = async () =>
+        gestoerterSpeicher.store.beendeAnrufEinmal(callId, {
+          status: "completed",
+          grund: null,
+          endedAt: ende,
+          auflegenAusser: [],
+        });
 
-  await Promise.resolve(gestoerterSpeicher.store.setCallEndedAt(callId, "completed", ende)).catch(
-    () => undefined,
-  );
+      await assert.rejects(beende, new RegExp(`Störung in ${tabelle}`));
 
-  const gestoert = await gestoerterSpeicher.anruf(callId);
-  assert.deepEqual(
-    { status: gestoert.status, ende: gestoert.ended_at },
-    { status: "active", ende: null },
-    "ohne gespeichertes Ereignis bleibt der Anruf aktiv und zählt in den Restminuten als laufend",
-  );
-  assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), []);
+      const gestoert = await gestoerterSpeicher.anruf(callId);
+      assert.deepEqual(
+        { status: gestoert.status, ende: gestoert.ended_at },
+        { status: "active", ende: null },
+        `scheitert ${name}, bleibt der Anruf aktiv und zählt in den Restminuten als laufend`,
+      );
+      assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), []);
 
-  await gestoerterSpeicher.db.exec(EREIGNIS_HEILUNG);
-  await gestoerterSpeicher.store.setCallEndedAt(callId, "completed", ende);
+      await gestoerterSpeicher.db.exec(heilung(tabelle));
+      await beende();
 
-  assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), [
-    minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 2 }),
-  ]);
-  assert.equal((await gestoerterSpeicher.anruf(callId)).status, "completed");
+      const geheilt = await gestoerterSpeicher.anruf(callId);
+      assert.deepEqual(
+        { status: geheilt.status, ende: geheilt.ended_at },
+        { status: "completed", ende },
+      );
+      assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), [
+        minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 2 }),
+      ]);
+    });
+  }
 });
 
 const WAECHTER = [

@@ -11,6 +11,7 @@ const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
 const einmalSql = (spalte: string): string => `UPDATE call SET ${spalte} = $3 WHERE tenant_id = $1 AND id = $2 AND ${spalte} IS NULL`;
 
+const BEINE = z.object({ call_control_id: z.string().nullable(), el_call_control_id: z.string().nullable() });
 const FEHLERSERIE = z.array(z.object({ permanent_fehler_serie: z.coerce.number() }));
 
 interface Auftrag {
@@ -18,7 +19,7 @@ interface Auftrag {
   sql: string;
   aendern: (bestand: Anrufbestand, callId: string) => Feldaenderung;
   werte: (call: GespeicherterAnruf) => unknown[];
-  uebernehmen?: (call: GespeicherterAnruf, zeile: unknown) => GespeicherterAnruf;
+  uebernehmen?: (call: GespeicherterAnruf, zeile: z.infer<typeof BEINE>) => GespeicherterAnruf;
 }
 
 interface Geschrieben {
@@ -63,7 +64,7 @@ export function macheAnrufSchreiben({ runner, schreibreihe, lese, zeileFehlt }: 
     );
     if (!vorhanden) zeileFehlt(callId);
     if (!zeile) return { call, geschrieben: false };
-    return { call: uebernehmen ? uebernehmen(call, zeile) : call, geschrieben: true };
+    return { call: uebernehmen ? uebernehmen(call, BEINE.parse(zeile)) : call, geschrieben: true };
   }
 
   return (auftrag) => {

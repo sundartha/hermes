@@ -1,4 +1,4 @@
-import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
+import type { AnrufBeendetZustand, GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { config, ergebnisWartezeitMs } from "../config.ts";
 import {
   findeAnrufZuKennung,
@@ -41,7 +41,7 @@ export interface Endeoptionen {
 }
 
 export interface Ende extends Endeoptionen {
-  status: string;
+  status: AnrufBeendetZustand;
 }
 
 export type Gespeichert = Promise<GespeicherterAnruf | null>;
