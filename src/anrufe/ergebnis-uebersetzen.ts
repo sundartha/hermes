@@ -6,7 +6,7 @@ import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
 import { kundendaten } from "../kundendaten/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import * as store from "../store/eingang.js";
+import * as store from "../store/eingang.ts";
 import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
 import { macheErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheUebersetzer, type Sperre, spracheBekannt, type Texte, type Uebersetzer } from "./uebersetzungs-modell.ts";

@@ -3,11 +3,9 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { TTS_ABLAGE_DB_FRIST_MS, TTS_ABLAGE_TAKT_MS } from "../../begriffe/eingang.ts";
-import { inEigenerTransaktion, type leseVerbindung } from "../../store/eingang.js";
+import { inEigenerTransaktion, type Laeufer, type Verbindung } from "../../store/eingang.ts";
 import { MS_PER_SECOND, fehlerText, imHintergrund, stelleWecker } from "../../utils/eingang.ts";
 
-type Laeufer = typeof leseVerbindung;
-type Client = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
 type Synthese = Promise<[PromiseSettledResult<Uint8Array>]>;
 
 export interface TtsAudio {
@@ -49,7 +47,7 @@ const warte = (ms: number): Promise<void> =>
 const hashVon = (token: string): string => createHash("sha256").update(token).digest("hex");
 
 export function macheTtsAblage({ lesend, ttlMs }: { lesend: Laeufer; ttlMs: number }): SatzAblage {
-  const inTransaktion = <Ergebnis>(arbeit: (client: Client) => Promise<Ergebnis>): Promise<Ergebnis> =>
+  const inTransaktion = <Ergebnis>(arbeit: (client: Verbindung) => Promise<Ergebnis>): Promise<Ergebnis> =>
     lesend.withClient((client) =>
       inEigenerTransaktion(client, { grund: GRUND, fristMs: TTS_ABLAGE_DB_FRIST_MS }, () => arbeit(client)),
     );

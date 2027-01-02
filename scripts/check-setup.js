@@ -2,7 +2,7 @@
 import { config, configFatalErrors, fehlendeLlmEinstellungen } from "../src/config.ts";
 import { createLlmProvider } from "../src/elevenlabs/llm/registry.ts";
 import { forcedTool } from "../src/elevenlabs/llm/tool-choice.ts";
-import * as store from "../src/store/eingang.js";
+import * as store from "../src/store/eingang.ts";
 import { nummerndaten } from "../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { ersetzeLogGeheimnisse, fehlerText } from "../src/utils/eingang.ts";

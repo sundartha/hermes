@@ -26,7 +26,7 @@ const AUFRUFE = [
   ["ausfall.offeneMarkerListe", "anrufedaten.ausfall.offeneMarkerListe()"],
 ];
 
-const KIND_CODE = `const speicher = await import("./src/store/eingang.js");
+const KIND_CODE = `const speicher = await import("./src/store/eingang.ts");
 const { kundendaten } = await import("./src/kundendaten/eingang.ts");
 const { anrufdaten } = await import("./src/anrufdaten/eingang.ts");
 const { anrufedaten } = await import("./src/anrufe/eingang.ts");

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.ts";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";

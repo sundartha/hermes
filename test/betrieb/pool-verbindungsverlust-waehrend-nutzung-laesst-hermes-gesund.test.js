@@ -12,8 +12,8 @@ import { BASE_ENV } from "../helpers.js";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOOPBACK = "127.0.0.1";
 const KIND_SKRIPT = [
-  'import { oeffneSpeicher } from "./src/store/eingang.js";',
-  'import * as speicher from "./src/store/eingang.js";',
+  'import { oeffneSpeicher } from "./src/store/eingang.ts";',
+  'import * as speicher from "./src/store/eingang.ts";',
   "await oeffneSpeicher();",
   "await speicher.pruefeVerbindung();",
   'console.log("bereit");',

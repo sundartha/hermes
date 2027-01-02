@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { istKurzwahl, vorwahlenVon, waehlePreis, type BeschriebenePreiszeile, type Preiszeile } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { DATENBANKZAHL, inPaketen } from "../utils/eingang.ts";
 
 const PAKET_ZEILEN = 1000;

@@ -14,7 +14,7 @@ import { warteBis } from "../pg-helpers.js";
 const ZEITGRENZE_MS = 120_000;
 const TTL_MS = 600_000;
 const TTL_S = 600;
-const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const STORE_URL = new URL("../../src/store/eingang.ts", import.meta.url).href;
 const SPRACHAGENT_URL = new URL("../../src/elevenlabs/registry.ts", import.meta.url).href;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01, 0x02, 0x03]);
 const AUDIO_BASE64 = AUDIO.toString("base64");

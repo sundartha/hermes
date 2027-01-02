@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { PROVISIONING_JOB_STATUS, type GespeicherteNummer, type Nummernauftrag } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { kundenMitOffenemAuftrag } from "./ueber-alle-kunden.ts";
 
 export const AUFTRAG_SPALTEN = "id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at, instanz";

@@ -105,7 +105,7 @@ console.error = (...teile) => {
   fehlerzeilen.push(teile.map(String).join(" "));
   echtesError(...teile);
 };
-store = await import("../../src/store/eingang.js");
+store = await import("../../src/store/eingang.ts");
 await store.oeffneSpeicher();
 await mandantAnlegen();
 const server = await serverImportieren();

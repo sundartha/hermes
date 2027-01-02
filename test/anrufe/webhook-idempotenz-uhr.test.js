@@ -28,12 +28,12 @@ Object.assign(config.store, pgSpeicherKonfiguration("postgres://uhr.invalid/herm
 config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
 await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
 
 const sql = (text, werte) => db.query(text, werte);
-const { webhookZustellung: andererProzess } = await import("../../src/store/eingang.js?anderer-prozess").then(oeffneSpeicherAn);
+const { webhookZustellung: andererProzess } = await import("../../src/store/eingang.ts?anderer-prozess").then(oeffneSpeicherAn);
 const bindungVon = (callSid) => ({ anker: [`in:${callSid}`], callSid });
 
 async function legeAnrufAn(callSid) {

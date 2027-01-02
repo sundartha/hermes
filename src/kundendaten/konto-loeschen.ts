@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, type KontoLoeschKandidat, type KontoLoeschStand } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import { imMandantenArbeit, type Laeufer } from "../store/eingang.ts";
 import type { Verbindung } from "./verbindung.ts";
 
-type Laeufer = typeof leseVerbindung;
 export type PlaetzeUndFristenLoeschen = (client: Verbindung, tenantId: string) => Promise<void>;
 
 export interface LoeschAbhaengigkeiten {

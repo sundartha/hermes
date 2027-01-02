@@ -19,7 +19,7 @@ interface Abhaengigkeiten {
   prepareSchema?: (client: Skriptverbindung, tenantId: string) => Promise<void>;
 }
 
-interface Speicher {
+export interface Speicher {
   init: (startRunner?: Skriptlaeufer) => Promise<void>;
   schreibvorgaengeAbwarten: Schreibvorgaenge["abwarten"];
   imArbeitsschritt: Arbeitsschritt;

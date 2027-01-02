@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import { imMandantenArbeit, type Laeufer } from "../store/eingang.ts";
 import type { Texte } from "./uebersetzungs-modell.ts";
-
-type Laeufer = typeof leseVerbindung;
 
 interface UebersetzungOrt {
   tenantId: string;

@@ -46,7 +46,7 @@ async function leereDatenbank(t) {
 test("startet Hermes, laeuft die Migration nicht ueber den Hauptpool, und danach ist ihre Verbindung geschlossen", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
-  const speicher = await import("../../src/store/eingang.js?migration-gelingt");
+  const speicher = await import("../../src/store/eingang.ts?migration-gelingt");
 
   await speicher.oeffneSpeicher();
 
@@ -57,10 +57,10 @@ test("startet Hermes, laeuft die Migration nicht ueber den Hauptpool, und danach
 test("scheitert die Migration beim Start, beendet sich Hermes und nennt die Datei, und die Verbindung der Migration ist geschlossen", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
-  await (await import("../../src/store/eingang.js?vor-der-migration")).oeffneSpeicher();
+  await (await import("../../src/store/eingang.ts?vor-der-migration")).oeffneSpeicher();
   await datenbank.beobachter.query("UPDATE schema_migrations SET checksum = 'veraendert' WHERE version = 1");
   const beenden = t.mock.method(process, "exit", () => undefined);
-  const speicher = await import("../../src/store/eingang.js?migration-scheitert");
+  const speicher = await import("../../src/store/eingang.ts?migration-scheitert");
 
   const meldungen = await fehlerausgabeVonAsync(() => speicher.oeffneSpeicher());
 
@@ -72,12 +72,12 @@ test("scheitert die Migration beim Start, beendet sich Hermes und nennt die Date
 test("lehnt die Datenbank eine Migration beim Start ab, beendet sich Hermes mit Exit 1 und nennt Datei und Grund", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
-  await (await import("../../src/store/eingang.js?vor-der-ablehnung")).oeffneSpeicher();
+  await (await import("../../src/store/eingang.ts?vor-der-ablehnung")).oeffneSpeicher();
   const sql = (text, werte) => datenbank.beobachter.query(text, werte);
   await sql("DELETE FROM schema_migrations WHERE version = 2");
   const stoerung = await stoereDatenbank(t, sql, { tabelle: "schema_migrations", bei: "INSERT" });
   const beenden = t.mock.method(process, "exit", () => undefined);
-  const speicher = await import("../../src/store/eingang.js?migration-abgelehnt");
+  const speicher = await import("../../src/store/eingang.ts?migration-abgelehnt");
 
   const meldungen = await fehlerausgabeVonAsync(() => speicher.oeffneSpeicher());
 
@@ -90,7 +90,7 @@ test("lehnt die Datenbank eine Migration beim Start ab, beendet sich Hermes mit 
 test("arbeitet Hermes unter der Startsperre, haelt sie keine Verbindung des Hauptpools fest, und danach ist ihre eigene geschlossen", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
-  const speicher = await import("../../src/store/eingang.js?sperre-frei");
+  const speicher = await import("../../src/store/eingang.ts?sperre-frei");
   await speicher.oeffneSpeicher();
 
   const lauf = await speicher.mitStartSperre(START_ROUTINE.HEILUNG, async () => ({
@@ -105,7 +105,7 @@ test("arbeitet Hermes unter der Startsperre, haelt sie keine Verbindung des Haup
 test("scheitert die Arbeit unter der Startsperre, erfaehrt der Aufrufer den Grund, und die Verbindung der Sperre ist geschlossen", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
-  const speicher = await import("../../src/store/eingang.js?arbeit-scheitert");
+  const speicher = await import("../../src/store/eingang.ts?arbeit-scheitert");
   await speicher.oeffneSpeicher();
 
   const lauf = speicher.mitStartSperre(START_ROUTINE.HEILUNG, async () => {
@@ -120,7 +120,7 @@ test("haelt ein anderer Server die Startsperre, ueberspringt Hermes die Arbeit u
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
   await datenbank.fremderServer.query("SELECT pg_advisory_lock($1, $2)", [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG]);
-  const speicher = await import("../../src/store/eingang.js?sperre-besetzt");
+  const speicher = await import("../../src/store/eingang.ts?sperre-besetzt");
   await speicher.oeffneSpeicher();
 
   const lauf = await speicher.mitStartSperre(START_ROUTINE.HEILUNG, async () => "geheilt");

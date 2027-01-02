@@ -15,10 +15,10 @@ import { nameMitProzess } from "../gemeinsam/testdatenbank-namen.js";
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const FRIST_SQL = "SELECT current_setting('statement_timeout') AS frist";
 const VIER_SERVER = Object.freeze([
-  () => import("../../src/store/eingang.js?server-1"),
-  () => import("../../src/store/eingang.js?server-2"),
-  () => import("../../src/store/eingang.js?server-3"),
-  () => import("../../src/store/eingang.js?server-4"),
+  () => import("../../src/store/eingang.ts?server-1"),
+  () => import("../../src/store/eingang.ts?server-2"),
+  () => import("../../src/store/eingang.ts?server-3"),
+  () => import("../../src/store/eingang.ts?server-4"),
 ]);
 const WARTENDE_ABWARTEN_SQL = `CREATE FUNCTION pg_temp.wartende_abwarten(erwartet int) RETURNS int LANGUAGE plpgsql AS $$
   DECLARE anzahl int; spaetestens timestamptz := clock_timestamp() + interval '20 seconds';
@@ -85,9 +85,9 @@ async function fristInDerWarteschlange(t, adresse) {
 }
 
 for (const [verbindungen, laden, fristLesen] of [
-  ["des Hauptpools", () => import("../../src/store/eingang.js?hauptpool"), fristImHauptpool],
-  ["des Portal-Pools", () => import("../../src/store/eingang.js?portal-pool"), fristImPortalPool],
-  ["der Auftragswarteschlange", () => import("../../src/store/eingang.js?warteschlange"), fristInDerWarteschlange],
+  ["des Hauptpools", () => import("../../src/store/eingang.ts?hauptpool"), fristImHauptpool],
+  ["des Portal-Pools", () => import("../../src/store/eingang.ts?portal-pool"), fristImPortalPool],
+  ["der Auftragswarteschlange", () => import("../../src/store/eingang.ts?warteschlange"), fristInDerWarteschlange],
 ]) {
   test(`ist Hermes gestartet, bricht die Datenbank jede Abfrage ${verbindungen} nach 30 Sekunden ab`, ZEITGRENZE, async (t) => {
     const db = await echteDatenbankMitRolle(t);
@@ -101,7 +101,7 @@ for (const [verbindungen, laden, fristLesen] of [
 test("setzen vier Server beim Start gleichzeitig die Abfragefrist, beendet sich keiner, und die Frist gilt", ZEITGRENZE, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
-  await starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?migrationen-vorher"));
+  await starteSpeicher(db.adresse, () => import("../../src/store/eingang.ts?migrationen-vorher"));
   const fremder = await db.verbinden();
   await fremder.query(WARTENDE_ABWARTEN_SQL);
   await rollenfristSetzen(fremder, "20s");
@@ -121,7 +121,7 @@ test("setzen vier Server beim Start gleichzeitig die Abfragefrist, beendet sich 
 test("laeuft Hermes nach einer Wiederherstellung mit anderer Rolle und anderem Datenbanknamen, gilt die Abfragefrist nach dem naechsten Start auch dort", ZEITGRENZE, async (t) => {
   const alt = await echteDatenbankMitRolle(t);
   if (!alt) return;
-  await starteSpeicher(alt.adresse, () => import("../../src/store/eingang.js?vor-der-wiederherstellung"));
+  await starteSpeicher(alt.adresse, () => import("../../src/store/eingang.ts?vor-der-wiederherstellung"));
   const neueDatenbank = `${nameMitProzess("test")}_Neu`;
   const neueRolle = `${nameMitProzess("test")}_Rolle`;
   const neu = new URL(alt.adresse);
@@ -134,7 +134,7 @@ test("laeuft Hermes nach einer Wiederherstellung mit anderer Rolle und anderem D
       await verwaltung.query(`CREATE DATABASE "${neueDatenbank}" TEMPLATE ${new URL(alt.adresse).pathname.slice(1)} OWNER "${neueRolle}"`);
     });
 
-    await starteSpeicher(neu.href, () => import("../../src/store/eingang.js?nach-der-wiederherstellung"));
+    await starteSpeicher(neu.href, () => import("../../src/store/eingang.ts?nach-der-wiederherstellung"));
 
     assert.equal(await fristNeuerVerbindung(neu.href), "30s");
   } finally {
@@ -155,7 +155,7 @@ test("kann Hermes die Abfragefrist beim Start nicht setzen, beendet es sich, sta
   await rollenfristSetzen(fremder, "20s");
   const beenden = t.mock.method(process, "exit", () => undefined);
 
-  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?frist-scheitert"));
+  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.ts?frist-scheitert"));
   await fremder.query("SELECT pg_temp.wartende_abwarten(1)");
   await fremder.query("COMMIT");
   await start;
@@ -180,7 +180,7 @@ test("hat die Datenbank noch keine Abfragefrist und haelt eine andere Verbindung
     return query.apply(this, angaben);
   });
 
-  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?ohne-frist-aufgehalten"));
+  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.ts?ohne-frist-aufgehalten"));
   const { rows } = await startWartet;
   const fristBeimWarten = fristDerLaufendenAnweisung;
   mitlesen.mock.restore();

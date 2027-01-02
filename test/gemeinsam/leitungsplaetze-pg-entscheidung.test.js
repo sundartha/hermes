@@ -26,7 +26,7 @@ function adminAdresse(rollenAdresse) {
   return url.href;
 }
 
-const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const STORE_URL = new URL("../../src/store/eingang.ts", import.meta.url).href;
 const ANRUFE_URL = new URL("../../src/anrufe/eingang.ts", import.meta.url).href;
 const KIND_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});

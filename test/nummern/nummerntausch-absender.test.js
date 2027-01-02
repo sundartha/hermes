@@ -15,7 +15,7 @@ const MONATSBELEG = "number_month";
 process.env.OUTAGE_ALERT_WINDOW_MS = "0";
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 

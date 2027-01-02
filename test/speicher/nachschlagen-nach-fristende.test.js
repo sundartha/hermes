@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bisZeitpunkt } from "../../src/store/eingang.js";
+import { bisZeitpunkt } from "../../src/store/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const ABBRUCH_DER_DATENBANK = "canceling statement due to statement timeout";

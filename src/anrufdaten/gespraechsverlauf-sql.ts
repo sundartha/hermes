@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AUSWERTUNG, type AnrufErgebnis, type Auswertung, type GespeicherterAnruf, type Transkriptzeile, nurTelefonmenue } from "../begriffe/eingang.ts";
-import { faelligeInPortionen, imMandantenArbeit } from "../store/eingang.js";
+import { faelligeInPortionen, imMandantenArbeit } from "../store/eingang.ts";
 import { MS_PER_SECOND, angehalteneZeit, fehlerText, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import { neueTranskriptzeile } from "./anruf-felder.ts";
 import type { Laeufer, Schreibreihe, Verbindung } from "./typen.ts";

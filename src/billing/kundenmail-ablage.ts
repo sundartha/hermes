@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit, jeKundeMitFaelligem, kundeFestlegen, wirfGesammelt } from "../store/eingang.js";
+import { imMandantenArbeit, jeKundeMitFaelligem, kundeFestlegen, wirfGesammelt } from "../store/eingang.ts";
 import type { Anhang } from "./kundenmail-gestaltung.ts";
 import { KUNDENMAIL_OFFEN, naechsteKundenmail } from "./ueber-alle-kunden.ts";
 

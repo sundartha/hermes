@@ -2,7 +2,7 @@ import { HTTP_OK, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs, type GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { bisZeitpunkt } from "../store/eingang.js";
+import { bisZeitpunkt } from "../store/eingang.ts";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {

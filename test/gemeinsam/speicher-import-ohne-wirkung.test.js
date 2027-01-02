@@ -11,7 +11,7 @@ const BAD_URL = "postgres://baduser:s3cretpass@127.0.0.1:1/nodb";
 const SPAETER_GESETZTE_URL = "postgres://baduser:s3cretpass@127.0.0.1:2/nodb";
 
 const POOL_WIRFT = pathToFileURL(path.join(ROOT, "test", "gemeinsam", "pool-wirft.mjs")).href;
-const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher();`;
+const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s = await import("./src/store/eingang.ts"); await s.oeffneSpeicher();`;
 const TELNYX_NUMMER = "+491701234567";
 const ZEITGRENZE_MS = 120_000;
 const NICHT_GEOEFFNET = /Speicher nicht geoeffnet/;
@@ -34,14 +34,14 @@ function lauf(code, env) {
 const PG = { DATABASE_URL: BAD_URL };
 
 test("Import des Speicher-Eingangs mit pg und unerreichbarer Datenbank laeuft ohne Wirkung durch", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf('const s = await import("./src/store/eingang.js"); console.log("OK " + typeof s.oeffneSpeicher);', PG);
+  const r = await lauf('const s = await import("./src/store/eingang.ts"); console.log("OK " + typeof s.oeffneSpeicher);', PG);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /OK function/);
   assert.ok(!r.stderr.includes("[store]"), r.stderr);
 });
 
 test("pg: oeffneSpeicher() bei unerreichbarer Datenbank bricht mit [store] FATAL und Exit 1, ohne Geheimnis", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf('const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher(); console.log("WEITER");', PG);
+  const r = await lauf('const s = await import("./src/store/eingang.ts"); await s.oeffneSpeicher(); console.log("WEITER");', PG);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /\[store\] FATAL/);
   assert.ok(!r.stderr.includes("s3cretpass"));
@@ -66,7 +66,7 @@ test("Hat der Fehler beim Oeffnen keine Meldung, nennt Hermes dem Betreiber weni
 
 test("Wird DATABASE_URL erst nach dem Import gesetzt, oeffnet Hermes die neue Adresse", { timeout: ZEITGRENZE_MS }, async () => {
   const r = await lauf(
-    `const s = await import("./src/store/eingang.js"); process.env.DATABASE_URL = ${JSON.stringify(SPAETER_GESETZTE_URL)}; await s.oeffneSpeicher();`,
+    `const s = await import("./src/store/eingang.ts"); process.env.DATABASE_URL = ${JSON.stringify(SPAETER_GESETZTE_URL)}; await s.oeffneSpeicher();`,
     PG,
   );
   assert.equal(r.status, 1, r.stderr);

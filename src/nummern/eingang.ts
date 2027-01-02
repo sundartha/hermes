@@ -6,7 +6,7 @@ import {
   leseVerbindung,
   schreibVerbindung,
   withStoreLock,
-} from "../store/eingang.js";
+} from "../store/eingang.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { macheNummernAblage, type NummernAblage, type Speicherzugang } from "./nummern-ablage.ts";
 import { macheNummernLesen } from "./nummern-lesen.ts";

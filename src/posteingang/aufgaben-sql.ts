@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { type anrufdaten, findeAnrufZuKennung } from "../anrufdaten/eingang.ts";
 import { type GespeicherterAnruf, MAX_NOTIFICATIONS, NUTZUNG_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import { imMandantenArbeit, type Laeufer, type Verbindung } from "../store/eingang.ts";
 import { jetztDatum, newId } from "../utils/eingang.ts";
 
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
@@ -21,8 +21,6 @@ const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND i
 const AUFGABEN = z.array(z.object({ id: z.string(), text: z.string() }).passthrough());
 
 type Zeile = z.infer<typeof AUFGABEN>[number];
-type Laeufer = typeof leseVerbindung;
-type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
 type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId">;
 type ZusammenfassungSchreiben = typeof anrufdaten.zusammenfassungSchreiben;
 type Zusammenfassung = Parameters<ZusammenfassungSchreiben>[1] & { actionItems: string[] };

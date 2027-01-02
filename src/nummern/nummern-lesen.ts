@@ -8,7 +8,7 @@ import {
   type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { geltendeFristMs, imMandantenArbeit } from "../store/eingang.js";
+import { geltendeFristMs, imMandantenArbeit } from "../store/eingang.ts";
 import { fehlerText, innerhalbFrist, POOL_GRENZEN } from "../utils/eingang.ts";
 import type { Nummernbild } from "./nummern-regeln.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen, type OffenerAuftrag } from "./offene-auftraege.ts";

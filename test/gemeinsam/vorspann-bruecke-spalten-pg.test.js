@@ -16,12 +16,12 @@ const EL_BEIN = "v3:el-bein-1";
 const BOOTSTRAP = "owner";
 const HTTP_OK = 200;
 const SPEICHER_OEFFNER = [
-  () => import("../../src/store/eingang.js?bruecke-spalten-1").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?bruecke-spalten-2").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?bruecke-spalten-3").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?bruecke-spalten-4").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?bruecke-spalten-5").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?bruecke-spalten-6").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-1").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-2").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-3").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-4").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-5").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?bruecke-spalten-6").then(oeffneSpeicherAn),
 ];
 
 let zaehler = 0;

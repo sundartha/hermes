@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import * as store from "../src/store/eingang.js";
+import * as store from "../src/store/eingang.ts";
 import { kundendaten } from "../src/kundendaten/eingang.ts";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { createPortalRunner, makeAccounts, makeAuditStore } from "../src/kundenkonto/eingang.ts";

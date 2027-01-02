@@ -1,6 +1,6 @@
 import type { GespeicherterAnruf, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { leseVerbindung, schreibVerbindung } from "../store/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import type { StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 import { type Anrufkosten, macheAnrufkostenAblage } from "./anrufkosten-ablage.ts";

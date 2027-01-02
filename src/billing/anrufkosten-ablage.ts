@@ -1,6 +1,6 @@
 import type { Anrufbezug } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import {
   type Anrufkennung,
   type Beendet,

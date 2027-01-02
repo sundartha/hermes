@@ -23,7 +23,7 @@ function arbeitsbaum(dateien) {
   arbeitsbaeume.push(ordner);
   writeFileSync(join(ordner, "eslint.config.js"), `export { default } from "${PROJEKTKONFIGURATION}";\n`);
   const eingaenge = {
-    "src/store/eingang.js": "export const speichern = 1;\n",
+    "src/store/eingang.ts": "export const speichern = 1;\n",
     "src/kundendaten/eingang.ts": "export function macheKundendaten() {\n  return {};\n}\n",
   };
   for (const [pfad, inhalt] of Object.entries({ ...eingaenge, ...dateien })) {

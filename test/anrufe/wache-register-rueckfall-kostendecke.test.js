@@ -52,7 +52,7 @@ const MANDANT = { id: "t_rk_warnung", nummer: "+4915799990186" };
 let store = null;
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 await mandantAnlegen(MANDANT);
 const { macheFruehwarnung } = await import("../../src/betrieb/routen/intern-anrufe-laufend.ts");
 

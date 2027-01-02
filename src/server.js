@@ -1,7 +1,7 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
 import { anrufedaten, beendeAnruf, erzeugeTexte, macheAnrufAnspruch, macheAnrufende } from "./anrufe/eingang.ts";
-import * as speicher from "./store/eingang.js";
+import * as speicher from "./store/eingang.ts";
 import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten, macheAnrufAnlegen } from "./anrufdaten/eingang.ts";
 import { macheBetriebsdaten } from "./betrieb/eingang.ts";

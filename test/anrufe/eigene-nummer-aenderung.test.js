@@ -34,7 +34,7 @@ const rufeAn = (hermes, to) =>
     body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}`, opening_sentence: `Es geht um Folgendes: Auftrag ${zaehler}.` }),
   });
 
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 
 const entferneNummer = async (hermes, sessionCookie) => {
   const res = await hermes.anfrage("/api/self-service/private-number/remove", { method: "POST", headers: { cookie: sessionCookie } });

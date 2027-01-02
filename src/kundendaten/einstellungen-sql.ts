@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Kundeneinstellungen } from "../begriffe/eingang.ts";
 import { mitRueckfallHinweis } from "../i18n/eingang.ts";
-import { defaultSettings } from "../store/eingang.js";
+import { defaultSettings } from "../store/eingang.ts";
 import type { Verbindung } from "./verbindung.ts";
 
 const SPALTE_JE_SCHLUESSEL: Readonly<Record<string, string>> = Object.freeze({

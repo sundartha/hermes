@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { imMandanten, imMandantenArbeit, jeKundeMitFaelligem, wirfGesammelt } from "../store/eingang.js";
+import { imMandanten, imMandantenArbeit, jeKundeMitFaelligem, wirfGesammelt } from "../store/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import type { Laeufer } from "./fristen-sql.ts";
 

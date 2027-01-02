@@ -39,7 +39,7 @@ src/server.js      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), 
 src/elevenlabs/claude.ts  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.ts   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
 src/mcp-server.js  MCP stdio-Variante für Claude Desktop
-src/store/eingang.js  Speicher-Eingang (Postgres): öffnet die Datenbank, hält Verbindung, Transaktion und Migrationen. Fachliche Abfragen stehen in den Bereichen
+src/store/eingang.ts  Speicher-Eingang (Postgres): öffnet die Datenbank, hält Verbindung, Transaktion und Migrationen. Fachliche Abfragen stehen in den Bereichen
 src/config.ts      Konfiguration aus Env-Vars
 public/tenant.html Dashboard (Navy-Design, Polling auf /api/state)
 scripts/           check-setup.js (npm run check), set-public-url.js

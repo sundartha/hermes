@@ -13,7 +13,7 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { nummerndaten } = await import("../../src/nummern/eingang.ts");
 
 let zaehler = 0;

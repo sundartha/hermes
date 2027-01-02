@@ -80,14 +80,14 @@ const KARTE_KLEIN = {
   ],
   altlast: [],
 };
-const KARTE_BESTAND = { ...KARTE_KLEIN, javascriptBestand: ["src/anrufe/a.js", "src/i18n/index.js", "src/i18n/intern.js", "src/store/eingang.js", "src/store/intern.js"] };
+const KARTE_BESTAND = { ...KARTE_KLEIN, javascriptBestand: ["src/anrufe/a.js", "src/i18n/index.js", "src/i18n/intern.js", "src/store/intern.js"] };
 const STORE = {
-  "src/store/eingang.js": "export const STORE = 1;\n",
+  "src/store/eingang.ts": "export const STORE = 1;\n",
   "src/store/intern.js": "export const INTERN = 1;\n",
   "src/kundendaten/eingang.ts": "export function macheKundendaten() {\n  return {};\n}\n",
 };
 const AM_EINGANG_VORBEI = 'import { INTERN } from "../store/intern.js";\n\nexport const WERT = INTERN;\n';
-const SAUBER = 'import { STORE } from "../store/eingang.js";\n\nexport const WERT = STORE;\n';
+const SAUBER = 'import { STORE } from "../store/eingang.ts";\n\nexport const WERT = STORE;\n';
 const KARTE_SPEICHER = {
   schichten: [["speicher"], ["anrufe"]],
   bausteine: [
@@ -95,14 +95,14 @@ const KARTE_SPEICHER = {
       baustein: "speicher",
       zweck: "Speicher.",
       quellen: ["src/store/"],
-      eingaenge: ["src/store/eingang.js"],
+      eingaenge: ["src/store/eingang.ts"],
       nutzt: [],
-      innereien: [{ pfad: "src/store/", nurAus: ["src/store/"], weg: "Über die Speicher-Fassade src/store/eingang.js importieren." }],
+      innereien: [{ pfad: "src/store/", nurAus: ["src/store/"], weg: "Über die Speicher-Fassade src/store/eingang.ts importieren." }],
     },
     { baustein: "anrufe", zweck: "Anrufe.", quellen: ["src/anrufe/"], eingaenge: ["src/anrufe/index.js"], nutzt: [] },
   ],
   altlast: [],
-  javascriptBestand: ["src/anrufe/a.js", "src/store/eingang.js", "src/store/intern.js"],
+  javascriptBestand: ["src/anrufe/a.js", "src/store/intern.js"],
 };
 const WEBSEITE = { ...STORE, "apps/web/wert.js": "export const WERT = 1;\n" };
 const NACH_WEBSEITE = 'import { WERT } from "../../apps/web/wert.js";\n\nexport const ANZEIGE = WERT;\n';
@@ -114,7 +114,7 @@ test("ein neuer Import an der Speicher-Fassade vorbei wird aus der Bausteinkarte
   writeFileSync(join(ordner, "src/anrufe/a.js"), AM_EINGANG_VORBEI);
   const lauf = await hook(ordner, "src/anrufe/a.js");
   assert.equal(lauf.status, VERSTOSS_EXIT);
-  assert.match(lauf.stderr, /^src\/anrufe\/a\.js:1 {2}bausteinkarte {2}src\/anrufe\/a\.js → src\/store\/intern\.js: [^\n]*Innereien von speicher[^\n]*src\/store\/eingang\.js[^\n]*So geht es richtig: \S/m, "der Import an src/store/eingang.js vorbei muss als innereien-Befund der Karte gemeldet werden");
+  assert.match(lauf.stderr, /^src\/anrufe\/a\.js:1 {2}bausteinkarte {2}src\/anrufe\/a\.js → src\/store\/intern\.js: [^\n]*Innereien von speicher[^\n]*src\/store\/eingang\.ts[^\n]*So geht es richtig: \S/m, "der Import an src/store/eingang.ts vorbei muss als innereien-Befund der Karte gemeldet werden");
 });
 
 test("ein neuer Verstoß gegen eine bleibende Regel aus .dependency-cruiser.cjs wird mit Datei, Regel und Weg gemeldet", ZEITGRENZE, async () => {

@@ -39,7 +39,7 @@ export async function startMitDatenbank({ vorDemStart = async () => {}, neuerAnr
     GRANT CREATE, USAGE ON SCHEMA public TO start_h7b_app;
     SET ROLE start_h7b_app;`);
   poolAufTestdatenbank(db);
-  store = await import("../../src/store/eingang.js");
+  store = await import("../../src/store/eingang.ts");
   await store.oeffneSpeicher();
   const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
   await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Start H7b" });

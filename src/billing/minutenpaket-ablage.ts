@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { NUTZUNG_DB_FRIST_MS, type BestelltesPaket, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import { offenesMinutenpaketVermerken, type Laeufer } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { DATENBANKZAHL } from "../utils/eingang.ts";
 
 interface Abhaengigkeiten {

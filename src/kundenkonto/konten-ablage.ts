@@ -13,7 +13,7 @@ import {
   type Laeufer,
   type Verbindung,
 } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { sitzungEintragen, sitzungenBeenden } from "./sitzungen-ablage.ts";

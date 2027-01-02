@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 
 const ANRUFE_SQL = `SELECT id, direction, status, started_at, summary FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 

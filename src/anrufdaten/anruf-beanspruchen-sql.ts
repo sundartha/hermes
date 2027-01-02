@@ -1,5 +1,5 @@
 import { type AktiverAnruf, type Leser, ANRUF_SPERRE_FRIST_MS } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, kundeFestlegen, ohneZeitpunkt, pruefeZeitpunkt } from "../store/eingang.js";
+import { inEigenerTransaktion, kundeFestlegen, ohneZeitpunkt, pruefeZeitpunkt } from "../store/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
 import { zeilenZuAnrufen } from "./anruf-lesen.ts";

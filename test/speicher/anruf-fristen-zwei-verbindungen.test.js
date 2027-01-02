@@ -37,7 +37,7 @@ const ANLEGEN_ANHALTEN_SQL = "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE";
 const RUNDEN_FUER_VORSCHNELLE_SETZER = 50;
 
 const KIND_SKRIPT = `const { oeffneSpeicherAn } = await import("./test/gemeinsam/speicher-oeffnen.js");
-const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.js"));
+const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.ts"));
 const treffer = await speicher.faelligeFristen({ art: "hoechstdauer", limitJeMandant: ${LIMIT}, leaseMs: Number(process.env.FRIST_LEASE_MS) });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer));
 process.exit(0);`;
@@ -80,7 +80,7 @@ async function aufbau(t) {
   const [modul, uhr] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
-    () => import("../../src/store/eingang.js"),
+    () => import("../../src/store/eingang.ts"),
     () => import("../../src/utils/zeitquelle.ts"),
   );
   const speicher = await oeffneSpeicherAn(modul);

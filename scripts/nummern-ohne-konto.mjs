@@ -2,7 +2,7 @@
 import { PROVIDER } from "../src/begriffe/nummern-vergabe.ts";
 import { config } from "../src/config.ts";
 import { nummerndaten, nummernOhneKonto } from "../src/nummern/eingang.ts";
-import { oeffneSpeicher } from "../src/store/eingang.js";
+import { oeffneSpeicher } from "../src/store/eingang.ts";
 import { numberProvisioning } from "../src/telephony/registry.ts";
 
 const LOG_PREFIX = "[nummern-ohne-konto]";

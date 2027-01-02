@@ -1,4 +1,4 @@
-import { innerhalbVerbindungsfrist } from "../store/eingang.js";
+import { innerhalbVerbindungsfrist } from "../store/eingang.ts";
 
 type Verwerfen = Parameters<typeof innerhalbVerbindungsfrist>[1]["verwerfen"];
 

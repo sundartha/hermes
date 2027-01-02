@@ -5,7 +5,7 @@ import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 
 let zaehler = 0;
 

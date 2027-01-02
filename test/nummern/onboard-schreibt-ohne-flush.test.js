@@ -10,7 +10,7 @@ const PRIVATE_NUMMER = "+4917312345690";
 
 const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 
 let sitzung = "";

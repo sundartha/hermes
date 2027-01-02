@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { inhaltStehtAmAnruf, leitungAmAnruf } from "../anrufdaten/eingang.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../store/eingang.js";
+import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../store/eingang.ts";
 import { sha256Hex } from "../utils/eingang.ts";
 import type { Laeufer, Verbindung } from "./fristen-sql.ts";
 

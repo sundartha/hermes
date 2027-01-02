@@ -22,7 +22,7 @@ process.env.ELEVENLABS_TOOL_TOKEN = GEHEIMNIS;
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";

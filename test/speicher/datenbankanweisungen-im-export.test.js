@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { config } from "../../src/config.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { createPgPoolRunner } from "../../src/store/eingang.js";
+import { createPgPoolRunner } from "../../src/store/eingang.ts";
 import { adresseOderUeberspringen } from "../gemeinsam/postgres-datenbank.js";
 import { metrikenVon } from "../gemeinsam/otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";

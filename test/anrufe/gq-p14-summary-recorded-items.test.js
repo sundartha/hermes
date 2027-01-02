@@ -62,7 +62,7 @@ await saeeBestand(
 );
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 sprachdienste = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste();
 
 after(async () => {

@@ -1,4 +1,4 @@
-import { defaultSettings } from "../../src/store/eingang.js";
+import { defaultSettings } from "../../src/store/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 import { markenLesen } from "./ausfall-speicher.js";
 import { setzeFrist } from "./frist-setzen.js";

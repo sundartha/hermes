@@ -11,7 +11,7 @@ const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01]);
 const TYP = "audio/mpeg";
-const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const STORE_URL = new URL("../../src/store/eingang.ts", import.meta.url).href;
 const SPRACHAGENT_URL = new URL("../../src/elevenlabs/registry.ts", import.meta.url).href;
 const ABLAGE_TOKEN = "abruf-ueber-zweiten-prozess";
 

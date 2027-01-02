@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { imMandanten } from "../store/eingang.js";
+import { imMandanten } from "../store/eingang.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import type { Laeufer } from "./verbindung.ts";
 

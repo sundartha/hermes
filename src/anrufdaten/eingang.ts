@@ -1,4 +1,4 @@
-import { leseVerbindung, nachLaufendenSchreibern, schreibreihe, schreibVerbindung, schreibvorgaenge, wache } from "../store/eingang.js";
+import { leseVerbindung, nachLaufendenSchreibern, schreibreihe, schreibVerbindung, schreibvorgaenge, wache } from "../store/eingang.ts";
 import { type Abhaengigkeiten, type Anrufwege, type Gespeichert, macheAnrufwege } from "./anruf-wege.ts";
 import { macheRueckfrage, type RueckfrageAblage } from "./rueckfrage.ts";
 import type { WacheRegister } from "./typen.ts";

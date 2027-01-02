@@ -9,7 +9,7 @@ import {
   type Kundenkontext,
   type Standort,
 } from "../begriffe/eingang.ts";
-import { defaultSettings, imMandantenArbeit } from "../store/eingang.js";
+import { defaultSettings, imMandantenArbeit } from "../store/eingang.ts";
 import { innerhalbFrist } from "../utils/eingang.ts";
 import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.ts";
 import { einstellungenPatch } from "./einstellungen.ts";

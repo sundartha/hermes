@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS, offeneRueckfrage, type GespeicherteRueckfrage } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import { imMandantenArbeit, type Laeufer } from "../store/eingang.ts";
 
-export type Laeufer = typeof leseVerbindung;
+export type { Laeufer };
 
 interface RueckfrageStand {
   consult: GespeicherteRueckfrage | null;

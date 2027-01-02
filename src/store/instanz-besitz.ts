@@ -19,7 +19,7 @@ const AUFRAEUMEN_SQL = `
 
 const LEBENDE = z.array(z.object({ kennung: z.string() }));
 
-interface Besitzlage {
+export interface Besitzlage {
   eigene: string;
   lebende: string[] | null;
 }
@@ -47,12 +47,12 @@ interface Einzellauf {
   ende: () => Promise<void>;
 }
 
-interface Taktvorgaben {
+export interface Taktvorgaben {
   kennung: string;
   nachMeldung?: () => Promise<unknown>;
 }
 
-interface InstanzTakt {
+export interface InstanzTakt {
   starten: () => Promise<void>;
   stoppen: () => Promise<void>;
   abmelden: () => Promise<void>;

@@ -28,7 +28,7 @@ test("KI-Antworten, deren Kosten noch fehlen, liest Hermes über die Verbindung 
   const datenbank = await echteDatenbank(t);
   if (!datenbank) return;
   Object.assign(config.store, pgSpeicherKonfiguration(datenbank.adresse));
-  const { anrufkosten } = await oeffneSpeicherAn(await import("../../src/store/eingang.js"));
+  const { anrufkosten } = await oeffneSpeicherAn(await import("../../src/store/eingang.ts"));
   const db = await datenbank.verbinden();
   await legeMandantAn(db, KUNDE);
   await anrufkosten.kiAntwortVormerken(OHNE_NUTZUNG, "nutzung");

@@ -12,7 +12,7 @@ const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { withFetch } = await import("../helpers.js");
 const speicherDb = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(speicherDb);
-await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, erzeugeTexte, makeSpeicherTexteErzeugt } = await import("../../src/anrufe/eingang.ts");
 

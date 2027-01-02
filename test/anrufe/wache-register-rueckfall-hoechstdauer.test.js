@@ -156,7 +156,7 @@ console.error = (...teile) => {
   echtesError(...teile);
 };
 const { warteBis } = await import("../pg-helpers.js");
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 await mandantenAnlegen();
 const server = await serverImportieren();
 after(() => {

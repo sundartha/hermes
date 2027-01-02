@@ -8,7 +8,7 @@ const ersatzNummer = (nr) => `+1202558${String(nr).padStart(4, "0")}`;
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+const store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { legeNummernAn } = await import("../pg-helpers.js");
 

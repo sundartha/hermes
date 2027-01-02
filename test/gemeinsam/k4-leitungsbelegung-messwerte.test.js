@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
 import { anrufedaten } from "../../src/anrufe/eingang.ts";
-import { oeffneSpeicher } from "../../src/store/eingang.js";
+import { oeffneSpeicher } from "../../src/store/eingang.ts";
 import { mitVerbindung } from ".././gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from ".././gemeinsam/test-rolle.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";

@@ -1,4 +1,4 @@
-import type { schreibVerbindung } from "../../store/eingang.js";
+import type { schreibVerbindung } from "../../store/eingang.ts";
 import { fehlerText } from "../../utils/eingang.ts";
 
 interface Zeichenzaehler {

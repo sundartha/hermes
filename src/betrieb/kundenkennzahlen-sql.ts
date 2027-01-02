@@ -16,7 +16,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { LEBENDE_SQL } from "../store/eingang.js";
+import { LEBENDE_SQL } from "../store/eingang.ts";
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum, monthStart } from "../utils/eingang.ts";
 import {
   ANDERE,

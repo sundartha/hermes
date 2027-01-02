@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { imMandanten, imMandantenArbeit } from "../store/eingang.js";
+import { imMandanten, imMandantenArbeit } from "../store/eingang.ts";
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 import { holeFaellige, type FaelligeFrist, type Fristanfrage, type Laeufer } from "./fristen-sql.ts";
 

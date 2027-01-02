@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { kaufBestaetigenUndSitzungenBeenden } from "./konten-ablage.ts";
 
 const unbestaetigtSql = (mandant: string): string =>

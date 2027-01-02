@@ -1,5 +1,5 @@
 import { anrufdaten } from "../anrufdaten/eingang.ts";
-import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { leseVerbindung, schreibVerbindung } from "../store/eingang.ts";
 import { type Abhaengigkeiten as Abrufabhaengigkeiten, machePosteingangAbruf, type PosteingangAbruf } from "./abruf-sql.ts";
 import { type Abhaengigkeiten as Aufgabenabhaengigkeiten, type Aufgabenablage, macheAufgabenSql } from "./aufgaben-sql.ts";
 

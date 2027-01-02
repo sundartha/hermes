@@ -1,4 +1,4 @@
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { Erklaerung, Widerruf } from "./widerruf-erklaerung.ts";
 

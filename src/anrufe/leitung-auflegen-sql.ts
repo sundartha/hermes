@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { beanspruecheJeKunde, imMandanten } from "../store/eingang.js";
+import { beanspruecheJeKunde, imMandanten } from "../store/eingang.ts";
 import type { Laeufer } from "./fristen-sql.ts";
 import { kundeDerLeitung } from "./ueber-alle-kunden.ts";
 

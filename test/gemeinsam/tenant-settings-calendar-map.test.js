@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { demoCalendar, makePgTestStore } from "../pg-helpers.js";
 import { DEFAULT_GREETING } from "../../src/i18n/eingang.ts";
-import { defaultSettings } from "../../src/store/eingang.js";
+import { defaultSettings } from "../../src/store/eingang.ts";
 import { einstellungenPatch } from "../../src/kundendaten/einstellungen.ts";
 
 const STIL_WARM = "warm-persoenlich";

@@ -7,7 +7,7 @@ import { echteDatenbank, hauptversionLautSquawk, POSTGRES_VARIABLE } from "./pos
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 
-const SPEICHERSTART = 'await (await import("./src/store/eingang.js")).oeffneSpeicher(); process.exit(0);';
+const SPEICHERSTART = 'await (await import("./src/store/eingang.ts")).oeffneSpeicher(); process.exit(0);';
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NICHT_ERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";

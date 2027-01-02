@@ -1,4 +1,4 @@
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import type { Laeufer } from "./verbindung.ts";
 
 interface HandyVerbinden {

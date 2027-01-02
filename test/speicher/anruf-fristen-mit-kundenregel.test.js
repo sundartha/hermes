@@ -18,7 +18,7 @@ const LEASE_MS = 60_000;
 const SOFORT_ABGELAUFEN_MS = 1;
 
 const INSTANZ_SKRIPT = `const { oeffneSpeicherAn } = await import("./test/gemeinsam/speicher-oeffnen.js");
-const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.js"));
+const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.ts"));
 const { art, leaseMs } = JSON.parse(process.env.ANFRAGE);
 const treffer = await speicher.faelligeFristen({ art, limitJeMandant: 10, leaseMs });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer));

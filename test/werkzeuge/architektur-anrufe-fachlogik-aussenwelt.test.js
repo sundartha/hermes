@@ -23,7 +23,6 @@ after(() => {
 
 const VERBOTEN = [
   "src/anrufdaten/eingang.ts",
-  "src/store/eingang.js",
   "src/store/eingang.ts",
   "src/db/pool.js",
   "src/utils/anfrage.ts",
@@ -33,7 +32,7 @@ const VERBOTEN = [
 const REINE_HILFE = "src/utils/timer.ts";
 const IMPORTE = {
   [FACHLOGIK]: [...VERBOTEN, REINE_HILFE],
-  [FACHLOGIK_ELEVENLABS]: ["src/store/eingang.js"],
+  [FACHLOGIK_ELEVENLABS]: ["src/store/eingang.ts"],
   [KEINE_FACHLOGIK]: VERBOTEN,
 };
 
@@ -66,7 +65,7 @@ test("Fachlogik des Anrufbereichs darf Speicher, Anrufdaten, Datenbank, Netz, Wa
 });
 
 test("Fachlogik des Anrufbereichs in src/elevenlabs/ wird ebenfalls geprüft", () => {
-  assert.deepEqual(gemeldeteZiele(FACHLOGIK_ELEVENLABS), ["src/store/eingang.js"]);
+  assert.deepEqual(gemeldeteZiele(FACHLOGIK_ELEVENLABS), ["src/store/eingang.ts"]);
 });
 
 test("Eine Datei außerhalb der Fachlogik-Liste darf Speicher, Anrufdaten, Datenbank, Netz und Anbieter-Adapter importieren", () => {

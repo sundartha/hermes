@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PlattformBindung } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { fehlerText, jetztDatum, newId } from "../utils/eingang.ts";
 
 const GRUND = "Abgleich über mehrere Kunden";

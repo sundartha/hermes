@@ -320,10 +320,10 @@ export async function starteHermesImTestprozess(optionen) {
 }
 
 const ERNEUTE_STORE_STARTS = [
-  () => import("../../src/store/eingang.js?schema-erneut-1").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?schema-erneut-2").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?schema-erneut-3").then(oeffneSpeicherAn),
-  () => import("../../src/store/eingang.js?schema-erneut-4").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?schema-erneut-1").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?schema-erneut-2").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?schema-erneut-3").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.ts?schema-erneut-4").then(oeffneSpeicherAn),
 ];
 
 async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, anfrage }) {
@@ -395,7 +395,7 @@ async function hermesAufbauen({
   ohneStartanrufAktiv = ohneStartanruf;
   const db = zwischenAusleihen(sitzung, ausleihen);
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
-  store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+  store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store, db);
   await saeeFestePreisliste((text, werte) => db.query(text, werte));
   server = await serverImportieren();

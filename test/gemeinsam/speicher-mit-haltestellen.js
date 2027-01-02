@@ -68,7 +68,7 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
       auth: { webhookZustellungSecret: WEB_SITZUNGS_GEHEIMNIS },
       ...konfiguration,
     },
-    () => import("../../src/store/eingang.js"),
+    () => import("../../src/store/eingang.ts"),
   );
   const { anrufdaten } = await import("../../src/anrufdaten/eingang.ts");
   const store = { ...(await oeffneSpeicherAn(modul)), ...anrufdaten };

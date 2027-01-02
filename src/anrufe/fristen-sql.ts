@@ -2,11 +2,10 @@ import { z } from "zod";
 
 import { hoechstdauerAmAnruf } from "../anrufdaten/eingang.ts";
 import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
-import { beanspruecheJeKunde, imMandanten, imMandantenArbeit, type leseVerbindung, type schreibreihe } from "../store/eingang.js";
+import { beanspruecheJeKunde, imMandanten, imMandantenArbeit, type Besitzlage, type Laeufer, type schreibreihe, type Verbindung } from "../store/eingang.ts";
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 
-export type Laeufer = typeof leseVerbindung;
-export type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
+export type { Laeufer, Verbindung };
 
 interface Abfrage {
   versatzMs?: number;
@@ -42,7 +41,7 @@ interface Frist<Zeitpunkt = string> {
   faelligAt: Zeitpunkt;
 }
 
-type BesitzLage = () => Promise<{ eigene: string; lebende: string[] | null }>;
+type BesitzLage = () => Promise<Besitzlage>;
 
 export interface Abhaengigkeiten {
   runner: Laeufer;

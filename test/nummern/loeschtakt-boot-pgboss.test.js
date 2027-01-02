@@ -17,7 +17,7 @@ Object.assign(process.env, BASE_ENV, {
 let store = null;
 const db = await datenbankOhneSonderrechte(() => store, { appRolleDatenbankAnlegen: true });
 poolAufTestdatenbank(db);
-store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
+store = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
 const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");
 {
   const nummer = { id: "num_loeschtakt_boot", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };

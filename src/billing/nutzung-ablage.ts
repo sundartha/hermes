@@ -8,7 +8,7 @@ import {
   USAGE_CORRUPT_REASON,
 } from "../begriffe/eingang.ts";
 import type { Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { DATENBANKZAHL, fehlerText } from "../utils/eingang.ts";
 import {
   discardCorruptWrite,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { imMandantenArbeit, jeKundeMitFaelligem } from "../store/eingang.js";
+import { imMandantenArbeit, jeKundeMitFaelligem } from "../store/eingang.ts";
 import { MS_PER_DAY, jetztMs } from "../utils/eingang.ts";
 import type { Laeufer } from "./typen.ts";
 

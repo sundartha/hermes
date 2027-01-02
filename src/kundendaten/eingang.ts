@@ -1,4 +1,4 @@
-import { leseVerbindung, nachLaufendenSchreibern, schreibVerbindung } from "../store/eingang.js";
+import { leseVerbindung, nachLaufendenSchreibern, schreibVerbindung } from "../store/eingang.ts";
 import { macheHandyVerbinden } from "./handy-verbinden.ts";
 import { macheKalenderSql } from "./kalender-sql.ts";
 import { macheKontoLoeschen, type LoeschAbhaengigkeiten } from "./konto-loeschen.ts";
