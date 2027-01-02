@@ -41,91 +41,86 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
 
 <div class="doc-block doc-themen">
   <div class="sheet__card">
-    <span class="step">
-      <span class="step__num">01</span>
-      <span class="step__body">
-        <span class="step__title">Hilfe bekommen</span>
-        <span class="step__text">
-          Schreib an <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Geht es um einen
-          bestimmten Anruf, nenne bitte Datum und Uhrzeit.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">02</span>
-      <span class="step__body">
-        <span class="step__title">Deine Anrufe</span>
-        <span class="step__text">
-          <a href={LOGIN_URL}>Melde dich im Kundenbereich an</a>, um deine letzten Anrufe
-          und, soweit vorhanden, jeweils eine Zusammenfassung zu sehen. Das Wortprotokoll
-          eines Anrufs wird gelöscht, sobald die Zusammenfassung gespeichert ist,
-          spätestens 24 Stunden nach dem Ende des Anrufs, und abgeschlossene Anrufe werden nach der in unserer Datenschutzerklärung
-          genannten Speicherdauer automatisch gelöscht. Das gilt für unsere eigenen
-          Systeme. Der Anbieter unserer Gesprächs-Plattform speichert Gespräche getrennt
-          davon. Hermes löscht sie dort, sobald ihre Kosten gelesen sind, in der Regel
-          wenige Minuten nach dem Ende; zusätzlich ist dort eine Aufbewahrung von einem
-          Tag eingestellt. Gespräche aus der Zeit vor dieser Umstellung können dort noch
-          liegen und werden auf Anfrage gelöscht — siehe unsere Datenschutzerklärung.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">03</span>
-      <span class="step__body">
-        <span class="step__title">Hermes von ChatGPT oder Claude trennen</span>
-        <span class="step__text">
-          Entferne den Hermes-Connector in den Connector- oder App-Einstellungen des
-          KI-Assistenten, mit dem du ihn verbunden hast. Bitte beachte: Das beendet keinen
-          Anruf, der gerade läuft, und löscht keine Daten, die wir gespeichert haben —
-          siehe „Auskunft oder Löschung deiner Daten“ unten.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">04</span>
-      <span class="step__body">
-        <span class="step__title">Auskunft oder Löschung deiner Daten</span>
-        <span class="step__text">
-          Im Kundenbereich siehst du deine letzten Anrufe und, soweit vorhanden, ihre
-          Zusammenfassungen; in unseren eigenen Systemen wird das Wortprotokoll nach dem
-          Anruf höchstens 24 Stunden aufbewahrt, während der Anbieter unserer Gesprächs-Plattform
-          Gespräche getrennt davon speichert (siehe „Deine Anrufe“ oben). Einen
-          Selbstbedienungs-Weg zur Löschung deiner Daten gibt es bei Hermes nicht. Für
-          Auskunft oder Löschung schreib an{" "}
-          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Abrechnungsunterlagen bewahren wir
-          für die gesetzlichen Fristen auf. Die Einzelheiten stehen in unserer
-          Datenschutzerklärung, unten verlinkt.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">05</span>
-      <span class="step__body">
-        <span class="step__title">Vertrag kündigen</span>
-        <span class="step__text">
-          Du kannst deinen Hermes-Vertrag im Kundenbereich oder per E-Mail kündigen.
-          Unsere{" "}
-          <a href={CANCEL_PAGE_PATH}>Kündigungsseite</a> erklärt beide Wege.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">06</span>
-      <span class="step__body">
-        <span class="step__title">Rechtliches</span>
-        <span class="step__text">
-          Unsere Rechtstexte:{" "}
-          {legalLinks.map((link, index) => (
-            <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
-          ))}. Verbindlich ist jeweils die deutsche Fassung.
-        </span>
-      </span>
-    </span>
+    <div class="step">
+      <h2>Hilfe bekommen</h2>
+      <Absatz lang={lang}>
+        Schreib an <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Geht es um einen
+        bestimmten Anruf, nenne bitte Datum und Uhrzeit.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Deine Anrufe</h2>
+      <Absatz lang={lang}>
+        <a href={LOGIN_URL}>Melde dich im Kundenbereich an</a>, um deine letzten Anrufe
+        und, soweit vorhanden, jeweils eine Zusammenfassung zu sehen.
+      </Absatz>
+      <Absatz lang={lang}>
+        Das Wortprotokoll eines Anrufs wird gelöscht, sobald die Zusammenfassung
+        gespeichert ist, spätestens 24 Stunden nach dem Ende des Anrufs, und
+        abgeschlossene Anrufe werden nach der in unserer Datenschutzerklärung genannten
+        Speicherdauer automatisch gelöscht. Das gilt für unsere eigenen Systeme.
+      </Absatz>
+      <Absatz lang={lang}>
+        Der Anbieter unserer Gesprächs-Plattform speichert Gespräche getrennt davon.
+        Hermes löscht sie dort, sobald ihre Kosten gelesen sind, in der Regel wenige
+        Minuten nach dem Ende; zusätzlich ist dort eine Aufbewahrung von einem Tag
+        eingestellt.
+      </Absatz>
+      <Absatz lang={lang}>
+        Gespräche aus der Zeit vor dieser Umstellung können dort noch liegen und werden
+        auf Anfrage gelöscht — siehe unsere Datenschutzerklärung.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Hermes von ChatGPT oder Claude trennen</h2>
+      <Absatz lang={lang}>
+        Entferne den Hermes-Connector in den Connector- oder App-Einstellungen des
+        KI-Assistenten, mit dem du ihn verbunden hast.
+      </Absatz>
+      <Absatz lang={lang}>
+        Bitte beachte: Das beendet keinen Anruf, der gerade läuft, und löscht keine Daten,
+        die wir gespeichert haben — siehe „Auskunft oder Löschung deiner Daten“ unten.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Auskunft oder Löschung deiner Daten</h2>
+      <Absatz lang={lang}>
+        Im Kundenbereich siehst du deine letzten Anrufe und, soweit vorhanden, ihre
+        Zusammenfassungen; in unseren eigenen Systemen wird das Wortprotokoll nach dem
+        Anruf höchstens 24 Stunden aufbewahrt, während der Anbieter unserer
+        Gesprächs-Plattform Gespräche getrennt davon speichert (siehe „Deine Anrufe“
+        oben).
+      </Absatz>
+      <Absatz lang={lang}>
+        Einen Selbstbedienungs-Weg zur Löschung deiner Daten gibt es bei Hermes nicht. Für
+        Auskunft oder Löschung schreib an{" "}
+        <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+      </Absatz>
+      <Absatz lang={lang}>
+        Abrechnungsunterlagen bewahren wir für die gesetzlichen Fristen auf. Die
+        Einzelheiten stehen in unserer Datenschutzerklärung, unten verlinkt.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Vertrag kündigen</h2>
+      <Absatz lang={lang}>
+        Du kannst deinen Hermes-Vertrag im Kundenbereich oder per E-Mail kündigen.
+        Unsere{" "}
+        <a href={CANCEL_PAGE_PATH}>Kündigungsseite</a> erklärt beide Wege.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Rechtliches</h2>
+      <Absatz lang={lang}>
+        Unsere Rechtstexte:{" "}
+        {legalLinks.map((link, index) => (
+          <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
+        ))}.
+      </Absatz>
+      <Absatz lang={lang}>
+        Verbindlich ist jeweils die deutsche Fassung.
+      </Absatz>
+    </div>
   </div>
 </div>
   </>
@@ -138,89 +133,82 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
 
 <div class="doc-block doc-themen">
   <div class="sheet__card">
-    <span class="step">
-      <span class="step__num">01</span>
-      <span class="step__body">
-        <span class="step__title">Get help</span>
-        <span class="step__text">
-          Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. If your question is about
-          a specific call, include its date and time.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">02</span>
-      <span class="step__body">
-        <span class="step__title">Your calls</span>
-        <span class="step__text">
-          <a href={LOGIN_URL}>Sign in to your customer area</a> to see your recent calls
-          and, where available, a summary of each. The transcript of a call is deleted as
-          soon as its summary is saved, at the latest 24 hours after the call ends.
-          Completed calls are deleted automatically after
-          the retention period stated in our privacy policy.
-          This applies to our own systems. Our voice platform provider stores
-          conversations separately. Hermes deletes them there once their costs have been
-          read, usually a few minutes after the call ends; in addition, a retention
-          period of one day is set there. Conversations from before this change may
-          still be stored there and are deleted on request — see our privacy policy.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">03</span>
-      <span class="step__body">
-        <span class="step__title">Disconnect Hermes from ChatGPT or Claude</span>
-        <span class="step__text">
-          Remove the Hermes connector in the connector or app settings of the AI
-          assistant you connected it to. Please note: this does not end a call that is
-          already in progress, and it does not delete any data we have stored — see
-          “Access or delete your data” below.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">04</span>
-      <span class="step__body">
-        <span class="step__title">Access or delete your data</span>
-        <span class="step__text">
-          In your customer area you can view your recent calls and, where available,
-          their summaries; transcripts are kept in our own systems no longer than 24 hours after the call,
-          while our voice platform provider stores conversations separately
-          (see “Your calls” above). Hermes has no self-service option for deleting your
-          data. For access to or deletion of your data, email{" "}
-          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Billing
-          records are kept for the statutory retention periods. The details are in our
-          privacy policy, linked below.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">05</span>
-      <span class="step__body">
-        <span class="step__title">Cancel your contract</span>
-        <span class="step__text">
-          You can cancel your Hermes contract in your customer area or by email. Our{" "}
-          <a href={CANCEL_PAGE_PATH}>cancellation page</a> explains both ways.
-        </span>
-      </span>
-    </span>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="step">
-      <span class="step__num">06</span>
-      <span class="step__body">
-        <span class="step__title">Legal</span>
-        <span class="step__text">
-          Our legal documents:{" "}
-          {legalLinks.map((link, index) => (
-            <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
-          ))}. The binding versions of our legal documents are in German.
-        </span>
-      </span>
-    </span>
+    <div class="step">
+      <h2>Get help</h2>
+      <Absatz lang={lang}>
+        Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. If your question is about
+        a specific call, include its date and time.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Your calls</h2>
+      <Absatz lang={lang}>
+        <a href={LOGIN_URL}>Sign in to your customer area</a> to see your recent calls
+        and, where available, a summary of each.
+      </Absatz>
+      <Absatz lang={lang}>
+        The transcript of a call is deleted as soon as its summary is saved, at the latest
+        24 hours after the call ends. Completed calls are deleted automatically after the
+        retention period stated in our privacy policy. This applies to our own systems.
+      </Absatz>
+      <Absatz lang={lang}>
+        Our voice platform provider stores conversations separately. Hermes deletes them
+        there once their costs have been read, usually a few minutes after the call ends;
+        in addition, a retention period of one day is set there.
+      </Absatz>
+      <Absatz lang={lang}>
+        Conversations from before this change may still be stored there and are deleted on
+        request — see our privacy policy.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Disconnect Hermes from ChatGPT or Claude</h2>
+      <Absatz lang={lang}>
+        Remove the Hermes connector in the connector or app settings of the AI assistant
+        you connected it to.
+      </Absatz>
+      <Absatz lang={lang}>
+        Please note: this does not end a call that is already in progress, and it does not
+        delete any data we have stored — see “Access or delete your data” below.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Access or delete your data</h2>
+      <Absatz lang={lang}>
+        In your customer area you can view your recent calls and, where available, their
+        summaries; transcripts are kept in our own systems no longer than 24 hours after
+        the call, while our voice platform provider stores conversations separately (see
+        “Your calls” above).
+      </Absatz>
+      <Absatz lang={lang}>
+        Hermes has no self-service option for deleting your
+        data. For access to or deletion of your data, email{" "}
+        <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+      </Absatz>
+      <Absatz lang={lang}>
+        Billing records are kept for the statutory retention periods. The details are in
+        our privacy policy, linked below.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Cancel your contract</h2>
+      <Absatz lang={lang}>
+        You can cancel your Hermes contract in your customer area or by email. Our{" "}
+        <a href={CANCEL_PAGE_PATH}>cancellation page</a> explains both ways.
+      </Absatz>
+    </div>
+    <div class="step">
+      <h2>Legal</h2>
+      <Absatz lang={lang}>
+        Our legal documents:{" "}
+        {legalLinks.map((link, index) => (
+          <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
+        ))}.
+      </Absatz>
+      <Absatz lang={lang}>
+        The binding versions of our legal documents are in German.
+      </Absatz>
+    </div>
   </div>
 </div>
   </>

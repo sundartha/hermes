@@ -151,7 +151,7 @@
   margin-top: 1.75rem;
   padding-top: 2.5rem;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M17 1 33 17 17 33 1 17z' fill='%23c9a45c'/%3E%3Cpath d='M17 10 24 17 17 24 10 17z' fill='%238f3a2c'/%3E%3C/svg%3E") 50% 0 / 0.875rem 0.875rem no-repeat,
+    var(--raute-gold) 50% 0 / 0.875rem 0.875rem no-repeat,
     linear-gradient(90deg, rgba(201, 153, 63, 0.7) calc(50% - 0.875rem), transparent 0 calc(50% + 0.875rem), rgba(201, 153, 63, 0.7) 0) 0 calc(0.4375rem - 0.5px) / 100% 1px no-repeat;
 }
 
