@@ -6,7 +6,7 @@ Ein echtes, funktionierendes Produkt (keine Simulation): Der Agent hat eine **ei
 
 ```
 Claude (Chat) ──MCP Streamable HTTP (ngrok)──► /mcp ─┐
-Claude Desktop ──MCP stdio──► src/mcp-server.js ─────┤   Gateway (dieser Node-Prozess)
+Claude Desktop ──MCP stdio──► src/mcp-server.ts ─────┤   Gateway (dieser Node-Prozess)
 Dashboard (Browser) ──REST──► /api/* ────────────────┘        │
                                                               │ Telnyx REST: Call Control
                                                               ▼
@@ -153,7 +153,7 @@ Claude ruft `place_call` auf, pollt `get_call_status` (~alle 10 s) und holt bei 
   "mcpServers": {
     "vodafone-agent": {
       "command": "node",
-      "args": ["/ABSOLUTER/PFAD/zu/vodafone-agent/src/mcp-server.js"]
+      "args": ["/ABSOLUTER/PFAD/zu/vodafone-agent/src/mcp-server.ts"]
     }
   }
 }
@@ -216,7 +216,7 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 src/server.js      Gateway: Provider-Webhooks, REST-API, MCP ueber HTTP (/mcp), Dashboard-Hosting
 src/elevenlabs/claude.ts  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.ts   MCP-Tool-Definitionen (gemeinsam fuer HTTP- und stdio-Transport)
-src/mcp-server.js  MCP stdio-Einstieg fuer Claude Desktop
+src/mcp-server.ts  MCP stdio-Einstieg fuer Claude Desktop
 src/store/eingang.ts  Speicher-Eingang (Postgres): öffnet die Datenbank, hält Verbindung, Transaktion und Migrationen. Fachliche Abfragen stehen in den Bereichen
 src/config.ts      .env-Konfiguration + Validierung
 scripts/check-setup.js  Setup-Checker: npm run check

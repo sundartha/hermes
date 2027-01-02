@@ -246,7 +246,7 @@ const GEHEIMNIS_SKRIPT_WORT_NUR_IN = [
     meldung: "Die Geheimnis-Skripte laden den Speicher nie (IEL-B10-14 und -15).",
   },
 ];
-const PROZESS_WAECHTER = "./process-guards.js";
+const PROZESS_WAECHTER = "./process-guards.ts";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
 const KONFIG_SKRIPTE_MIT_BLATT = [
   `scripts/telnyx-call-latency.${ENDUNGEN_OHNE_JS}`,
