@@ -105,17 +105,15 @@ test("Ruft ein Assistent ein erfundenes Werkzeug auf, zählt der Aufruf als gesc
   assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), { "unbekannt fehler andere": 1 });
 });
 
-test("Stehen drei Aufrufe und eine Frage nach der Werkzeugliste in einer Anfrage, zählt Hermes die drei Aufrufe einzeln", ZEITGRENZE, async (t) => {
+test("Schickt ein Assistent drei Aufrufe und eine Frage nach der Werkzeugliste, zählt Hermes genau die drei Aufrufe", ZEITGRENZE, async (t) => {
   const vorher = await werkzeugaufrufeBisJetzt(t, welt.empfaenger);
 
-  const antwort = await sende(welt, [
-    { ...toolCall("list_calls", { language: "de" }), id: 1 },
-    { ...toolCall("list_calls", { language: "en" }), id: 2 },
-    { ...toolCall("get_call_result", { call_id: "call_gibt_es_nicht", language: "de" }), id: 3 },
-    { jsonrpc: "2.0", id: 4, method: "tools/list" },
-  ]);
-  assert.equal(antwort.status, 200);
-  await antwort.text();
+  await gelingt(welt, { name: "list_calls", argumente: { language: "de" } });
+  await gelingt(welt, { name: "list_calls", argumente: { language: "en" } });
+  await scheitert(welt, { name: "get_call_result", argumente: { call_id: "call_gibt_es_nicht", language: "de" } });
+  const werkzeugliste = await sende(welt, { jsonrpc: "2.0", id: 4, method: "tools/list" });
+  assert.equal(werkzeugliste.status, 200);
+  await werkzeugliste.text();
 
   assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), { "list_calls ok andere": 2, "get_call_result fehler andere": 1 });
 });

@@ -210,7 +210,7 @@ const IBAN_HEADER_LENGTH = 4;
 const IBAN_MOD97_BASE = 97n;
 const IBAN_MOD97_VALID_REMAINDER = 1n;
 const IBAN_LETTER_VALUE_OFFSET = 55;
-const CARD_SEARCH_BLANK = "#";
+const SEARCH_BLANK = "#";
 
 function ibanChecksumValid(compact: string): boolean {
   const rearranged = compact.slice(IBAN_HEADER_LENGTH) + compact.slice(0, IBAN_HEADER_LENGTH);
@@ -245,16 +245,18 @@ function findIbanSpans(text: string): Span[] {
   return spans;
 }
 
-function withoutIbans(text: string): string {
-  let blanked = text;
-  for (const span of findIbanSpans(text)) {
-    blanked = blanked.slice(0, span.start) + CARD_SEARCH_BLANK.repeat(span.end - span.start) + blanked.slice(span.end);
+function blankSpans(text: string, spans: readonly Span[]): string {
+  let blanked = "";
+  let cursor = 0;
+  for (const span of spans) {
+    blanked += text.slice(cursor, span.start) + SEARCH_BLANK.repeat(span.end - span.start);
+    cursor = span.end;
   }
-  return blanked;
+  return blanked + text.slice(cursor);
 }
 
 function findCardSpans(originalText: string): Span[] {
-  const text = withoutIbans(originalText);
+  const text = blankSpans(originalText, findIbanSpans(originalText));
   const spans = [];
   for (const match of text.matchAll(CARD_CANDIDATE)) {
     const candidate = { raw: match[0], start: match.index, end: match.index + match[0].length };
@@ -366,7 +368,9 @@ const CREDENTIAL_LABELS = Object.freeze([
   "one[- ]time code",
   "einmal-?code",
 ]);
-const CREDENTIAL_JOINER = "(?:\\s*[:=]\\s*|\\s+(?:(?:is|ist|est|lautet)\\s+|(?=\\d{4})))";
+const DIGIT_GROUP = "\\d(?:[ -]?\\d){3,}";
+const DIGIT_GROUP_END = "(?![\\p{L}\\p{N}]|[.,:/]\\d)";
+const CREDENTIAL_JOINER = `(?:\\s*[:=]\\s*|\\s+(?:is|ist|est|lautet)\\s+|(?:\\s+|-)(?=${DIGIT_GROUP}))`;
 const SURNAME_TAN = /^(?!TAN)[Tt][Aa][Nn]\s+$/;
 const CREDENTIAL_VALUE_MIN_CHARS = 4;
 const SENTENCE_PUNCTUATION = ".,;:!?)";
@@ -384,7 +388,7 @@ function hasSecretShape(value: string): boolean {
 
 const CREDENTIAL_LABEL_RULE = Object.freeze({
   label: new RegExp(`${wordAlternationSource(CREDENTIAL_LABELS)}${CREDENTIAL_JOINER}`, "giu"),
-  valueSource: `(?:(?!${PEM_PRIVATE_KEY_HEADER.source})\\S)+`,
+  valueSource: `(?:${DIGIT_GROUP}${DIGIT_GROUP_END})?(?:(?!${PEM_PRIVATE_KEY_HEADER.source})\\S)*`,
   acceptsValue: (value: string, labelWithJoiner: string) => !SURNAME_TAN.test(labelWithJoiner) && hasSecretShape(value),
 });
 
@@ -424,7 +428,7 @@ function collectHits(text: string): RestrictedHit[] {
   );
   const credentials = [
     ...findStructuredCredentialSpans(text),
-    ...findLabeledValueSpans(text, CREDENTIAL_LABEL_RULE),
+    ...findLabeledValueSpans(blankSpans(text, cards), CREDENTIAL_LABEL_RULE),
   ].map(withCategory(RESTRICTED_CATEGORY.CREDENTIAL_SECRET));
   const withGovernmentIds = addNonOverlapping(addNonOverlapping([], cards), governmentIds);
   return addNonOverlapping(withGovernmentIds, credentials);
