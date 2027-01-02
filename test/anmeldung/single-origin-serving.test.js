@@ -109,6 +109,16 @@ for (const [methode, pfad, ziel] of [
   });
 }
 
+test("In der Produktion bekommt ein Assistent, der ohne /mcp an / sendet, 404 statt einer Weiterleitung auf die Website", async () => {
+  const res = await abrufMitFrist(`${produktion.localUrl}/`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+  });
+  assert.deepEqual({ status: res.status, ziel: res.headers.get("location") }, { status: 404, ziel: null });
+});
+
 for (const [fall, server, pfad, inhalt] of [
   ["In der Produktion bleiben die AGB", () => produktion, "/agb/", /AGB-Fixture/],
   ["In der Produktion bleibt der Kundenbereich", () => produktion, "/app/", /App-Fixture/],
