@@ -139,7 +139,7 @@ interface Ereignisse {
   parseLifecycleEvent: (body: unknown) => { status: unknown; diagnostics: Diagnose; gemeldetUm?: string };
   parseSpeakOutcome: (body: unknown) => { outcome: string; reason: unknown };
   parseCallControlEvent: (body: unknown) => Omit<Leitungsmeldung, "callControlId"> & { callControlId?: unknown };
-  parseWiedergabeStatus: (body: unknown) => unknown;
+  parseWiedergabeStatus: (body: unknown) => string | number | null;
   parseKostenmeldung: (body: unknown) => Kostenmeldung | null;
 }
 
@@ -153,11 +153,7 @@ interface Synthese {
   synthesizeDirectiveAudio: (call: Anruf, directives: Direktive[], eingangMs: number | undefined) => Promise<Direktive[]>;
 }
 
-type Vorspannereignis = Parameters<VorspannAblauf["behandle"]>[0];
-
-interface Vorspannweg {
-  behandle: (anfrage: Omit<Vorspannereignis, "ereignis"> & { ereignis: Omit<Vorspannereignis["ereignis"], "wiedergabeStatus"> & { wiedergabeStatus?: unknown } }) => Promise<void> | undefined;
-}
+type Vorspannweg = Pick<VorspannAblauf, "behandle">;
 
 type Direktive = ReturnType<typeof elUebergabeDirektiven | typeof elFehlersatzDirektiven>[number] | ReturnType<typeof rejectD>;
 type Render = (directives: Direktive[], provider: string | null | undefined) => string;
