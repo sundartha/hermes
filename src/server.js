@@ -69,7 +69,7 @@ import {
 } from "./consult/eingang.ts";
 import { buildApp } from "./app.ts";
 import { makeAbschaltweiche } from "./abschaltweiche.ts";
-import { bootServer } from "./boot.js";
+import { bootServer } from "./boot.ts";
 import { zaehleAbschluesse } from "./abschalten.ts";
 
 await speicher.oeffneSpeicher();

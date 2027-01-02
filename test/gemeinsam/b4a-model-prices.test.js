@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveModelPrices } from "../../src/config.ts";
-import { modelPriceScheduleBannerLine } from "../../src/boot.js";
+import { modelPriceScheduleBannerLine } from "../../src/boot.ts";
 import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/konfiguration/boot-guard.ts";
 import { MODEL_PRICE_RATE_FIELDS, ratenFuerPrompt } from "../../src/begriffe/abrechnung.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";

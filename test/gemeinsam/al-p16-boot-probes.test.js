@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { capabilityProbeLines } from "../../src/boot.js";
+import { capabilityProbeLines } from "../../src/boot.ts";
 
 const ANBIETER_SCHLUESSEL = "exa-al-p16-darf-nirgends-auftauchen";
 

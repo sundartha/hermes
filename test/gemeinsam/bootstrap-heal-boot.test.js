@@ -8,7 +8,7 @@ import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js"
 import { config } from "../../src/config.ts";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
-import { healBootstrapStore } from "../../src/boot.js";
+import { healBootstrapStore } from "../../src/boot.ts";
 import { BOOTSTRAP_HEAL } from "../../src/konfiguration/boot-guard.ts";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -93,7 +93,7 @@ for (const [bestand, zeilen, nummern] of BESTAENDE_OHNE_AKTIVE_NUMMER) {
   test(`Die Datenbank hat keine aktive Nummer, aber ${bestand}: der Start legt keine Betreibernummer an`, async () => {
     for (const [sql, werte] of zeilen) await db.query(sql, werte);
 
-    const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+    const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher });
 
     assert.equal(entscheidung, BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
     assert.deepEqual(await nummernInDerDatenbank(), nummern);
@@ -104,7 +104,7 @@ test("Ein anderer Kunde hat eine aktive Nummer: keine Heilung noetig, der Start 
   await db.query(KUNDE_SQL, [FREMDER_KUNDE]);
   await db.query(NUMMER_SQL, [FREMDER_KUNDE, "+15005550007", "active"]);
 
-  const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+  const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher });
 
   assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
   assert.deepEqual(await nummernInDerDatenbank(), [{ id: "num_bestand", status: "active" }]);
@@ -118,7 +118,7 @@ test("Faellt eine beliebige Datenbankabfrage vor der Entscheidung aus, wirft der
     abfragen += 1;
     if (abfragen === ausfallBei) throw new Error("boot-lesen-ausgefallen");
   };
-  const starten = () => healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+  const starten = () => healBootstrapStore({ config: CONFIG, store: speicher });
   assert.equal(await starten(), BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
   const alle = abfragen;
   assert.ok(alle > 0, "Ausgangslage: die Entscheidung fragt die Datenbank");
@@ -152,7 +152,7 @@ function starteNeben() {
       return vorhanden;
     },
   };
-  const start = healBootstrapStore({ config: CONFIG, store, messaging: null });
+  const start = healBootstrapStore({ config: CONFIG, store });
   const wartetWeiter = async () => {
     for (let blick = 0; blick < BLICKE_WAEHREND_DES_WARTENS; blick += 1) await once(blicke, "nachgesehen");
     return "wartet";

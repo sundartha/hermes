@@ -551,7 +551,7 @@ Grundlage fuer Datenschutzerklaerung und AGB. Alle Fristen sind **Code-Defaults*
 Umgebungsvariable einstellbar, der Produktionswert steht im Hosting-Dashboard und ist hier
 bewusst nicht genannt. Der Postgres-Speicher fuehrt den Loeschlauf aus
 (`src/anrufdaten/eingang.ts#pruneOldData`). Der Loeschlauf laeuft
-alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.ts#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
+alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.ts#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.ts#bootServer`).
 
 ### Datenkategorien
 
@@ -844,7 +844,7 @@ src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outbound
 src/elevenlabs/auftragstexte.ts#mandateText | function mandateText(mandate
 src/anrufdaten/eingang.ts#pruneOldData | pruneOldData: verwaltung.aufbewahren,
 src/zeitsteuerung.ts#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
-src/boot.js#bootServer | runRetention(store, config)
+src/boot.ts#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
 src/kundenkonto/konten-ablage.ts#makeAccounts.dropAccount | dropAccount: (sub) =>
 src/db/migrations/0001_ausgang.sql#session | CREATE TABLE IF NOT EXISTS session

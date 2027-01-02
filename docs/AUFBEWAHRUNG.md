@@ -9,7 +9,7 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 | `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/anrufdaten/anrufe-loeschen-sql.ts` (`abgelaufenesAufraeumen`) |
 | `EVIDENCE_RETENTION_DAYS` | Zitate aus früheren Ergebnissen werden beim nächsten Lauf entfernt, bei einem höheren Wert nach so vielen Tagen. Neue Zitate speichert Hermes nicht. | `.env.example`, `src/anrufdaten/anrufe-loeschen-sql.ts` (`abgelaufenesAufraeumen`) |
 
-Die drei Läufe starten nur im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.ts`, Aufruf in `src/boot.js`), nicht beim Boot. Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
+Die drei Läufe starten nur im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.ts`, Aufruf in `src/boot.ts`), nicht beim Boot. Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
 
 Dieselbe Regel gilt für die Session-Aufbewahrung (`src/kundenkonto/session-aufbewahrung.ts`) und den Löschtakt der Webhook-Ablage (`planeLoeschtakt` in `src/betrieb/webhook-zustellung.ts`).
 
@@ -19,7 +19,7 @@ Ein pg-boss-Zeitplan kennt nur Takte in ganzen Minuten oder Stunden, die 24 h te
 
 Im Fristen-Takt (`starteFristenTakt` in `src/zeitsteuerung.ts`) läuft zusätzlich `nachholen` aus `src/billing/abrechnung-nachholen.ts`: Anrufe, deren Abrechnung beim Anrufende gescheitert ist, werden nachgebucht, sobald ihr Ende gespeichert ist; bei leerer Liste tut der Lauf nichts. Nach einem Neustart holt der Nachbuchlauf (`src/billing/sprachminute-nachbuchen.ts`) sie.
 
-Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.ts`, Aufruf `starteSweepTakt` in `src/boot.js`) sind je ein eigener Zeitplan im Takt `costTruingSweepIntervalMs` (`src/konfiguration/rohwerte-billing.ts`) und gelten nach derselben Regel; die Frist des Herzschlags steht in `src/nummern/queue/zeitplan-frist.ts`.
+Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.ts`, Aufruf `starteSweepTakt` in `src/boot.ts`) sind je ein eigener Zeitplan im Takt `costTruingSweepIntervalMs` (`src/konfiguration/rohwerte-billing.ts`) und gelten nach derselben Regel; die Frist des Herzschlags steht in `src/nummern/queue/zeitplan-frist.ts`.
 
 ## Tabellen mit Frist und Aufräumlauf
 

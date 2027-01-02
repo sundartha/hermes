@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteSweepTakt } from "../../src/boot.js";
+import { starteSweepTakt } from "../../src/boot.ts";
 
 const STUNDE_MS = 3_600_000;
 

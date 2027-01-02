@@ -7,7 +7,7 @@ import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
-import { derivePlatformNumberBindings } from "../../src/boot.js";
+import { derivePlatformNumberBindings } from "../../src/boot.ts";
 import { fakeProvisioner, fakeSipRegistrar } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
