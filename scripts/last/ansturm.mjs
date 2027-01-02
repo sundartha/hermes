@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { fasseAnsturmZusammen, meldeAnsturm } from "./ansturm-ergebnis.mjs";
+import { legeAb, starteBeobachtung } from "./nachholen-messung.mjs";
 import { nichtGemessen } from "./messwert.mjs";
 import { HOECHSTENS_SERVER, messeLast, mitAufbau, STANDARD_GROESSE, starteAlsProgramm } from "./nachbau.mjs";
 import { starteServermeldungen } from "./servermeldungen.mjs";
@@ -85,9 +86,14 @@ export async function zaehleAbgewiesene(angaben) {
   }
 }
 
-async function messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal }) {
+async function messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal, ergebnisse }) {
+  const beobachtung = starteBeobachtung(aufbau);
   const dateienAusZwischenspeicher = await fuelleZwischenspeicher({ hermes: aufbau.hermes, website, signal });
-  const { kaeuferBelege, commit, gueltig, grund, ressourcen } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal });
+  const { kaeuferBelege, commit, gueltig, grund, ressourcen } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal }).catch((fehler) => {
+    beobachtung.brichAb();
+    throw fehler;
+  });
+  await legeAb(aufbau, { ergebnisse, beobachtet: await beobachtung.beende(), belege: kaeuferBelege });
   const ergebnis = fasseAnsturmZusammen(kaeuferBelege, kaeufer);
   const dateien = { dateienJeKaeufer: zaehleDateien(website), dateienAusZwischenspeicher };
   return { commit, groesse, gueltig, grund, ...ergebnis, ressourcen, ...dateien, ...(await zaehleAbgewiesene({ ersatz: aufbau.ersatz, signal })) };
@@ -112,7 +118,7 @@ async function main(argumente, signal) {
     const website = leseWebsite(webQuelle);
     const servermeldungen = await starteServermeldungen({ server: groesse.server.anzahl, signal });
     const ergebnis = await mitAufbau({ verzeichnis: WURZEL, webQuelle, groesse, verteiler: true, mailversand: true, bremsenWieProduktion: true, servermeldungen, ersatzKerne: ERSATZ_KERNE, signal }, async (aufbau) => {
-      const gemessen = await messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal });
+      const gemessen = await messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal, ergebnisse });
       meldeAnsturm(gemessen, { seite: melde, ausgabe: console.log });
       gescheitert = "\nDie Messung ist fertig, danach ist der Lauf gescheitert.";
       return gemessen;

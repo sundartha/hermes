@@ -42,7 +42,7 @@ const GRENZ_FELDER = Object.freeze({
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
 const WARTE_FELDER = Object.freeze({ von: als.zahl, bis: als.zahl });
-const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text, gescheiterteLadevorgaenge: als.zahl, fertigUm: als.zahl });
+const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text, gescheiterteLadevorgaenge: als.zahl, fertigUm: als.zahl, bezahltUm: als.zahl });
 const HTTP_OHNE_ANTWORT = 0;
 const HTTP_ZU_VIELE = 429;
 const HTTP_SERVERFEHLER_AB = 500;

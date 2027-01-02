@@ -618,9 +618,9 @@ function kommeAn(kunde, browser, email) {
   const endeMs = kauf.bezahltUm + ANKUNFT_FRIST_MS;
   const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs });
   ladeDateien(kunde, browser, dateien.filter((datei) => !SKRIPT_ODER_STYLESHEET.test(datei)));
-  if (!imEigenenKonto(stand.antwort)) return kontoVerfehlt(kunde, stand.antwort);
-  if (stand.um > endeMs) return zuSpaetAngekommen(kunde);
-  return { sitzung, stand, wartezeitMs: stand.um - kauf.bezahltUm };
+  if (!imEigenenKonto(stand.antwort)) return { ...kontoVerfehlt(kunde, stand.antwort), bezahltUm: kauf.bezahltUm };
+  if (stand.um > endeMs) return { ...zuSpaetAngekommen(kunde), bezahltUm: kauf.bezahltUm };
+  return { sitzung, stand, wartezeitMs: stand.um - kauf.bezahltUm, bezahltUm: kauf.bezahltUm };
 }
 
 export function kaeufer(kunde) {
@@ -628,10 +628,10 @@ export function kaeufer(kunde) {
   const besucher = mitAbsender(kunde, absenderAdresse(nummer));
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
   const browser = { marken: new Map(), gescheitert: [] };
-  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const { gescheitert, sitzung, stand, wartezeitMs, bezahltUm } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
   const fertigUm = gescheitert ? Date.now() : stand.um;
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined, fertigUm });
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined, fertigUm, bezahltUm });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;
