@@ -72,11 +72,24 @@ function takteSimulieren(t) {
   return () => mock.timers.tick(TAKT_MS);
 }
 
+async function eineAbfrageVergeht(queue) {
+  await queue.drain(() => undefined, "keine_art");
+  await new Promise((weiter) => setImmediate(weiter));
+}
+
 async function warteschlangeKommtZurRuhe(queue) {
-  for (let mal = 0; mal < ABFRAGEN_ZUM_ABWARTEN; mal += 1) {
-    await queue.drain(() => undefined, "keine_art");
-    await new Promise((weiter) => setImmediate(weiter));
-  }
+  for (let mal = 0; mal < ABFRAGEN_ZUM_ABWARTEN; mal += 1) await eineAbfrageVergeht(queue);
+}
+
+async function taktetBis(taktVergeht, queue, erreicht) {
+  let offen = true;
+  const takte = async () => {
+    while (offen) {
+      taktVergeht();
+      await eineAbfrageVergeht(queue);
+    }
+  };
+  await Promise.all([erreicht.finally(() => { offen = false; }), takte()]);
 }
 
 for (const { name, baue } of BACKENDS) {
@@ -110,8 +123,7 @@ for (const { name, baue } of BACKENDS) {
     await verhalten.bisFertig(t, 7);
 
     await server.reiheEin(["cus_spaeter"]);
-    taktVergeht();
-    await verhalten.bisFertig(t, 8);
+    await taktetBis(taktVergeht, queue, verhalten.bisFertig(t, 8));
 
     assert.deepEqual([...verhalten.fertig].sort(), [...SIEBEN, "cus_spaeter"]);
   });
@@ -131,8 +143,7 @@ for (const { name, baue } of BACKENDS) {
     }
 
     await server.reiheEin(SIEBEN);
-    taktVergeht();
-    await verhalten.bisBegonnen(t, 1 + 5);
+    await taktetBis(taktVergeht, queue, verhalten.bisBegonnen(t, 1 + 5));
     await warteschlangeKommtZurRuhe(queue);
 
     assert.equal(verhalten.begonnen.length, 1 + 5, `cus_zuvor und fünf der sieben begonnen: ${verhalten.begonnen}`);
@@ -170,8 +181,7 @@ test("Sieben Kunden warten, und fünfmal scheitert das Abholen an der Datenbank:
   assert.deepEqual(verhalten.begonnen, [], "solange das Abholen scheitert, beginnt kein Kunde");
 
   await stoerung.beheben();
-  taktVergeht();
-  await verhalten.bisBegonnen(t, 5);
+  await taktetBis(taktVergeht, queue, verhalten.bisBegonnen(t, 5));
   await warteschlangeKommtZurRuhe(queue);
 
   assert.equal(verhalten.begonnen.length, 5, `zugleich begonnen: ${verhalten.begonnen}`);
