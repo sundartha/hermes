@@ -1,6 +1,5 @@
 import path from "path";
-import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from "express";
-import { z } from "zod";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
 import {
   securityHeaders,
   keepErrorsOutOfCaches,
@@ -13,11 +12,11 @@ import {
   anfrageKennungMiddleware,
   anfrageMessung,
   KEINE_TELEMETRIE,
-  HTTP_BAD_REQUEST,
   HTTP_FOUND,
   HTTP_NOT_FOUND,
-  HTTP_SERVER_ERROR,
   jetztMs,
+  withParserErrors,
+  type AbgelehnterKoerper,
   type Zeitplaner,
 } from "./utils/eingang.ts";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
@@ -215,38 +214,10 @@ const nenneInstanz = (instanz: string | undefined): RequestHandler => (_req, res
   next();
 };
 
-const FEHLERART = z.string().min(1);
-const ABGELEHNTER_KOERPER = z.object({
-  status: z.number().gte(HTTP_BAD_REQUEST).lt(HTTP_SERVER_ERROR),
-  type: FEHLERART.nullish().catch(null),
-});
-const abgelehnterKoerper = (err: unknown) => ABGELEHNTER_KOERPER.safeParse(err).data;
-
-function respondToParserError(err: unknown, res: Response, next: NextFunction): void {
-  if (!err) {
-    next();
-    return;
-  }
-  const ablehnung = abgelehnterKoerper(err);
-  if (!ablehnung) {
-    next(err);
-    return;
-  }
-  res.status(ablehnung.status).json({ error: ablehnung.type?.replaceAll(".", "_") ?? "bad_request" });
-}
-
-function logRejectedVoiceBody(err: unknown, req: Request): void {
-  const ablehnung = abgelehnterKoerper(err);
-  if (!ablehnung || !req.path.startsWith(VOICE_PATH_PREFIX)) return;
+function logRejectedVoiceBody(ablehnung: AbgelehnterKoerper, req: Request): void {
+  if (!req.path.startsWith(VOICE_PATH_PREFIX)) return;
   console.log(`[voice] body_abgelehnt status=${String(ablehnung.status)} typ=${ablehnung.type ?? "unbekannt"}`);
 }
-
-const withParserErrors = (parser: RequestHandler): RequestHandler => (req, res, next) => {
-  parser(req, res, (err?: unknown) => {
-    logRejectedVoiceBody(err, req);
-    respondToParserError(err, res, next);
-  });
-};
 
 const ausserMitEigenemParser = (parser: RequestHandler): RequestHandler => (req, res, next) => {
   if (hatEigenenParser(req)) {
@@ -297,9 +268,11 @@ export function installGlobalMiddleware({
 
   const urlencodedParser = withParserErrors(
     express.urlencoded({ extended: false, inflate: false, limit: BODY_LIMIT, verify: captureRawBody }),
+    logRejectedVoiceBody,
   );
   const jsonParser = withParserErrors(
     express.json({ inflate: false, limit: BODY_LIMIT, verify: captureRawBody }),
+    logRejectedVoiceBody,
   );
   app.use(ausserMitEigenemParser(urlencodedParser));
   app.use(ausserMitEigenemParser(jsonParser));
