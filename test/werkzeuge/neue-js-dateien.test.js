@@ -1,42 +1,37 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
+import { echteKarte } from "../helpers/bausteinkarte.js";
 
-const WURZEL = resolve(import.meta.dirname, "../..");
-const KARTE = "tools/bausteine.json";
-const NEUE_DATEI = "src/betrieb/routen/neue-probe.js";
-
-function roh() {
-  return JSON.parse(readFileSync(join(WURZEL, KARTE), "utf8"));
+function befunde(datei, karte = echteKarte()) {
+  const ergebnis = bausteinPruefung(karteAus(karte), { dateien: [datei], importe: [] });
+  return [...ergebnis.zuordnung, ...ergebnis.javascript];
 }
 
-function quelldateien() {
-  const ausgabe = spawnSync("git", ["ls-files", "-z", "src"], { cwd: WURZEL, encoding: "utf8" }).stdout;
-  return ausgabe.split("\0").filter((pfad) => /\.[jt]s$/.test(pfad) && !/\.d\.ts$/.test(pfad) && existsSync(join(WURZEL, pfad)));
+for (const datei of [
+  "src/betrieb/routen/neue-probe.js",
+  "src/betrieb/routen/neue-probe.mjs",
+  "src/betrieb/routen/neue-probe.cjs",
+  "src/betrieb/routen/neue-probe.test.js",
+  "src/betrieb/routen/neue-probe.test.mjs",
+]) {
+  test(`${datei} macht die Prüfung rot: genau ein Befund nennt die Datei, die Regel und den richtigen Ort`, () => {
+    const gemeldet = befunde(datei);
+    assert.equal(gemeldet.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(gemeldet)}`);
+    assert.ok(gemeldet[0].includes(datei), gemeldet[0]);
+    assert.match(gemeldet[0], /In src gibt es kein JavaScript/);
+    assert.match(gemeldet[0], /als \.ts in den Ordner des Bausteins/);
+  });
 }
 
-function pruefe(rohKarte, dateien) {
-  return bausteinPruefung(karteAus(rohKarte), { dateien, importe: [] });
-}
-
-test("eine neue .js-Datei unter src/ lässt die Prüfung rot werden und sagt, in welchen Ordner sie als .ts gehört", () => {
-  const { javascript } = pruefe(roh(), [...quelldateien(), NEUE_DATEI]);
-  assert.equal(javascript.length, 1);
-  assert.ok(javascript[0].includes(NEUE_DATEI));
-  assert.match(javascript[0], /neue Dateien nur \.ts/);
-  assert.match(javascript[0], /als \.ts in den Ordner des Bausteins/);
-  assert.match(javascript[0], /tools\/bausteine\.json/);
+test("dieselbe Datei als .ts ergibt keinen Befund", () => {
+  assert.deepEqual(befunde("src/betrieb/routen/neue-probe.ts"), []);
 });
 
-test("ein Listeneintrag ohne Datei lässt die Prüfung rot werden und sagt, dass er aus der Liste zu streichen ist", () => {
-  const verwaist = "src/betrieb/routen/gibt-es-nicht.js";
-  const karte = { ...roh(), javascriptBestand: [...roh().javascriptBestand, verwaist] };
-  const { javascript } = pruefe(karte, quelldateien());
-  assert.equal(javascript.length, 1);
-  assert.ok(javascript[0].includes(verwaist));
-  assert.match(javascript[0], /aus der Liste streichen/);
+test("eine Liste erlaubter JavaScript-Dateien in der Karte nimmt keine Datei von der Regel aus", () => {
+  const datei = "src/betrieb/routen/neue-probe.js";
+  const gemeldet = befunde(datei, { ...echteKarte(), javascriptBestand: [datei] });
+  assert.equal(gemeldet.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(gemeldet)}`);
+  assert.match(gemeldet[0], /In src gibt es kein JavaScript/);
 });

@@ -24,7 +24,6 @@ export const FIXTURE_KARTE = {
     { baustein: "nummern", zweck: "Nummern", quellen: ["src/worker/"], eingaenge: ["src/worker/provisioning.ts"], nutzt: [], fachlogik: [] },
   ],
   altlast: [],
-  javascriptBestand: [],
   testEingaenge: ["^src/posteingang/routen/api-inbox\\.[jt]s$", "^src/telephony/call-finish\\.[jt]s$", "^src/betrieb/lage\\.[jt]s$"],
 };
 
