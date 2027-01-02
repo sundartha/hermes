@@ -349,7 +349,7 @@ Region-/Account-/Provider-Totalausfall **nicht** ab. Gegenmassnahme:
   Tabelle zurueck; der Start fuehrt danach nur die Dateien aus, die dort fehlen. Ein
   Neustart repariert beschaedigte, schon eingetragene Migrationen nicht mehr (Abschnitt 6,
   Schritt 5).
-- **Migrationssperre:** `migrate()` (`src/db/migrate.js`, `MIGRATION_LOCK_KEY`) haelt waehrend
+- **Migrationssperre:** `migrate()` (`src/db/migrate.ts`, `MIGRATION_LOCK_KEY`) haelt waehrend
   des ganzen Laufs eine Advisory-Sperre auf Sitzungsebene und gibt sie danach frei. Eine
   zweite Instanz meldet `Migrationssperre belegt` und wartet. Das setzt eine direkte
   Sitzungsverbindung voraus; ein Pooler im Transaktionsmodus (pgBouncer) trennt Sperre und
@@ -357,7 +357,7 @@ Region-/Account-/Provider-Totalausfall **nicht** ab. Gegenmassnahme:
   `DATABASE_POOLER_URL`; Migration, Abfragefrist und Startsperre laufen immer direkt.
 - **Bereich und Frist der Migration:** `migrate()` stellt vor jeder Migrationsdatei den Bereich auf
   `BOOTSTRAP_TENANT_ID`. Die Uebernahme einer Datenbank ohne `schema_migrations` bricht nach
-  `TAKEOVER_LOCK_TIMEOUT` (`src/db/migrate.js`) ab, wenn eine andere Sitzung eine Tabelle haelt;
+  `TAKEOVER_LOCK_TIMEOUT` (`src/db/migrate.ts`) ab, wenn eine andere Sitzung eine Tabelle haelt;
   der Start endet dann mit Exit 1 und nennt die Datei. Neu starten, sobald die andere Sitzung fertig ist.
 - **Datenresidenz/DSGVO:** `region: frankfurt` ist technische Lokalisierung, keine
   Rechtsgarantie. Restore-Kopien/Exports unterliegen derselben Pruefung (ggf. Render-DPA).

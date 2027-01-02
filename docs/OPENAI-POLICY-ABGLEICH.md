@@ -215,7 +215,7 @@ nie gemessen.
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
-  Pruefverfahren (`src/store/pg.js#aufbauen`). Ein Konto mit fremdem Namen im
+  Pruefverfahren (`src/store/pg.ts#aufbauen`). Ein Konto mit fremdem Namen im
   Login-Profil liesse die KI "im Auftrag von" dieser Person anrufen.
 - Status: `teilweise`. Luecke 10 in Teil C.
 
@@ -664,7 +664,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
 ### Kontrollen, die fehlen
 
 - Zusammenfassungen abschalten: die Einstellung `allowSummaries` existiert (Default an,
-  `src/db/migrate.js#defaultSettings.allowSummaries`), der Nutzer kann sie aber nicht setzen. Die Self-Service-Route
+  `src/db/migrate.ts#defaultSettings.allowSummaries`), der Nutzer kann sie aber nicht setzen. Die Self-Service-Route
   (`src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings")`) weist das Feld ab (`src/kundenkonto/self-service.ts#selfServicePatch`); die Route
   antwortet trotzdem mit den gespeicherten Einstellungen (`src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings")`) und
   nennt die Ablehnung nur im Audit-Log (`src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/settings")`). Umstellen kann es
@@ -893,7 +893,7 @@ src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/set
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/private-number/connect") | router.post("/api/self-service/private-number/connect", webAuthMw
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/private-number/confirm") | router.post("/api/self-service/private-number/confirm", webAuthMw
 src/kundenkonto/routen/self-service-routes.ts#router.post("/api/self-service/private-number/remove") | router.post("/api/self-service/private-number/remove", webAuthMw
-src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
+src/db/migrate.ts#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
 src/mcp/mcp-tools.ts#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
@@ -921,7 +921,7 @@ src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
 src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard") | Freitext
-src/store/pg.js#aufbauen | UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL
+src/store/pg.ts#aufbauen | UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL
 src/mcp/mcp-tools.ts#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.ts#pickAgentStatus.number | number: s.agent.number ?? null
 src/mcp/mcp-tools.ts#pickAgentStatus.owner | owner: s.agent.owner ?? null
