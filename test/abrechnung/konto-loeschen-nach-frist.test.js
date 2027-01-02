@@ -51,7 +51,7 @@ before(async () => {
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/billing/eingang.ts"),
-    () => import("../../src/wiring/web-login.js"),
+    () => import("../../src/wiring/web-login.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/utils/zeitquelle.ts"),
     () => import("../../src/utils/telemetrie.ts"),

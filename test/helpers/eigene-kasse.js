@@ -6,7 +6,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/eingang.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";

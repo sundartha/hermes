@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

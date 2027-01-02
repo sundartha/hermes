@@ -38,7 +38,7 @@ const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { oef
   await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
-    () => import("../../src/wiring/web-login.js"),
+    () => import("../../src/wiring/web-login.ts"),
     () => import("../../src/app.js"),
     () => import("../../src/kundenkonto/eingang.ts"),
     () => import("../pg-helpers.js"),

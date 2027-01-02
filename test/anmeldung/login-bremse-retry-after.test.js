@@ -6,7 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
-const { wireWebLogin } = await import("../../src/wiring/web-login.js");
+const { wireWebLogin } = await import("../../src/wiring/web-login.ts");
 const { makePgTestStore } = await import("../pg-helpers.js");
 
 const GRENZE = 2;

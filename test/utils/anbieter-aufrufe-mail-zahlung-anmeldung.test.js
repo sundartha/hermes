@@ -4,7 +4,7 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
-import { selectMailer, wireWebLogin } from "../../src/wiring/web-login.js";
+import { selectMailer, wireWebLogin } from "../../src/wiring/web-login.ts";
 import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makePgTestStore } from "../pg-helpers.js";

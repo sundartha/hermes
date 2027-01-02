@@ -12,7 +12,7 @@ import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import {
   EIGENE_VERBINDUNG,

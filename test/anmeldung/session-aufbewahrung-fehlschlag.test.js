@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";

@@ -6,7 +6,7 @@ import express from "express";
 import { installGlobalMiddleware } from "../../src/app.js";
 import { config } from "../../src/config.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { BREVO_ADRESSE, starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { dateiKontext } from "../gemeinsam/datei-kontext.js";
 import { BREVO_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";

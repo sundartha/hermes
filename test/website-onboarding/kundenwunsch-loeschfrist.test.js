@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
+import { wireWebLogin } from "../../src/wiring/web-login.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore } from "../pg-helpers.js";
 

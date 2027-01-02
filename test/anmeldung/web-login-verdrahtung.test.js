@@ -7,7 +7,7 @@ import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
-const { wireWebLogin } = await import("../../src/wiring/web-login.js");
+const { wireWebLogin } = await import("../../src/wiring/web-login.ts");
 const { SESSION_COOKIE_NAME } = await import("../../src/kundenkonto/eingang.ts");
 const { offeneArbeitAbwarten, zeitplanImProzess } = await import("../../src/utils/eingang.ts");
 const { bisDatenbankRuhig, makePgStoreMitSperre, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
