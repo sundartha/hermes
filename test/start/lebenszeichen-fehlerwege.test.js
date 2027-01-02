@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { LEBENSZEICHEN_TAKT_MS } from "../../src/begriffe/speicher.ts";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -32,6 +33,22 @@ test("Lebenszeichen: Lehnt die Datenbank ab, laeuft der Betrieb weiter", { timeo
       await takt.stoppen();
       assert.deepEqual(await lebenszeichen(sql), []);
       await sql.query(`GRANT INSERT ON instanz_lebenszeichen TO ${db.rolle}`);
+    });
+
+    await t.test("Nimmt die Datenbank es wieder an, schreibt derselbe Takt es beim naechsten Mal", async (t) => {
+      const { warteBis } = await import("../pg-helpers.js");
+      const { postgresAenderungen } = await import("../anrufe/hermes-mit-postgres.js");
+      const aenderungen = await postgresAenderungen(t, db.adresse);
+      t.mock.timers.enable({ apis: ["setInterval"] });
+      await sql.query(`REVOKE INSERT ON instanz_lebenszeichen FROM ${db.rolle}`);
+      const takt = await speicher.starteInstanzTakt();
+      await sql.query(`GRANT INSERT ON instanz_lebenszeichen TO ${db.rolle}`);
+
+      t.mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
+
+      await warteBis(t, { quellen: [aenderungen] }, async () => (await lebenszeichen(sql)).includes(eigene));
+      await takt.stoppen();
+      await takt.abmelden();
     });
 
     await t.test("Laesst es sich beim Abmelden nicht loeschen, endet die Instanz trotzdem, und die Zeile bleibt stehen", async () => {

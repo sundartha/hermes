@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
@@ -66,6 +67,24 @@ test("scheitert die Migration beim Start, beendet sich Hermes und nennt die Date
   assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]]);
   assert.match(meldungen.join("\n"), /0001_\w+\.sql/);
   assert.equal(await datenbank.offenNachDemTrennen(), 0, "Verbindungen, die Hermes 5 s nach der gescheiterten Migration noch offen hat");
+});
+
+test("lehnt die Datenbank eine Migration beim Start ab, beendet sich Hermes mit Exit 1 und nennt Datei und Grund", ZEITGRENZE, async (t) => {
+  const datenbank = await leereDatenbank(t);
+  if (!datenbank) return;
+  await (await import("../../src/store/eingang.js?vor-der-ablehnung")).oeffneSpeicher();
+  const sql = (text, werte) => datenbank.beobachter.query(text, werte);
+  await sql("DELETE FROM schema_migrations WHERE version = 2");
+  const stoerung = await stoereDatenbank(t, sql, { tabelle: "schema_migrations", bei: "INSERT" });
+  const beenden = t.mock.method(process, "exit", () => undefined);
+  const speicher = await import("../../src/store/eingang.js?migration-abgelehnt");
+
+  const meldungen = await fehlerausgabeVonAsync(() => speicher.oeffneSpeicher());
+
+  await stoerung.beheben();
+  assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]]);
+  const erwartet = `Migration fehlgeschlagen (0002_versionstabelle.sql): ${stoerung.meldung}`;
+  assert.ok(meldungen.join("\n").includes(erwartet), `erwartet: ${erwartet}\nerhalten: ${meldungen.join("\n")}`);
 });
 
 test("arbeitet Hermes unter der Startsperre, haelt sie keine Verbindung des Hauptpools fest, und danach ist ihre eigene geschlossen", ZEITGRENZE, async (t) => {
