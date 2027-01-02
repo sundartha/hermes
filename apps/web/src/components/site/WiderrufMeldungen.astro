@@ -1,0 +1,11 @@
+---
+// Die Meldungen nach dem Absenden auf /widerruf und /widerruf/rueckgaengig. Sie liegen fertig in beiden Sprachen im <template>,
+// weil nur der Bau Silben trennen kann (Absatz.astro). scripts/widerruf-anzeige.js holt die passenden Sätze heraus.
+import Saetze from "./Saetze.astro";
+
+const { schluessel } = Astro.props;
+---
+
+<template data-widerruf-saetze>{schluessel.map((satz) => <Saetze schluessel={satz} data-satz={satz} />)}</template>
+<div class="form-status" role="status" data-widerruf-status></div>
+<div class="doc-block form-result" tabindex="-1" data-widerruf-result hidden></div>

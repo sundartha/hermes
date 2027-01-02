@@ -3,6 +3,7 @@
 // Sprache; umgeschaltet wird im Skript (scripts/widerruf.js).
 import BiText from "./BiText.astro";
 import Saetze from "./Saetze.astro";
+import WiderrufMeldungen from "./WiderrufMeldungen.astro";
 import { t } from "../../lib/i18n.js";
 import { WIDERRUF_URL } from "../../lib/routes.js";
 import { WIDERRUF_SUBMIT_LABEL } from "../../lib/widerruf.js";
@@ -12,6 +13,19 @@ const fields = [
   { name: "name", key: "widerrufName", type: "text", maxlength: 120, autocomplete: "name" },
   { name: "vertrag", key: "widerrufContract", type: "text", maxlength: 300, autocomplete: "off" },
   { name: "email", key: "widerrufEmail", type: "email", maxlength: 254, autocomplete: "email" },
+];
+const MELDUNGEN = [
+  "widerrufSending",
+  "widerrufReceived",
+  "widerrufReceivedAt",
+  "widerrufMailSent",
+  "widerrufMailPending",
+  "widerrufRejected",
+  "widerrufCheckInput",
+  "widerrufTryLater",
+  "widerrufUnclear",
+  "widerrufMayHaveArrived",
+  "widerrufContact",
 ];
 ---
 
@@ -37,8 +51,7 @@ const fields = [
     </button>
   </div>
 </form>
-<div class="form-status" role="status" data-widerruf-status></div>
-<div class="doc-block form-result" tabindex="-1" data-widerruf-result hidden></div>
+<WiderrufMeldungen schluessel={MELDUNGEN} />
 <script>
   import "../../scripts/widerruf.js";
 </script>

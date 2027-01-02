@@ -116,24 +116,35 @@
   color: var(--tinte);
 }
 
-.lesespalte .doc-lead {
+.lesespalte :is(.doc-lead, .form-result > p:first-child) {
   font: 400 1.375rem/1.4 var(--serif);
   color: var(--tinte);
 }
 
 /* Blocksatz wie in den Rechtstexten (rechtstext.css): getrennt wird nur an den Stellen aus lib/fliesstext.js, und ohne text-wrap: pretty,
    weil Safari damit keine Silben trennt. */
-.lesespalte :is(.doc-lead, .doc-einleitung > p, .step > p, noscript p) {
+.lesespalte p {
   text-align: justify;
   hyphens: manual;
 }
 
-/* Mehrere Gedanken untereinander. Am Anfang der Seite (.doc-einleitung) ist der erste die Einleitung. */
-.lesespalte :is(.doc-einleitung, .step) > p:not(:last-of-type) {
+/* Mehrere Gedanken untereinander. Am Anfang der Seite (.doc-einleitung) ist der erste die Einleitung, in einer Meldung (.form-result)
+   ist er genauso groß. */
+.lesespalte :is(.doc-einleitung, .step, .form-result) > p:not(:last-of-type) {
   margin-bottom: 0.75em;
 }
 
 .lesespalte .step > p:last-of-type {
+  margin-bottom: 0;
+}
+
+/* Zeitpunkt und Mailadresse stehen direkt unter der Zeile, die sie ankündigt. Im Blocksatz rissen so kurze Angaben auf. */
+.lesespalte .form-angabe {
+  font-weight: 600;
+  text-align: left;
+}
+
+.lesespalte .form-result > p:has(+ .form-angabe) {
   margin-bottom: 0;
 }
 
