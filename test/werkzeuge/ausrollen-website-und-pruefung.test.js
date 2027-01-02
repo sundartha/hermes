@@ -33,6 +33,7 @@ test("Ausrollen endet grün, wenn Server und Website live sind und die Produktio
 for (const [fall, welt, meldung] of [
   ["eine geschützte Adresse offen ist", { abweichend: { "GET /api/state": 200 } }, /Abweichung: GET \/api\/state erwartet 403, ist 200/],
   ["die Produktion ihr OpenAI-Token nicht ausliefert", { abweichend: { "GET /.well-known/openai-apps-challenge": 404 } }, /Abweichung: GET \/\.well-known\/openai-apps-challenge erwartet 200, ist 404/],
+  ["die Produktion ihre Startseite selbst ausliefert, statt auf sundartha.com zu leiten", { abweichend: { "GET /": 200 } }, /Abweichung: GET \/ erwartet 301, ist 200/],
   ["POST /mcp die Werkzeuge ohne Anmeldung nennt", { werkzeugliste: 200 }, /POST \/mcp tools\/list ohne Anmeldung: HTTP 200, erwartet 401/],
 ]) {
   test(`Ausrollen endet sofort rot, nennt die Adresse und rollt nichts zurück, wenn ${fall}`, ZEITGRENZE, async (t) => {

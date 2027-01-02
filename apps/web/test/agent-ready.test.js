@@ -187,6 +187,12 @@ for (const file of ASSISTANT_DOCS) {
   });
 }
 
+test("agents.md: Ein KI-Assistent findet unter „Links“ als Dashboard den Kundenbereich, nicht die Website", () => {
+  const [, links] = readDist("agents.md").split("\n## Links\n");
+  const [, address] = links.match(/^- Dashboard: (\S+)$/m) ?? [];
+  assert.equal(address, "https://app.sundartha.com/app");
+});
+
 test("llms.txt: „How it works“ führt zum Abschnitt „Loslegen“ der Startseite", () => {
   const [, address] = readDist("llms.txt").match(/\[How it works\]\(([^)]+)\)/) ?? [];
   assert.equal(address, `${SITE_URL}/#loslegen`);

@@ -6,7 +6,7 @@ import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { zurueckrollen } from "../../tools/deploy-weg/zurueckrollen.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { probeRepository, runIn } from "../gemeinsam/umgebung.mjs";
-import { aufLoopback, hermesAntwortetWieErwartet, OPENAI_ADRESSE, PROBE_SKRIPT } from "../helpers/hermes-fuer-auth-probe.js";
+import { aufLoopback, OPENAI_ADRESSE, PROBE_SKRIPT, produktionAntwortetWieErwartet } from "../helpers/hermes-fuer-auth-probe.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const DIENST = "/services/srv-produktion";
@@ -50,7 +50,7 @@ async function produktionZurueckrollen(t, { openaiStatus, vorherGemeldet = [] })
       renderUrl: await renderRolltZurueck(t, ziel),
       renderSchluessel: NACHKONTROLLE_LAUF_TOKEN,
       serviceId: "srv-produktion",
-      produktionUrl: await hermesAntwortetWieErwartet(t, { healthz, abweichend: { [OPENAI_ADRESSE]: openaiStatus } }),
+      produktionUrl: await produktionAntwortetWieErwartet(t, { healthz, abweichend: { [OPENAI_ADRESSE]: openaiStatus } }),
       repoDir,
     },
     ziel,

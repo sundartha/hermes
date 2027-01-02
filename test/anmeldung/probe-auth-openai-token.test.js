@@ -1,25 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { env } from "node:process";
 import { test } from "node:test";
 
-import { hermesAntwortetWieErwartet, OPENAI_ADRESSE, PROBE_SKRIPT } from "../helpers/hermes-fuer-auth-probe.js";
+import { OPENAI_ADRESSE, probeLaufen } from "../helpers/hermes-fuer-auth-probe.js";
 
-const COMMIT = "abcdef1234567890";
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
-const BEFUND_ZEILE = /^\S+ +([A-Z]+) +(\/\S*) +\S+ +\d{3} +\S+ +(.+)$/;
-
-async function probeLaufen(t, { angabe = {}, abweichend }) {
-  const url = await hermesAntwortetWieErwartet(t, { commit: COMMIT, abweichend });
-  const { exit, stdout, stderr } = await new Promise((fertig) => {
-    execFile("bash", [PROBE_SKRIPT, url, COMMIT], { env: { PATH: env.PATH, ...angabe } }, (fehler, standard, meldungen) =>
-      fertig({ exit: fehler?.code ?? 0, stdout: standard, stderr: meldungen }),
-    );
-  });
-  const treffer = stdout.split("\n").map((zeile) => BEFUND_ZEILE.exec(zeile)).filter(Boolean);
-  const befunde = new Map(treffer.map(([, methode, pfad, befund]) => [`${methode} ${pfad}`, befund]));
-  return { exit, befunde, stderr };
-}
 
 for (const { umgebung, angabe, status, befund, exit } of [
   { umgebung: "mit gesetztem OpenAI-Token", angabe: { OPENAI_TOKEN_GESETZT: "ja" }, status: 200, befund: "OK", exit: 0 },
