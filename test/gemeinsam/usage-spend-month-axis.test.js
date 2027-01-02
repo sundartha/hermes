@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { applySchema } from "../../src/db/migrate.js";
+import { applySchema } from "../../src/db/migrate.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { jetztDatum, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { PRICES, tokensOf } from "../_prices.js";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { applySchema } from "../../src/db/migrate.js";
+import { applySchema } from "../../src/db/migrate.ts";
 
 async function freshDb() {
   const db = await neueTestdatenbank();

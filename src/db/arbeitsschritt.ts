@@ -19,6 +19,10 @@ export interface Verbindung {
   [ZUGANG]?: Zugang;
 }
 
+export interface Skriptverbindung extends Verbindung {
+  exec: (sql: string) => Promise<unknown>;
+}
+
 export type Verwerfen = (fehler: unknown) => void;
 
 interface Schritt<Art extends Verbindung> extends OffenerSchritt {

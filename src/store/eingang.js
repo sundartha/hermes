@@ -28,7 +28,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const { makePgStore } = await import("./pg.js");
+  const { makePgStore } = await import("./pg.ts");
   const startSperre = await import("./start-sperre.ts");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
@@ -130,7 +130,7 @@ export {
   defaultSettings,
 
   demoCalendar,
-} from "../db/migrate.js";
+} from "../db/migrate.ts";
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.ts";
 export { LEBENDE_SQL } from "./instanz-besitz.ts";

@@ -192,9 +192,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "sitzungssperre",
-    nurIn: ["src/db/migrate.js", "src/store/start-sperre.ts"],
+    nurIn: ["src/db/migrate.ts", "src/store/start-sperre.ts"],
     meldung:
-      "Sperren, die an der Verbindung hängen, gibt es nur beim Start (src/store/start-sperre.ts) und bei der Migration (src/db/migrate.js); im Anrufstart gilt pg_advisory_xact_lock, das mit der Transaktion endet, auch hinter PgBouncer.",
+      "Sperren, die an der Verbindung hängen, gibt es nur beim Start (src/store/start-sperre.ts) und bei der Migration (src/db/migrate.ts); im Anrufstart gilt pg_advisory_xact_lock, das mit der Transaktion endet, auch hinter PgBouncer.",
   },
   {
     name: "anbieter-auflegen",
@@ -265,7 +265,7 @@ const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
   speicher: [
-    { datei: "src/store/pg.js", fabrik: "makePgStore" },
+    { datei: "src/store/pg.ts", fabrik: "makePgStore" },
   ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },

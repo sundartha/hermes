@@ -1,14 +1,10 @@
 import type { PoolClient } from "pg";
 
-import { mitSchritten, type Verbindung, type Verwerfen } from "../db/arbeitsschritt.ts";
+import { mitSchritten, type Skriptverbindung, type Verwerfen } from "../db/arbeitsschritt.ts";
 import { hauptPoolOptionen, poolFehlerZeile, ueberwacheClients } from "../utils/eingang.ts";
 import type { Runner } from "./schreibvorgaenge.ts";
 
-interface Skriptverbindung extends Verbindung {
-  exec: (sql: string) => Promise<unknown>;
-}
-
-type Skriptlaeufer = Runner<[client: Skriptverbindung, verwerfen: Verwerfen]>;
+export type Skriptlaeufer = Runner<[client: Skriptverbindung, verwerfen: Verwerfen]>;
 
 interface Poolvorgaben extends Record<string, unknown> {
   name?: string;

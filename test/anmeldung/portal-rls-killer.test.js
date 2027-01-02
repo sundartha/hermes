@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { applySchema, seedDefaults } from "../../src/db/migrate.js";
+import { applySchema, seedDefaults } from "../../src/db/migrate.ts";
 import { makePortalStore } from "../../src/kundenkonto/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 

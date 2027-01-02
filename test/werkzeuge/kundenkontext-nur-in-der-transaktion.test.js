@@ -14,10 +14,10 @@ const DATEIEN = [
   "src/anrufe/anrufende-sql.ts",
   "src/billing/anrufkosten-ablage.ts",
   "src/billing/ueber-alle-kunden.ts",
-  "src/store/pg.js",
+  "src/store/pg.ts",
   "src/billing/nutzung-ablage.ts",
   "src/store/zustand/grundzugriffe.ts",
-  "src/db/migrate.js",
+  "src/db/migrate.ts",
   "src/kundendaten/handy-verbinden.ts",
   "src/nummern/plattform-nutzung.ts",
 ];

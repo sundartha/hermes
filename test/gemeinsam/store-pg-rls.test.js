@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { applySchema, migrate } from "../../src/db/migrate.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { applySchema, migrate } from "../../src/db/migrate.ts";
 import { demoCalendar } from "../../src/store/eingang.js";
 import { makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
