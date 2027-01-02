@@ -10,14 +10,14 @@ const ERGEBNIS_ZEILE = "ERGEBNIS ";
 
 const AUFRUFE = [
   ["anrufdaten.leseCall", 'anrufdaten.leseCall("x")'],
-  ["newId", 'fassade.newId("x")'],
+  ["kundendaten.getCalendar", 'kundendaten.getCalendar("x")'],
   ["leitungsplaetze.belegung", "anrufedaten.leitungsplaetze.belegung()"],
   ["anrufstartMarker.lies", 'anrufedaten.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'anrufedaten.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
   ["ausfall.offeneMarkerListe", "anrufedaten.ausfall.offeneMarkerListe()"],
 ];
 
-const KIND_CODE = `const fassade = await import("./src/store/eingang.js");
+const KIND_CODE = `const { kundendaten } = await import("./src/kundendaten/eingang.ts");
 const { anrufdaten } = await import("./src/anrufdaten/eingang.ts");
 const { anrufedaten } = await import("./src/anrufe/eingang.ts");
 const aufrufe = {

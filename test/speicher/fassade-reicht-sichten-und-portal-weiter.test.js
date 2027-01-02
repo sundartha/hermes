@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { publicCall, upcomingCalendar } from "../../src/store/eingang.js";
+import { upcomingCalendar } from "../../src/kundendaten/eingang.ts";
+import { publicCall } from "../../src/store/eingang.js";
 
 const MANDANT = "tenant_a";
 
@@ -21,7 +22,7 @@ test("publicCall aus der Fassade: interne Felder fallen weg, die Stimmenzahl ble
   for (const [anruf, erwartet] of faelle) assert.deepEqual(publicCall(anruf), erwartet);
 });
 
-test("upcomingCalendar aus der Fassade: vergangene Termine fallen weg", async () => {
+test("upcomingCalendar aus den Kundendaten: vergangene Termine fallen weg", async () => {
   const termine = [{ end: "2000-01-01T00:00:00.000Z" }, { end: "9999-01-01T00:00:00.000Z" }];
   const speicher = { getCalendar: (mandant) => (mandant === MANDANT ? termine : []) };
   assert.deepEqual(await upcomingCalendar(speicher, MANDANT), [
