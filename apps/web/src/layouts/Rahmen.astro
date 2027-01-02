@@ -29,8 +29,8 @@ import Marke from "../components/site/Marke.astro";
 // grosserFluegel: siehe components/site/Marke.astro.
 // fussAlsTafel: Der Fuß ist die Tafel mit den sechs Gästen (styles/startseite/desktop/fuss.css, die Seite lädt sie selbst).
 // eigenerCookiePlatz: Die Seite sagt selbst, wo die Cookie-Frage steht ([data-consent-platz]), sonst unter dem Kopf.
-// scripts/gestaltung/cookie-frage.js läuft ebenso ungebündelt im <head>, damit die Cookie-Frage beim ersten Zeichnen
-// schon steht und die Seite danach nicht springt.
+// scripts/gestaltung/cookie-frage.js lädt ungebündelt und mit Vorrang im <head>, damit die Cookie-Frage beim ersten Zeichnen
+// schon steht und die Seite danach nicht springt. Mit async, sonst bliebe die Seite bei langsamem Netz so lange leer.
 // fragtAnmeldestand: Unter app.sundartha.com zeigt der Kopf angemeldeten Kunden „Dashboard“ statt „Anmelden“.
 // scripts/gestaltung/anmeldestand.js läuft dafür ungebündelt im <head>, ohne defer und async: Es muss vor dem ersten
 // Zeichnen des Kopfs fertig sein, sonst ist kurz „Anmelden“ zu sehen.
@@ -88,7 +88,7 @@ const legal = [
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Hermes by Sundartha" />
     <meta name="twitter:card" content="summary_large_image" />
-    {!schmal && <script is:inline src={cookieFrageSkript} data-schluessel={CONSENT_KEY} data-fassung={CONSENT_VERSION} />}
+    {!schmal && <script is:inline async fetchpriority="high" src={cookieFrageSkript} data-schluessel={CONSENT_KEY} data-fassung={CONSENT_VERSION} />}
     {fragtAnmeldestand && <script is:inline src={anmeldestandSkript} data-abfrage={ANMELDESTAND_URL} />}
     <slot name="head" />
   </head>
