@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 
-import { installProcessGuards } from "../../src/process-guards.js";
+import { installProcessGuards } from "../../src/process-guards.ts";
 import { maskiereLogText, mitLogMaske } from "../../src/sperrdaten/eingang.ts";
 import { hashEmail, maskNumber, merkeLogGeheimnisse } from "../../src/utils/eingang.ts";
 import { mitKennung, setzeKennungInLogzeilen } from "../../src/utils/anfrage-kennung.ts";

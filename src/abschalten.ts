@@ -1,10 +1,50 @@
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { fehlerText, loescheWecker, stelleWecker } from "./utils/eingang.ts";
 
 const TEILFRIST_ANTEIL = 0.8;
 
-function zaehleOffeneAnfragen(httpServer) {
+interface Zaehler {
+  offen: () => number;
+  warteBis: (teilfristMs: number) => Promise<boolean>;
+}
+
+interface Abschlusszaehler extends Zaehler {
+  umhuelle: <Argumente extends unknown[], Ergebnis>(
+    finishCall: (...args: Argumente) => Promise<Ergebnis>,
+  ) => (...args: Argumente) => Promise<Ergebnis>;
+}
+
+interface AbschaltbarerServer extends Pick<Server, "close" | "closeAllConnections"> {
+  on?: (ereignis: "request", beiAnfrage: (req: IncomingMessage, res: ServerResponse) => void) => unknown;
+  closeIdleConnections?: Server["closeIdleConnections"];
+}
+
+type Melder = (zeile: string) => void;
+
+interface QueueStopp {
+  stopQueue: () => Promise<unknown>;
+  teilfristMs: number;
+  log: Melder;
+  logError: Melder;
+}
+
+interface Abschaltteile {
+  httpServer: AbschaltbarerServer;
+  store: { schreibvorgaengeAbwarten: (bis: Promise<unknown>) => Promise<unknown> };
+  config: { server: { shutdownDrainTimeoutMs: number } };
+  releaseLongPolls?: () => void;
+  stopQueue?: QueueStopp["stopQueue"];
+  abschaltweiche?: { einschalten: () => void };
+  abschluesse?: Zaehler;
+  instanzTakt?: { stoppen: () => Promise<unknown>; abmelden: () => Promise<unknown> };
+  exit?: (code: number) => void;
+  log?: Melder;
+  logError?: Melder;
+}
+
+function zaehleOffeneAnfragen(httpServer: AbschaltbarerServer): Zaehler {
   let offen = 0;
-  let wennLeer = null;
+  let wennLeer: (() => void) | null = null;
   if (typeof httpServer.on === "function") {
     httpServer.on("request", (req, res) => {
       if (res.writableEnded) return;
@@ -19,7 +59,7 @@ function zaehleOffeneAnfragen(httpServer) {
     offen: () => offen,
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
-      return new Promise((resolve) => {
+      return new Promise<boolean>((resolve) => {
         stelleWecker(() => {
           resolve(true);
         }, teilfristMs).unref();
@@ -31,9 +71,9 @@ function zaehleOffeneAnfragen(httpServer) {
   };
 }
 
-export function zaehleAbschluesse() {
+export function zaehleAbschluesse(): Abschlusszaehler {
   let offen = 0;
-  let wennLeer = null;
+  let wennLeer: (() => void) | null = null;
   return {
     offen: () => offen,
     umhuelle:
@@ -49,7 +89,7 @@ export function zaehleAbschluesse() {
       },
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
-      return new Promise((resolve) => {
+      return new Promise<boolean>((resolve) => {
         stelleWecker(() => {
           resolve(true);
         }, teilfristMs).unref();
@@ -63,9 +103,9 @@ export function zaehleAbschluesse() {
 
 const FRIST_ABGELAUFEN = Symbol("frist-abgelaufen");
 
-async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError }) {
-  let uhr;
-  const frist = new Promise((resolve) => {
+async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError }: QueueStopp): Promise<void> {
+  let uhr: NodeJS.Timeout | undefined;
+  const frist = new Promise<symbol>((resolve) => {
     uhr = stelleWecker(() => {
       resolve(FRIST_ABGELAUFEN);
     }, teilfristMs);
@@ -95,10 +135,10 @@ export function makeGracefulShutdown({
   exit = (code) => process.exit(code),
   log = console.log,
   logError = console.error,
-}) {
+}: Abschaltteile): (signal: string) => Promise<void> {
   let shuttingDown = false;
   const zaehler = zaehleOffeneAnfragen(httpServer);
-  async function stoppeZulauf(teilfristMs) {
+  async function stoppeZulauf(teilfristMs: number): Promise<void> {
     const queueGestoppt = stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError });
     abschaltweiche.einschalten();
     releaseLongPolls();
@@ -116,7 +156,7 @@ export function makeGracefulShutdown({
     await queueGestoppt;
     await instanzTakt.stoppen();
   }
-  return async function gracefulShutdown(signal) {
+  return async function gracefulShutdown(signal: string): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log(`[shutdown] Signal ${signal} - draine in-flight Requests, dann laufende Schreibvorgänge`);
@@ -128,7 +168,7 @@ export function makeGracefulShutdown({
     const ablauf = stoppeZulauf(teilfristMs);
     const geschrieben = store.schreibvorgaengeAbwarten(ablauf).then(
       () => null,
-      (err) => err,
+      (err: unknown) => err,
     );
     await ablauf;
     const schreibFehler = await geschrieben;

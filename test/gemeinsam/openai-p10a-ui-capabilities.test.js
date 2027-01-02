@@ -58,7 +58,7 @@ for (const { client, capabilities } of CLIENTS) {
   });
 }
 
-test("P10a (H3, Fall 3 - stdio): der Kindprozess (src/mcp-server.js) traegt keine io.modelcontextprotocol/ui-Extension, wenn MCP_UI_ENABLED=false", { timeout: ZEITGRENZE_MS }, async () => {
+test("P10a (H3, Fall 3 - stdio): der Kindprozess (src/mcp-server.ts) traegt keine io.modelcontextprotocol/ui-Extension, wenn MCP_UI_ENABLED=false", { timeout: ZEITGRENZE_MS }, async () => {
   const { capabilities, fehlerausgabe } = await rawStdioInitialize({});
   assert.equal(
     capabilities?.extensions?.[UI_CAPABILITY_KEY],

@@ -7,7 +7,7 @@ kann das nicht: es schreibt das Briefing direkt in den Anruf-Datensatz und liest
 ## Was das Werkzeug tut und was nie
 
 - Holt `tools/list` und `instructions` ueber den echten stdio-Draht eines Checkouts
-  (`src/mcp-server.js` als Kindprozess, `NODE_ENV=test`, `MCP_UI_ENABLED=true`). Der
+  (`src/mcp-server.ts` als Kindprozess, `NODE_ENV=test`, `MCP_UI_ENABLED=true`). Der
   Kindprozess liest keine `.env`.
 - Gibt dem Modell nur `prepare_call`/`place_call` samt Instructions und EINE Nutzer-Nachricht je
   Szenario, und wertet den Werkzeugwunsch aus.

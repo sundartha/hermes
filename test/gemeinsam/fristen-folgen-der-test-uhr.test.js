@@ -118,7 +118,7 @@ test("fristen-folgen-der-test-uhr: der Wecker bei angehaltener Uhr laesst sich w
   const z = zaehler();
   const wecker = stelleWecker(z.rueckruf, WECKER_MS);
   try {
-    assert.doesNotThrow(() => wecker.unref(), "src/abschalten.js ruft unref() auf dem Rueckgabewert von stelleWecker auf");
+    assert.doesNotThrow(() => wecker.unref(), "src/abschalten.ts ruft unref() auf dem Rueckgabewert von stelleWecker auf");
   } finally {
     loescheWecker(wecker);
   }
