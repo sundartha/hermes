@@ -1,4 +1,4 @@
-import { AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
+import { AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/anrufe/eingang.ts";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -33,7 +33,7 @@ before(async () => {
 });
 
 async function baueStore(protokoll) {
-  const { store: echt, db: datenbank, runner } = await makePgTestStore();
+  const { store: echt, db: datenbank } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
   const beendeInDatenbank = echt.beendeAnrufEinmal;
   const basis = {
@@ -81,7 +81,7 @@ async function baueStore(protokoll) {
     },
     save: () => {},
   };
-  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank, leitungsplaetze: makePostgresLeitungsplaetze(runner) };
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank, leitungsplaetze: echt.leitungsplaetze };
 }
 
 const TABELLE_BEI = {

@@ -1,9 +1,7 @@
-import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/eingang.ts";
+import { type Leitungsanbieter, ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 export const ANBIETER = Object.freeze({ TELNYX: "telnyx", ELEVENLABS: "elevenlabs" });
-
-type Anbieter = (typeof ANBIETER)[keyof typeof ANBIETER];
 
 export const LEITUNGSPLATZ_ENTSCHEIDUNG = Object.freeze({
   FREI: "frei",
@@ -22,17 +20,17 @@ export interface Platzzeile {
 
 export interface Platzwunsch {
   tenantId: string;
-  weg: Anbieter;
+  weg: Leitungsanbieter;
   hoechstzahlKunde?: number | undefined;
 }
 
 export interface Grenzen {
-  kapazitaet: Record<Anbieter, number>;
-  reserve: Record<Anbieter, number>;
+  kapazitaet: Record<Leitungsanbieter, number>;
+  reserve: Record<Leitungsanbieter, number>;
 }
 
 export interface Belegung {
-  anbieter: Anbieter;
+  anbieter: Leitungsanbieter;
   belegt: number;
   kapazitaet: number;
 }
@@ -54,7 +52,7 @@ export async function ladeGrenzen(): Promise<Grenzen> {
     reserve: { [ANBIETER.TELNYX]: config.store.telnyxPlaetzeReserve, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetzeReserve },
   };
 }
-export const BEDARF: Readonly<Record<Anbieter, readonly Anbieter[]>> = Object.freeze({
+export const BEDARF: Readonly<Record<Leitungsanbieter, readonly Leitungsanbieter[]>> = Object.freeze({
   [ANBIETER.TELNYX]: [ANBIETER.TELNYX],
   [ANBIETER.ELEVENLABS]: [ANBIETER.ELEVENLABS, ANBIETER.TELNYX],
 });
@@ -64,7 +62,7 @@ const laufendeAnrufe = (aktuell: readonly Platzzeile[], { tenantId, richtung }: 
 
 export function entscheideAus(aktuell: readonly Platzzeile[], { tenantId, weg, hoechstzahlKunde = Infinity }: Platzwunsch, { kapazitaet, reserve }: Grenzen): Entscheidung {
   if (laufendeAnrufe(aktuell, { tenantId, richtung: RICHTUNG.AUSGEHEND }) >= hoechstzahlKunde) return LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL;
-  const hatPlatz = (anbieter: Anbieter) => {
+  const hatPlatz = (anbieter: Leitungsanbieter) => {
     const belegt = aktuell.filter((zeile) => zeile.anbieter === anbieter);
     const ausgehend = belegt.filter((zeile) => zeile.richtung === RICHTUNG.AUSGEHEND);
     return ausgehend.length + 1 <= kapazitaet[anbieter] - reserve[anbieter] && belegt.length + 1 <= kapazitaet[anbieter];

@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion, inTransaktion as imSchrittOderTransaktion, kundeFestlegen } from "../store/eingang.js";
+import { fehlerText, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import type { Laeufer, Verbindung } from "./fristen-sql.ts";
 import {
   type Belegung,
   type Entscheidung,
@@ -17,13 +20,6 @@ import {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { inEigenerTransaktion, kundeFestlegen, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
-import { fehlerText, loescheWecker, stelleWecker } from "../utils/eingang.ts";
-
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
-}
 
 interface Abbruch {
   abgelaufen: boolean;
@@ -41,7 +37,7 @@ type Belegungsauftrag =
   | (Platzversuch & { art: typeof PLATZART.EINGEHEND; grenzen?: Grenzen })
   | (Platzversuch & { art: typeof PLATZART.WARTEND; grenzen?: Grenzen });
 
-interface Leitungsplaetze {
+export interface Leitungsplaetze {
   pruefenAusgehend: (anfrage: Platzwunsch) => Promise<Entscheidung>;
   belegenAusgehend: (anfrage: Platzanfrage) => Promise<{ entscheidung: Entscheidung }>;
   belegung: () => Promise<Belegung[]>;
@@ -65,6 +61,8 @@ const LAUFENDEN_ANRUF_HALTEN_SQL = `SELECT 1 FROM anruf_frist WHERE call_id = $1
 const BELEGTE_ANRUFE_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz WHERE ablauf_um > now() AND richtung <> $2 AND call_id = ANY($1::text[])`;
 const WARTEPLATZ_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1 AND richtung = $2`;
 const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
+const PLAETZE_DES_KUNDEN_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE tenant_id = $1`;
+const FRISTEN_DES_KUNDEN_LOESCHEN_SQL = `DELETE FROM anruf_frist WHERE tenant_id = $1`;
 
 export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", EINGEHEND: "eingehend", WARTEND: "wartend" });
 
@@ -97,6 +95,11 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }: Bel
     await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.AUSGEHEND]);
   }
   return entscheidung;
+}
+
+export async function plaetzeUndFristenLoeschen(client: Verbindung, tenantId: string): Promise<void> {
+  await client.query(PLAETZE_DES_KUNDEN_LOESCHEN_SQL, [tenantId]);
+  await client.query(FRISTEN_DES_KUNDEN_LOESCHEN_SQL, [tenantId]);
 }
 
 function macheInTransaktion(runner: Laeufer) {
@@ -134,7 +137,7 @@ function macheInTransaktion(runner: Laeufer) {
   return inTransaktion;
 }
 
-export function makePostgresLeitungsplaetze(runner: Laeufer): Leitungsplaetze {
+export function macheLeitungsplaetzeSql(runner: Laeufer): Leitungsplaetze {
   const inTransaktion = macheInTransaktion(runner);
 
   const imZweifelVoll = (fehler: unknown) => {

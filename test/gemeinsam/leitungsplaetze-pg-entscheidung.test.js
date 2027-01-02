@@ -27,11 +27,13 @@ function adminAdresse(rollenAdresse) {
 }
 
 const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const ANRUFE_URL = new URL("../../src/anrufe/eingang.ts", import.meta.url).href;
 const KIND_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});
+const { anrufedaten } = await import(${JSON.stringify(ANRUFE_URL)});
 await speicher.oeffneSpeicher();
 const [aktion, anfrage] = [process.argv[1], JSON.parse(process.argv[2])];
-const ergebnis = await speicher.leitungsplaetze[aktion](anfrage);
+const ergebnis = await anrufedaten.leitungsplaetze[aktion](anfrage);
 process.stdout.write(JSON.stringify(ergebnis));
 process.exit(0);
 `;

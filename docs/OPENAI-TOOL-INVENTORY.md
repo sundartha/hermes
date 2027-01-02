@@ -128,7 +128,7 @@ to an external party on at least one path is `true`, even if some invocations se
     `src/mcp/gateway.ts#PLACE_CALL_HOP_TIMEOUT_MS`. With no line free, the call waits in a
     queue for at most the time in `src/konfiguration/rohwerte-voice.ts` (`anrufstartWartefristMs`,
     env `ANRUFSTART_WARTEFRIST_MS`), then ends without dialling and without cost; the waiting calls
-    per customer are limited by `src/store/leitungsplaetze.ts#WARTENDE_JE_KUNDE`.
+    per customer are limited by `src/anrufe/leitungsplaetze.ts#WARTENDE_JE_KUNDE`.
   - `readOnlyHint: false` - it starts a real outbound phone call by the AI agent.
   - `destructiveHint: true` - the call reaches a real person, is billed per minute to the
     account, and cannot be undone once placed (its description says "NOT reversible once

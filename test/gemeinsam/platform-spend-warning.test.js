@@ -46,8 +46,7 @@ test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfra
 });
 
 test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz Mandant und Anfragenden", async () => {
-  const { leitungsplatzAblehnung } = await import("../../src/anrufe/eingang.ts");
-  const { LEITUNGSPLATZ_ENTSCHEIDUNG } = await import("../../src/store/eingang.js");
+  const { LEITUNGSPLATZ_ENTSCHEIDUNG, leitungsplatzAblehnung } = await import("../../src/anrufe/eingang.ts");
   const ergebnis = leitungsplatzAblehnung({ ctx: baseCtx(), entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL });
   assert.equal(ergebnis.status, 429);
   assert.equal(ergebnis.audit.detail, `to=${maskNumber(VALID_TO)} grund=gleichzeitig_limit tenant=${TENANT} requestedBy=owner`);

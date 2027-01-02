@@ -1,7 +1,4 @@
 import {
-  type AnspruchAnfrage,
-  type AnspruchErgebnis,
-  type EingehendAnfrage,
   type GespeicherterAnruf,
   BESTAETIGTE_ZEITZONE_SPALTEN,
   DEFAULT_PROVIDER,
@@ -10,8 +7,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { imMandantenArbeit, neuerAnruf, ohneZeitpunkt } from "../store/eingang.js";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
-import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
-import { zeilenZuAnrufen } from "./anruf-lesen.ts";
+import { type AnrufBeanspruchen, macheAnrufBeanspruchen } from "./anruf-beanspruchen-sql.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import type { Laeufer, NeuerAnruf, Schreibreihe, Schreibvorgaenge, Verbindung, WacheRegister } from "./typen.ts";
 
@@ -95,15 +91,13 @@ interface Abhaengigkeiten {
 interface AnrufAnlegen {
   createCall: (felder: object) => NeuerAnruf;
   persistCall: (callId: string) => Promise<void>;
-  beanspruecheAnruf: (anfrage: AnspruchAnfrage) => Promise<AnspruchErgebnis<NeuerAnruf>>;
-  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<NeuerAnruf | null>;
+  anrufBeanspruchen: AnrufBeanspruchen;
 }
 
 export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schreibvorgaenge, anrufZaehlen }: Abhaengigkeiten): AnrufAnlegen {
   const neuAngelegte = new Map<string, NeuerAnruf>();
-  const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
+  const anrufBeanspruchen = macheAnrufBeanspruchen({
     runner: schreiber,
-    zeilenZuAnrufen,
     schreibeAnrufZeile,
     baueAnruf: eigenerAnruf,
     uebernehme: (call) => {
@@ -111,8 +105,6 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
       ohneZeitpunkt(() => anrufZaehlen(schreiber, call.tenantId)).catch(schreibvorgaenge.meldeVerlust);
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(schreiber),
-    schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
-    meldeVerlust: schreibvorgaenge.meldeVerlust,
   });
 
   async function anlegenUndZaehlen(client: Verbindung, call: GespeicherterAnruf): Promise<void> {
@@ -143,7 +135,6 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
       neuAngelegte.delete(callId);
       return schreibvorgaenge.merke(bestaetigen(callId), callId);
     },
-    beanspruecheAnruf: (anfrage) => schreibvorgaenge.merke(beanspruecheAnruf(anfrage)),
-    beanspruecheEingehend,
+    anrufBeanspruchen,
   };
 }

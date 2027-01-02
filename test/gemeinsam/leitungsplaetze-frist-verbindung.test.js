@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { createPgPoolRunner, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
+import { createPgPoolRunner } from "../../src/store/eingang.js";
 import { mitVerbindung } from "./postgres-datenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "./test-rolle.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { adminAdresse, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { warteBis } from "../pg-helpers.js";
+import { makePgStore, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const FRIST_MS = 5_000;
@@ -63,7 +63,7 @@ for (const [name, stelleHer] of [
       if (!postgresVorhanden()) return;
       const { runner, haengt } = await stelleHer(t);
       t.mock.timers.enable({ apis: ["setTimeout"] });
-      const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
+      const lauf = makePgStore(runner).leitungsplaetze[aktion](BELEGEN);
       await haengt();
       await antwortetGenauNachDerFrist(t, lauf, erwartet);
     });
@@ -89,7 +89,7 @@ test("Wird erst nach 5 Sekunden eine Verbindung frei, ist der Anruf abgelehnt un
   });
   await belegt.promise;
   const ereignisse = new EventEmitter();
-  const plaetze = makePostgresLeitungsplaetze({
+  const { leitungsplaetze } = makePgStore({
     withClient(arbeit) {
       const lauf = runner.withClient(arbeit);
       ereignisse.emit("aenderung");
@@ -97,12 +97,12 @@ test("Wird erst nach 5 Sekunden eine Verbindung frei, ist der Anruf abgelehnt un
     },
   });
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const lauf = plaetze.belegenAusgehend(BELEGEN);
+  const lauf = leitungsplaetze.belegenAusgehend(BELEGEN);
   await warteBis(t, { quellen: [ereignisse] }, () => poolZustand().wartend === 1);
 
   await antwortetGenauNachDerFrist(t, lauf, { entscheidung: "anbieter_voll" });
   einzigeVerbindung.resolve();
   await halter;
 
-  assert.deepEqual((await plaetze.belegung()).map(({ belegt: anzahl }) => anzahl), [0, 0]);
+  assert.deepEqual((await leitungsplaetze.belegung()).map(({ belegt: anzahl }) => anzahl), [0, 0]);
 });
