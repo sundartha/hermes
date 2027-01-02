@@ -1,5 +1,5 @@
 import { type GespeicherterAnruf, LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { inTransaktion, kundeFestlegen } from "../store/eingang.js";
+import { inTransaktion, kundeFestlegen } from "../store/eingang.ts";
 
 const SPERREN_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND id = $2 FOR UPDATE`;
 const SPALTEN = Object.freeze({

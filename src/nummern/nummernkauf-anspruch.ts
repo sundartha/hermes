@@ -1,6 +1,6 @@
 import { KAUF_ANSPRUCH_MS } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 export const BEANSPRUCHEN_SQL = `

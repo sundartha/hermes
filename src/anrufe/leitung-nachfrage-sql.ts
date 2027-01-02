@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { beanspruecheJeKunde, imMandanten } from "../store/eingang.js";
+import { beanspruecheJeKunde, imMandanten } from "../store/eingang.ts";
 import { MS_PER_MINUTE, angehalteneZeit } from "../utils/eingang.ts";
 import type { Laeufer } from "./fristen-sql.ts";
 

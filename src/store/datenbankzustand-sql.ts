@@ -27,7 +27,7 @@ const ZUSTAND = z.array(
   }),
 );
 
-interface Datenbankzustand {
+export interface Datenbankzustand {
   belegt: number;
   grenze: number;
   aeltesteTransaktionS: number;

@@ -1,6 +1,6 @@
 import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { config } from "../config.ts";
-import { wirfGesammelt } from "../store/eingang.js";
+import { wirfGesammelt } from "../store/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";

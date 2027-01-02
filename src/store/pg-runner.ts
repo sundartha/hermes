@@ -10,7 +10,7 @@ interface Poolvorgaben extends Record<string, unknown> {
   name?: string;
 }
 
-interface PgPoolRunner {
+export interface PgPoolRunner {
   runner: Skriptlaeufer;
   close: () => Promise<void>;
   poolZustand: () => { wartend: number; offen: number };

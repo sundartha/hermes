@@ -1,4 +1,4 @@
-import { defaultSettings } from "../store/eingang.js";
+import { defaultSettings } from "../store/eingang.ts";
 import { PERSONA_STYLE_IDS, hasInboundNotice } from "../i18n/eingang.ts";
 import type { Kundeneinstellungen } from "../begriffe/eingang.ts";
 

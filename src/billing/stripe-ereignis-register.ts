@@ -4,7 +4,7 @@ import {
   STRIPE_EREIGNIS_SPERRE_ABLAUF_MS,
 } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { jetztMs, schlafe } from "../utils/eingang.ts";
 import { wartenBisFrei } from "./stripe-ereignis-regeln.ts";
 

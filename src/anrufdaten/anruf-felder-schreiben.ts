@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { type GespeicherterAnruf, BESTAETIGTE_ZEITZONE_PAARE } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import * as regeln from "./anruf-felder.ts";
 import type { Bindung, Feldaenderung, Feldregel } from "./anruf-felder.ts";
 import type { AnrufZeileAendern, Feld, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";

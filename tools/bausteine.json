@@ -94,20 +94,20 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, ein Eingang für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts` mit `leseVerbindung` und `schreibVerbindung` aus `src/store/eingang.js`; Kunde, Konto, Profil, Einstellungen und Kalender liegen in `src/kundendaten`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Öffnet die Datenbank und hält Verbindung, Transaktion, Schreibreihe samt Register laufender Anrufe, Startsperre, Instanzbesitz und Migrationen mit Startdaten. Keine fachliche Abfrage: Die gehört in den Bereich, nach dem Vorbild von `src/anrufe/ergebnis-uebersetzt.ts`.",
       "quellen": [
         "src/store/",
         "src/db/"
       ],
       "eingaenge": [
-        "src/store/eingang.js",
+        "src/store/eingang.ts",
         "src/db/ueber-alle-kunden.ts"
       ],
       "innereien": [
         {
           "pfad": "src/store/",
           "nurAus": ["src/store/"],
-          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über den Speicher-Eingang src/store/eingang.js."
+          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über den Speicher-Eingang src/store/eingang.ts."
         },
         {
           "pfad": "src/db/ueber-alle-kunden.ts",
@@ -341,7 +341,7 @@
     "^src/mcp/eingang\\.ts$",
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
-    "^src/store/eingang\\.[jt]s$",
+    "^src/store/eingang\\.ts$",
     "^src/db/ueber-alle-kunden\\.ts$",
     "^src/kundendaten/eingang\\.ts$",
     "^src/anrufdaten/eingang\\.ts$",
@@ -363,7 +363,6 @@
     "src/mcp-server.js",
     "src/process-guards.js",
     "src/server.js",
-    "src/store/eingang.js",
     "src/utils/brand-icon-data.js",
     "src/utils/config-fingerprint.js",
     "src/wiring/web-login.js",

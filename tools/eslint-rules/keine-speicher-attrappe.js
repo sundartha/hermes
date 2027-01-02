@@ -6,7 +6,7 @@ const MELDUNG =
 const SPERRE = "withStoreLock";
 const ECHTE_SPERRE = {
   datei: "test/pg-helpers.js",
-  modul: "../src/store/eingang.js",
+  modul: "../src/store/eingang.ts",
   aufruf: "macheSpeicherSperre",
 };
 const DEFINITIONEN = new Set(["MethodDefinition", "PropertyDefinition"]);

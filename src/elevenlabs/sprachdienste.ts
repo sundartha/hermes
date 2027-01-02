@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
+import { leseVerbindung, schreibVerbindung } from "../store/eingang.ts";
 import { macheTtsAblage } from "./tts/satz-ablage.ts";
 import { macheZeichenzaehler } from "./tts/zeichen-zaehler.ts";
 

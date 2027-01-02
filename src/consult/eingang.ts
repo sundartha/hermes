@@ -1,4 +1,4 @@
-import { leseVerbindung } from "../store/eingang.js";
+import { leseVerbindung } from "../store/eingang.ts";
 import { macheRueckfrageLesen, type Laeufer } from "./rueckfrage-lesen.ts";
 import { macheAnrufStaende } from "./ueber-alle-kunden.ts";
 

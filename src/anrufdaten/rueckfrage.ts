@@ -1,5 +1,5 @@
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import type { Laeufer } from "./typen.ts";
 
 export interface RueckfrageAblage {

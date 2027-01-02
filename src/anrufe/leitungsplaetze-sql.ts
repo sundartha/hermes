@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, inTransaktion as imSchrittOderTransaktion, kundeFestlegen } from "../store/eingang.js";
+import { inEigenerTransaktion, inTransaktion as imSchrittOderTransaktion, kundeFestlegen } from "../store/eingang.ts";
 import { fehlerText, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import type { Laeufer, Verbindung } from "./fristen-sql.ts";
 import {

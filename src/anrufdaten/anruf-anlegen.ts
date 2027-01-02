@@ -6,7 +6,7 @@ import {
   NUTZUNG_DB_FRIST_MS,
   bestaetigteZeitzoneWerte,
 } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, ohneZeitpunkt } from "../store/eingang.js";
+import { imMandantenArbeit, ohneZeitpunkt } from "../store/eingang.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { type AnrufBeanspruchen, macheAnrufBeanspruchen } from "./anruf-beanspruchen-sql.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";

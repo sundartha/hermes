@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { z } from "zod";
 
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { mitZeitgrenze, ohneZeitpunkt } from "../store/eingang.js";
+import { mitZeitgrenze, ohneZeitpunkt } from "../store/eingang.ts";
 import { MS_PER_SECOND, fehlerText, imHintergrund, type Zeitplaner } from "../utils/eingang.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;

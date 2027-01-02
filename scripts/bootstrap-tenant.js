@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { nummerndaten } from "../src/nummern/eingang.ts";
-import { oeffneSpeicher } from "../src/store/eingang.js";
+import { oeffneSpeicher } from "../src/store/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { PROVIDER } from "../src/begriffe/nummern-vergabe.ts";
 

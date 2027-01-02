@@ -262,7 +262,7 @@ const WIDGET_DATEIEN = `src/ui/widgets/**/*.${ENDUNGEN}`;
 const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
-  fassade: "src/store/eingang.js",
+  fassade: "src/store/eingang.ts",
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },

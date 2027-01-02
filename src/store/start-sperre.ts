@@ -8,7 +8,7 @@ const SPERRE_GEBEN_SQL = `SELECT pg_advisory_unlock($1, $2)`;
 
 const SPERRE = z.object({ rows: z.tuple([z.object({ erhalten: z.boolean() })]) });
 
-type Startarbeit<Ergebnis> = { uebersprungen: true } | { uebersprungen: false; ergebnis: Ergebnis };
+export type Startarbeit<Ergebnis> = { uebersprungen: true } | { uebersprungen: false; ergebnis: Ergebnis };
 
 export function mitStartSperre<Ergebnis>(
   runner: Laeufer,

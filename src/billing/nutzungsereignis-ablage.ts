@@ -11,7 +11,7 @@ import {
 } from "../utils/eingang.ts";
 import { NUTZUNG_DB_FRIST_MS, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { MENGE_SQL } from "./minutenmenge.ts";
 import type { GebuchterMonat } from "./nummernmonat.ts";
 

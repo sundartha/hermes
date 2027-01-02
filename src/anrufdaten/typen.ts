@@ -1,7 +1,6 @@
-import type { leseVerbindung, schreibreihe, schreibvorgaenge, wache } from "../store/eingang.js";
+import type { schreibreihe, schreibvorgaenge, wache } from "../store/eingang.ts";
 
-export type Laeufer = typeof leseVerbindung;
-export type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
+export type { Laeufer, Verbindung } from "../store/eingang.ts";
 
 export type Schreibvorgaenge = typeof schreibvorgaenge;
 export type Schreibreihe = typeof schreibreihe;

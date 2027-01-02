@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { STRIPE_EREIGNIS_ABFRAGE_FRIST_MS } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
-import { inEigenerTransaktion } from "../store/eingang.js";
+import { inEigenerTransaktion } from "../store/eingang.ts";
 import { GESPEICHERTES_ABGLEICH_ERGEBNIS, type StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 
 const MELDEN_GRUND = "Stripe bekommt die Zusage erst, wenn die Meldung gespeichert ist";

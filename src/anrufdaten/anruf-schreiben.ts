@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Detektorzahlen, GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import { jetztDatum, jetztMs } from "../utils/eingang.ts";
 import * as regeln from "./anruf-felder.ts";
 import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";

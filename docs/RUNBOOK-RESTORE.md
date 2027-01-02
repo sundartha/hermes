@@ -29,7 +29,7 @@
 
 **Annahmen:** kleines Datenvolumen (Single-/Few-Tenant) -> Restore ist provider-dominiert,
 nicht datenmengen-dominiert. Telefonie ist der kritische Pfad: DB-Verlust beim Boot ->
-Prozess-Exit (`src/store/eingang.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
+Prozess-Exit (`src/store/eingang.ts`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
 Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`**
 (append-only Billing-Ledger).
 
@@ -237,7 +237,7 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    - Sobald `scripts/migrate.js` als `preDeployCommand` existiert (Strategie Phase C/D),
      laeuft die Migration + DB-Erreichbarkeitspruefung **vor** Go-Live; schlaegt sie fehl,
      bricht der Deploy ab und der **alte** Service laeuft weiter (kein Halb-Zustand).
-   - Bis dahin migriert der Boot selbst (`oeffneSpeicher` in `src/store/eingang.js`).
+   - Bis dahin migriert der Boot selbst (`oeffneSpeicher` in `src/store/eingang.ts`).
 6. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
 7. **Blueprint nachziehen, vorher nichts freigeben.** `render.yaml` nennt weiter `hermes-db`: Der
    naechste Sync setzt einen geleerten Wert von `DATABASE_POOLER_URL` wieder, und ist die alte

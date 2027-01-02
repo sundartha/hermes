@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Leser } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
+import { imMandantenArbeit } from "../store/eingang.ts";
 import type { Laeufer, Verbindung } from "./typen.ts";
 
 const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call

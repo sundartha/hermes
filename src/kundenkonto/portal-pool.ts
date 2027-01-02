@@ -2,7 +2,7 @@ import pg from "pg";
 import { z } from "zod";
 import { config } from "../config.ts";
 import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
-import { mitSchritten } from "../store/eingang.js";
+import { mitSchritten } from "../store/eingang.ts";
 import { laufendeAdresse, poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
 const IS_SUPERUSER_ON = "on";

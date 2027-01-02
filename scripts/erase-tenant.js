@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { oeffneSpeicher } from "../src/store/eingang.js";
+import { oeffneSpeicher } from "../src/store/eingang.ts";
 import { anrufdaten } from "../src/anrufdaten/eingang.ts";
 import { kundendaten } from "../src/kundendaten/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";

@@ -2,13 +2,12 @@ import { z } from "zod";
 
 import { aufgabenWieSchritte, AUSWERTUNG, ergebnisAnsicht, NUTZUNG_DB_FRIST_MS, type GespeicherterAnruf, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { zeilenZuAnrufen } from "../anrufdaten/eingang.ts";
-import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import { imMandantenArbeit, type Laeufer } from "../store/eingang.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import type { Aufgabenablage } from "./aufgaben-sql.ts";
 
 const GELESEN = z.array(z.object({ offen_anzahl: z.number() }).passthrough());
 
-type Laeufer = typeof leseVerbindung;
 type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
 
 export interface Abhaengigkeiten {

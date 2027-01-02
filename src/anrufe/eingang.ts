@@ -1,4 +1,4 @@
-import { besitzLage, leseVerbindung, schreibreihe, schreibVerbindung } from "../store/eingang.js";
+import { besitzLage, leseVerbindung, schreibreihe, schreibVerbindung } from "../store/eingang.ts";
 import { type AnrufstartFehlerAblage, macheAnrufstartFehlerSql } from "./anrufstart-fehler-sql.ts";
 import { type AnrufstartMarker, macheAnrufstartMarkerSql } from "./anrufstart-marker-sql.ts";
 import {

@@ -23,7 +23,7 @@ import {
   angekuendigterOriginFindings,
 } from "./config.ts";
 import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
-import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
+import { arbeitGehoertLebenderFremder } from "./store/eingang.ts";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import {

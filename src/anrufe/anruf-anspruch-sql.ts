@@ -8,7 +8,7 @@ import {
   EINGEHEND_PLATZ_FRIST_MS,
   LEITUNGSPLATZ_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import type { schreibreihe, schreibvorgaenge } from "../store/eingang.js";
+import type { schreibreihe, schreibvorgaenge } from "../store/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import type { Verbindung } from "./fristen-sql.ts";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.ts";
