@@ -56,8 +56,8 @@ module.exports = {
   required: SERVER_PFLICHT_MODULE.map(([name, modul]) => ({
     name: `server-baut-${name}`,
     severity: "error",
-    comment: `src/server.js baut beim Start ${modul} und reicht es in die Abläufe weiter; ohne diesen Import fehlt der Wächter im laufenden Dienst.`,
-    module: { path: "^src/server\\.js$" },
+    comment: `src/server.ts baut beim Start ${modul} und reicht es in die Abläufe weiter; ohne diesen Import fehlt der Wächter im laufenden Dienst.`,
+    module: { path: "^src/server\\.ts$" },
     to: { path: `^${modul.replace(/\./g, "\\.")}$` },
   })),
   options: {

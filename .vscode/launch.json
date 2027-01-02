@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Server (src/server.js)",
+      "name": "Server (src/server.ts)",
       "type": "node",
       "request": "launch",
-      "program": "${workspaceFolder}/src/server.js",
+      "program": "${workspaceFolder}/src/server.ts",
       "envFile": "${workspaceFolder}/.env",
       "skipFiles": ["<node_internals>/**"],
       "console": "integratedTerminal"

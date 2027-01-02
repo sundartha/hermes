@@ -118,7 +118,7 @@ export async function starteKind({ weicheUrl, datenVerzeichnis, datenbankUrl }) 
   const kennung = `ausfallprobe-${randomUUID()}`;
   const umgebung = kindUmgebung({ weicheUrl, datenVerzeichnis, datenbankUrl, kennung });
   const kopie = legeCodeKopieAn(datenVerzeichnis);
-  const prozess = spawn(process.execPath, ["--import", NUR_LOOPBACK, "src/server.js"], {
+  const prozess = spawn(process.execPath, ["--import", NUR_LOOPBACK, "src/server.ts"], {
     cwd: kopie,
     env: umgebung,
     stdio: ["ignore", "pipe", "pipe"],

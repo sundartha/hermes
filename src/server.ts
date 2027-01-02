@@ -121,11 +121,11 @@ const metering = makeMetering({ store });
 
 const mailer = selectMailer(config);
 
-const auditStoreRef = { current: null };
+const auditStoreRef: Parameters<typeof makeDurableAudit>[0]["auditStoreRef"] = { current: null };
 
 const durableAudit = makeDurableAudit({ audit, auditStoreRef });
 
-const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, tenantId });
+const durableAuditFor = (tenantId: string) => makeDurableAudit({ audit, auditStoreRef, tenantId });
 
 const GESPRAECH_LOESCHEN_FRIST_MS = 10_000;
 
@@ -175,7 +175,7 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const beendeNachgeholt = (call, ende) =>
+const beendeNachgeholt: Parameters<typeof makeNachholliste>[0]["beende"] = (call, ende) =>
   beendeAnruf(call, { ende }, { store, finishCall: callFinish.finishCall, terminateAndBillCall, billThunk });
 
 const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeNachgeholt });
@@ -203,7 +203,7 @@ const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilli
 const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
 const leitungNachfrage = makeLeitungNachfrage({ store, voiceControl, auflegen });
 
-const endCarrierCall = async (callId, gelesen) => {
+const endCarrierCall = async (callId: string, gelesen?: Parameters<typeof umleitenOderAuflegen>[0]["call"]) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
   const auflegenWeg = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
   return auflegenWeg?.();
@@ -254,11 +254,12 @@ const inboundBridges = makeInboundBridges({
     umleitenOderAuflegen({ voiceControl, endCarrierCall, call, url: `${config.server.publicUrl}${rueckfallUrl}` }),
 });
 
-let anrufstartHandler = () => {
+type AnrufstartHandler = ReturnType<typeof elevenLabsOutbound.macheAnrufstartAuftrag>;
+let anrufstartHandler: AnrufstartHandler = () => {
   throw new Error("Anrufstart ist noch nicht verdrahtet: Der App-Aufbau hat keinen Handler gesetzt.");
 };
 const anrufstartVerdrahtung = {
-  setzeHandler: (handler) => {
+  setzeHandler: (handler: AnrufstartHandler) => {
     anrufstartHandler = handler;
   },
 };
