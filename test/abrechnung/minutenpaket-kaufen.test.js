@@ -518,11 +518,15 @@ for (const { sprache, betreff, gueltigBis } of [
   { sprache: "de", betreff: "Deine Bestellbestätigung: 10 Minuten für Hermes", gueltigBis: "Gültig bis: 01.01.2030" },
   { sprache: "en", betreff: "Your order confirmation: 10 minutes for Hermes", gueltigBis: "Valid until: 1 Jan 2030" },
 ]) {
-  test(`Nach dem Kauf bekommt der Kunde eine Bestellbestätigung in der Sprache des Kaufs (${sprache}) mit Preis und Enddatum, auch bei doppelter Meldung nur eine`, async () => {
+  test(`Kommt das Geld erst nach dem Kauf an, bekommt der Kunde eine Bestellbestätigung in der Sprache des Kaufs (${sprache}) mit Preis und Enddatum, auch bei doppelter Meldung nur eine`, async () => {
     const name = `mail_${sprache}`;
-    const kunde = await kundeMitStarter(name);
-    assert.deepEqual(await kaufe(kunde, { sprache, zustimmung: { fassung: widerrufZustimmung(sprache).fassung } }), ERLEDIGT_10);
-    await stelleZu(stripeEreignis("invoice.paid", (await beiStripe(name)).rechnungen[0]));
+    const kunde = await kundeMitStarter(name, karteGeht(name, "laeuft"));
+    assert.deepEqual(await kaufe(kunde, { sprache, zustimmung: { fassung: widerrufZustimmung(sprache).fassung } }), LAEUFT_NOCH);
+    const [{ id }] = (await beiStripe(name)).rechnungen;
+    await nachbau.schliesseZahlungAb((await zahlungZu(id)).client_secret);
+    const meldung = stripeEreignis("invoice.paid", (await beiStripe(name)).rechnungen[0]);
+    await stelleZu(meldung);
+    await stelleZu(meldung);
 
     const mails = await mailsAn(name);
 
