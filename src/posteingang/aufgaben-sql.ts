@@ -12,7 +12,7 @@ const LESEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at 
 const MANDANT_PUNKTE_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at AS "createdAt" FROM action_item
   WHERE tenant_id = $1 ORDER BY seq DESC`;
 const ANLEGEN_SQL = `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
-  SELECT $1, tenant_id, id, $2, $3, false, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE RETURNING id`;
+  SELECT $1, tenant_id, id, $2, $3, false, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE`;
 const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at, reason)
   SELECT $1, tenant_id, $2, $3, id, $4, $7 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
@@ -81,14 +81,14 @@ async function meldungEinfuegen(client: Verbindung, { id: callId, tenantId }: An
   await client.query(MELDUNG_KUERZEN_SQL, [tenantId, MAX_NOTIFICATIONS]);
 }
 
-async function aufgabeEinfuegen(client: Verbindung, { id: callId, tenantId }: Anruf, item: Aktionspunkt): Promise<Angelegt | null> {
+async function aufgabeEinfuegen(client: Verbindung, { id: callId, tenantId }: Anruf, item: Aktionspunkt): Promise<Angelegt> {
   await client.query(SPERRE_SQL, [callId]);
   const vorhanden = AUFGABEN.parse((await client.query(LESEN_SQL, [tenantId, callId])).rows);
   const schluessel = actionItemKey(item.text);
   const gleich = vorhanden.find((zeile) => actionItemKey(zeile.text) === schluessel);
   if (gleich) return { item: gleich, duplicate: true };
-  const { rows } = await client.query(ANLEGEN_SQL, [item.id, item.text, item.type, item.createdAt, callId, tenantId]);
-  return rows.length > 0 ? { item, duplicate: false } : null;
+  await client.query(ANLEGEN_SQL, [item.id, item.text, item.type, item.createdAt, callId, tenantId]);
+  return { item, duplicate: false };
 }
 
 export function macheAufgabenSql({ lesend, schreibend, zusammenfassungSchreiben }: Abhaengigkeiten): Aufgabenablage {
