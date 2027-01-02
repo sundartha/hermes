@@ -13,6 +13,7 @@ export function homeStructuredData(description, lang = "en") {
     "@context": "https://schema.org",
     "@graph": [
       { "@type": "Organization", "@id": COMPANY_ID, name: "Sundartha", url: HOME_URL, email: CONTACT_EMAIL, logo: `${SITE_URL}/apple-touch-icon.png`, sameAs: COMPANY_PROFILES },
+      { "@type": "WebSite", name: "Sundartha", alternateName: "Hermes by Sundartha", url: HOME_URL, publisher: { "@id": COMPANY_ID } },
       {
         "@type": "SoftwareApplication",
         name: "Hermes by Sundartha",

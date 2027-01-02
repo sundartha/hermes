@@ -296,6 +296,24 @@ test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem
   );
 });
 
+test("Startseite: Google erfährt auf Englisch und Deutsch, dass die Website Sundartha heißt", () => {
+  for (const page of [HOME, "de/index.html"]) {
+    const block = parseHtml(readDist(page)).querySelector('script[type="application/ld+json"]');
+    const website = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "WebSite");
+    assert.equal(website?.name, "Sundartha", `${page}: Name der Website`);
+    assert.equal(website.alternateName, "Hermes by Sundartha", `${page}: zweiter Name der Website`);
+    assert.equal(website.url, "https://sundartha.com/", `${page}: Adresse der Website`);
+  }
+});
+
+test("Startseite: Google findet ein quadratisches PNG-Symbol mit 192 Pixeln für die Suchergebnisse", () => {
+  const icon = parseHtml(readDist(HOME)).querySelector('link[rel="icon"][type="image/png"]');
+  assert.ok(icon, "Die Startseite nennt kein PNG-Symbol");
+  assert.equal(icon.getAttribute("sizes"), "192x192");
+  const png = readFileSync(join(DIST_DIR, icon.getAttribute("href").split("?")[0]));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [192, 192], "Breite und Höhe der Datei");
+});
+
 test("Startseite: Suchmaschinen erfahren, welche LinkedIn-Seite zur Firma gehört", () => {
   const block = parseHtml(readDist(HOME)).querySelector('script[type="application/ld+json"]');
   const company = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "Organization");
