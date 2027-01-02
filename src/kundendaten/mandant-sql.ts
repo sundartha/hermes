@@ -114,7 +114,7 @@ interface MandantSchreiber {
   setTenantStripe: (tenantId: string, patch?: Patch<KundenStripe>) => Promise<void>;
   setTenantSubscription: (tenantId: string, patch: Patch<KundenAbo>) => Promise<void>;
   setContractEndCleanupPending: (tenantId: string, patch?: Patch<Freigabevermerk>) => Promise<void>;
-  stripeKundeSetzenFallsLeer: (tenantId: string, customerId: string) => Promise<GespeicherterKunde["stripeCustomerId"]>;
+  stripeKundeSetzenFallsLeer: (tenantId: string, customerId: string | undefined) => Promise<GespeicherterKunde["stripeCustomerId"]>;
 }
 
 function aboAusZeile(zeile: Zeile): Abodaten {

@@ -17,8 +17,8 @@ interface Abhaengigkeiten {
 }
 
 interface Anfrage {
-  rawBody: Buffer;
-  headers: { "stripe-signature"?: string | undefined };
+  rawBody?: Buffer | undefined;
+  headers: Readonly<Record<string, string | string[] | undefined>>;
 }
 
 const TEXT_ODER_LEER = z.string().nullish().catch(null);

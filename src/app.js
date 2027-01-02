@@ -64,7 +64,7 @@ import { makeInternStatusRoutes } from "./betrieb/routen/intern-status.ts";
 import { makeMcpRoutes } from "./mcp/routen/mcp.ts";
 import { bearerAbgewiesen } from "./betrieb/routen/bearer-schluessel.ts";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.ts";
-import { wireWebLogin } from "./wiring/web-login.js";
+import { wireWebLogin } from "./wiring/web-login.ts";
 import { guardedBoot } from "./config.ts";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.ts";

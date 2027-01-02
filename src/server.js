@@ -25,7 +25,7 @@ import { machePreislisteLauf } from "./billing/preisliste-lauf.ts";
 import { makeElConfigRead } from "./anrufe/outbound-config-soll.ts";
 import { umleitenOderAuflegen } from "./anrufe/inbound-bridges.ts";
 import { makeInboundBridges } from "./anrufe/inbound-fristen.ts";
-import { selectMailer } from "./wiring/web-login.js";
+import { selectMailer } from "./wiring/web-login.ts";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";

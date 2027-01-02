@@ -31,7 +31,7 @@
         "src/abschaltweiche.ts",
         "src/zeitsteuerung.ts",
         "src/app.js",
-        "src/wiring/web-login.js",
+        "src/wiring/web-login.ts",
         "src/mcp-server.ts",
         "src/process-guards.ts"
       ],
@@ -358,7 +358,6 @@
   "javascriptBestand": [
     "src/app.js",
     "src/boot.js",
-    "src/server.js",
-    "src/wiring/web-login.js"
+    "src/server.js"
   ]
 }
