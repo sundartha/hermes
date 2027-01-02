@@ -1,5 +1,6 @@
 import {
   CONSENT_CATEGORIES,
+  CONSENT_KEY,
   CONSENT_VERSION,
   afterLogAttempt,
   buildConsent,
@@ -10,7 +11,6 @@ import {
   shouldPrompt,
 } from "./consent-core.js";
 
-const KEY = "hermes.consent";
 const LOG_TYPE = "text/plain";
 const LOG_TIMEOUT_MS = 10_000;
 const RELOAD_WAIT_MS = 2_000;
@@ -18,7 +18,7 @@ const GATED_SELECTOR = 'script[type="text/plain"][data-consent]';
 
 function readConsent() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(CONSENT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.version !== CONSENT_VERSION) return null;
@@ -30,7 +30,7 @@ function readConsent() {
 
 function storeConsent(consent) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(consent));
+    localStorage.setItem(CONSENT_KEY, JSON.stringify(consent));
     return true;
   } catch {
     return false;
@@ -110,7 +110,7 @@ const root = document.querySelector("[data-consent-root]");
 const prefs = root ? root.querySelector("[data-consent-prefs]") : null;
 const toggles = root ? [...root.querySelectorAll("[data-consent-cat]")] : [];
 const card = root ? root.querySelector(".consent__card") : null;
-const home = root ? root.parentElement : null;
+const home = document.querySelector("[data-consent-fuss]");
 const slot = document.querySelector("[data-consent-platz]");
 let lastFocus = null;
 
