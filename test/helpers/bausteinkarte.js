@@ -7,7 +7,7 @@ export const KARTE = "tools/bausteine.json";
 export const FIXTURE_KARTE = {
   schichten: [["start"], ["betrieb", "anrufe", "rueckfrage", "posteingang", "abrechnung", "nummern"], ["basis"]],
   bausteine: [
-    { baustein: "start", zweck: "Start", quellen: ["src/server.js"], eingaenge: [], nutzt: [] },
+    { baustein: "start", zweck: "Start", quellen: ["src/server.ts"], eingaenge: [], nutzt: [] },
     { baustein: "basis", zweck: "Basis", quellen: ["src/utils/"], eingaenge: "alle", nutzt: [] },
     { baustein: "betrieb", zweck: "Betrieb", quellen: ["src/betrieb/"], eingaenge: ["src/betrieb/lage.ts"], nutzt: [], fachlogik: [] },
     {
@@ -16,15 +16,15 @@ export const FIXTURE_KARTE = {
       quellen: ["src/telephony/", "src/elevenlabs/"],
       eingaenge: ["src/telephony/call-finish.ts"],
       nutzt: [],
-      fachlogik: ["^src/telephony/(anruf-fristen|call-dedup)\\.[jt]s$", "^src/elevenlabs/medienweg\\.[jt]s$"],
+      fachlogik: ["^src/telephony/(anruf-fristen|call-dedup)\\.ts$", "^src/elevenlabs/medienweg\\.ts$"],
     },
-    { baustein: "rueckfrage", zweck: "Rückfrage", quellen: ["src/consult/"], eingaenge: [], nutzt: [], fachlogik: ["^src/consult/question\\.[jt]s$"] },
+    { baustein: "rueckfrage", zweck: "Rückfrage", quellen: ["src/consult/"], eingaenge: [], nutzt: [], fachlogik: ["^src/consult/question\\.ts$"] },
     { baustein: "posteingang", zweck: "Posteingang", quellen: ["src/posteingang/routen/api-inbox.ts"], eingaenge: [], nutzt: [], fachlogik: [] },
     { baustein: "abrechnung", zweck: "Abrechnung", quellen: ["src/billing/"], eingaenge: ["src/billing/activation.ts"], nutzt: [], fachlogik: [] },
     { baustein: "nummern", zweck: "Nummern", quellen: ["src/worker/"], eingaenge: ["src/worker/provisioning.ts"], nutzt: [], fachlogik: [] },
   ],
   altlast: [],
-  testEingaenge: ["^src/posteingang/routen/api-inbox\\.[jt]s$", "^src/telephony/call-finish\\.[jt]s$", "^src/betrieb/lage\\.[jt]s$"],
+  testEingaenge: ["^src/posteingang/routen/api-inbox\\.ts$", "^src/telephony/call-finish\\.ts$", "^src/betrieb/lage\\.ts$"],
 };
 
 export function schreibeFixtureKarte(wurzel) {

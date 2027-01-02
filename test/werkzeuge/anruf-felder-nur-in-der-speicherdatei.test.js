@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const meldungen = regelMeldungen("hermes/anruf-felder-nur-in");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const SPEICHER = ["src/store/eingang.ts", "src/store/speicher-aufbau.ts", "src/anrufe/anrufende-sql.ts"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.ts", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.ts"];
-const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
-const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
+const ANRUF_LESEN = "src/mcp/anruf-lesen.ts";
 const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/openai-kompatibel.ts"];
 const SPEICHERDATEI = "src/anrufdaten/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
@@ -22,7 +17,7 @@ const FREIE_PAARE = [
   ["src/elevenlabs/llm/adapters/openai-kompatibel.ts", "Error"],
   [ANRUF_LESEN, "entry"],
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
-].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
+];
 
 const inFunktion = (anweisung) => `export const a = (call, alt, feld, entry, machWas, Foo) => {\n  ${anweisung};\n};\n`;
 
@@ -100,7 +95,7 @@ test("anruf-felder: Object.assign auf ein Literal als Ziel ist rot", async () =>
   await istRot(ALLE_ORDNER, `Object.assign({ status: 1 }, call)`);
 });
 
-test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot", async () => {
+test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.ts ist rot", async () => {
   await istRot(["src/anrufe/routen/api-read.ts", "src/store/eingang.ts", "src/elevenlabs/claude.ts"], `entry.summary = "x"`);
 });
 
@@ -130,7 +125,7 @@ test("anruf-felder: ein Konstruktor hinter einem Namensraum steht auf keinem Paa
   await istRot(["src/elevenlabs/llm/adapters/openai-kompatibel.ts"], `Object.assign(new alt.Error("x"), { status: 1 })`);
 });
 
-test("anruf-felder: call.status in src/mcp/anruf-lesen.js ist rot, das Paar gilt nur fuer entry", async () => {
+test("anruf-felder: call.status in src/mcp/anruf-lesen.ts ist rot, das Paar gilt nur fuer entry", async () => {
   await istRot([ANRUF_LESEN], `call.status = "x"`);
 });
 

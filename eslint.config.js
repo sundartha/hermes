@@ -42,11 +42,6 @@ export const HERMES_REGELN_DATEI = new URL("./tools/eslint-rules/index.js", impo
 const QUELLTEXT_BESTAND = "tools/basis/quelltext-als-text.json";
 const MODULWEITE_SAMMLUNG_BESTAND = "tools/basis/modulweite-sammlung.json";
 const WURZEL = new URL("./", import.meta.url);
-const vorhanden = (datei) => existsSync(new URL(datei, WURZEL));
-function vorhandenerPfad(datei) {
-  const zwilling = datei.replace(/\.js$/, ".ts");
-  return !vorhanden(datei) && vorhanden(zwilling) ? zwilling : datei;
-}
 const ANRUFSTART = "src/begriffe/anrufstart.ts";
 const quellDateienIn = (ordner) =>
   readdirSync(new URL(ordner, WURZEL), { recursive: true })
@@ -54,7 +49,7 @@ const quellDateienIn = (ordner) =>
     .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
 const I18N_DATEIEN = quellDateienIn("src/i18n/");
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
-const WORT_NUR_IN_EINTRAEGE = [
+const WORT_NUR_IN = [
   {
     name: "eroeffnung-platzhalter",
     nurIn: EROEFFNUNG_NUR_IN,
@@ -109,9 +104,9 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/nanp-area-codes.ts",
       "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
-      "src/kundenkonto/geo/resolve.js",
+      "src/kundenkonto/geo/resolve.ts",
       "src/betrieb/kundenkennzahlen-sql.ts",
-      "src/begriffe/sprache-zeit.js",
+      "src/begriffe/sprache-zeit.ts",
       "src/kundendaten/stammdaten.ts",
     ],
     meldung:
@@ -123,7 +118,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/nummern/nummern-lesen.ts",
       "src/nummern/nummern-schreiben.ts",
       "src/begriffe/nummern.ts",
-      "src/begriffe/inbound-path-decision.js",
+      "src/begriffe/inbound-path-decision.ts",
     ],
     meldung:
       "Die Beleg-Felder des Inbound-Trunks stehen nur in den Nummern-Abfragen und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über den zusammengesetzten store (trunkBelegSetzen, trunkBelegLoeschen).",
@@ -203,10 +198,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "Beim Telefonanbieter legt nur legeAnrufAuf aus src/anrufe/call-termination.ts auf; rufe diese Funktion auf, statt endCall oder endCallViaCallControl an der Steuerung anzusprechen.",
   },
 ];
-const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
-  ...eintrag,
-  nurIn: eintrag.nurIn.map(vorhandenerPfad),
-}));
 const WEB_WORT_NUR_IN = [
   {
     name: "sprachkennung",
@@ -474,12 +465,12 @@ const demeterChainSelector =
 const ZEITGLIEDER_MODULE = ["node:timers", "timers", "node:timers/promises", "timers/promises"];
 const UHR_IMPORT_PFADE = ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG }));
 const UHR_IMPORT_MUSTER = {
-  regex: "(^|/)utils/(timer|uhr-warten|eingang)(\\.(js|ts))?$",
+  regex: "(^|/)utils/(timer|uhr-warten|eingang)\\.ts$",
   importNames: ["sleep", "defaultSetTimer"],
   message: UHR_MELDUNG,
 };
 const FACHLOGIK_NETZ_MUSTER = {
-  regex: "(^|/)utils/eingang(\\.(js|ts))?$",
+  regex: "(^|/)utils/eingang\\.ts$",
   importNames: ["anfrage"],
   message:
     "Fachlogik der Anrufbereiche rechnet nur und geht nicht ins Netz: `anfrage` gehört in eine Datei außerhalb der Listen fachlogik in tools/bausteine.json, die das Ergebnis an die Fachlogik übergibt.",

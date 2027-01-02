@@ -46,16 +46,16 @@
       "eingaenge": ["src/utils/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/utils/month\\.[jt]s$",
-        "^src/utils/anfrage-kennung\\.[jt]s$",
-        "^src/utils/besucher-adresse\\.[jt]s$",
-        "^src/utils/ergebnis\\.[jt]s$",
-        "^src/utils/pg-pool\\.[jt]s$",
-        "^src/utils/telemetrie\\.[jt]s$",
-        "^src/utils/anfrage-messung\\.[jt]s$",
-        "^src/utils/anfrage-zeitanteile\\.[jt]s$",
-        "^src/utils/eingabe-pruefen\\.[jt]s$",
-        "^src/utils/wartezeit\\.[jt]s$"
+        "^src/utils/month\\.ts$",
+        "^src/utils/anfrage-kennung\\.ts$",
+        "^src/utils/besucher-adresse\\.ts$",
+        "^src/utils/ergebnis\\.ts$",
+        "^src/utils/pg-pool\\.ts$",
+        "^src/utils/telemetrie\\.ts$",
+        "^src/utils/anfrage-messung\\.ts$",
+        "^src/utils/anfrage-zeitanteile\\.ts$",
+        "^src/utils/eingabe-pruefen\\.ts$",
+        "^src/utils/wartezeit\\.ts$"
       ]
     },
     {
@@ -73,23 +73,23 @@
       "eingaenge": ["src/config.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/konfiguration/minuten-je-tarif\\.[jt]s$",
-        "^src/konfiguration/rohwerte-auth\\.[jt]s$",
-        "^src/konfiguration/rohwerte-billing\\.[jt]s$",
-        "^src/konfiguration/rohwerte-llm\\.[jt]s$",
-        "^src/konfiguration/rohwerte-mail\\.[jt]s$",
-        "^src/konfiguration/rohwerte-metrics\\.[jt]s$",
-        "^src/konfiguration/rohwerte-privacy\\.[jt]s$",
-        "^src/konfiguration/rohwerte-provisioning\\.[jt]s$",
-        "^src/konfiguration/rohwerte-research\\.[jt]s$",
-        "^src/konfiguration/rohwerte-safety\\.[jt]s$",
-        "^src/konfiguration/rohwerte-server\\.[jt]s$",
-        "^src/konfiguration/rohwerte-store\\.[jt]s$",
-        "^src/konfiguration/rohwerte-telephony\\.[jt]s$",
-        "^src/konfiguration/rohwerte-tenancy\\.[jt]s$",
-        "^src/konfiguration/rohwerte-voice\\.[jt]s$",
-        "^src/konfiguration/rohwerte-werkzeug\\.[jt]s$",
-        "^src/konfiguration/umgebung\\.[jt]s$"
+        "^src/konfiguration/minuten-je-tarif\\.ts$",
+        "^src/konfiguration/rohwerte-auth\\.ts$",
+        "^src/konfiguration/rohwerte-billing\\.ts$",
+        "^src/konfiguration/rohwerte-llm\\.ts$",
+        "^src/konfiguration/rohwerte-mail\\.ts$",
+        "^src/konfiguration/rohwerte-metrics\\.ts$",
+        "^src/konfiguration/rohwerte-privacy\\.ts$",
+        "^src/konfiguration/rohwerte-provisioning\\.ts$",
+        "^src/konfiguration/rohwerte-research\\.ts$",
+        "^src/konfiguration/rohwerte-safety\\.ts$",
+        "^src/konfiguration/rohwerte-server\\.ts$",
+        "^src/konfiguration/rohwerte-store\\.ts$",
+        "^src/konfiguration/rohwerte-telephony\\.ts$",
+        "^src/konfiguration/rohwerte-tenancy\\.ts$",
+        "^src/konfiguration/rohwerte-voice\\.ts$",
+        "^src/konfiguration/rohwerte-werkzeug\\.ts$",
+        "^src/konfiguration/umgebung\\.ts$"
       ]
     },
     {
@@ -127,8 +127,8 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/store/tote-zeilen\\.[jt]s$",
-        "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
+        "^src/store/tote-zeilen\\.ts$",
+        "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.ts$"
       ]
     },
     {
@@ -137,7 +137,7 @@
       "quellen": ["src/kundendaten/"],
       "eingaenge": ["src/kundendaten/eingang.ts"],
       "nutzt": [],
-      "fachlogik": ["^src/kundendaten/einstellungen\\.[jt]s$"]
+      "fachlogik": ["^src/kundendaten/einstellungen\\.ts$"]
     },
     {
       "baustein": "anrufdaten",
@@ -145,7 +145,7 @@
       "quellen": ["src/anrufdaten/"],
       "eingaenge": ["src/anrufdaten/eingang.ts"],
       "nutzt": [],
-      "fachlogik": ["^src/anrufdaten/(anruf-felder|anruf-rueckfragen|anruf-ende|anruf-ansicht|neuer-anruf)\\.[jt]s$"]
+      "fachlogik": ["^src/anrufdaten/(anruf-felder|anruf-rueckfragen|anruf-ende|anruf-ansicht|neuer-anruf)\\.ts$"]
     },
     {
       "baustein": "texte",
@@ -154,11 +154,11 @@
       "eingaenge": ["src/i18n/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
-        "^src/i18n/locales\\.[jt]s$",
-        "^src/i18n/sprache\\.[jt]s$",
-        "^src/i18n/kundentext\\.[jt]s$",
-        "^src/i18n/statuszeile-texte\\.[jt]s$"
+        "^src/i18n/anruf-eingabe-texte\\.ts$",
+        "^src/i18n/locales\\.ts$",
+        "^src/i18n/sprache\\.ts$",
+        "^src/i18n/kundentext\\.ts$",
+        "^src/i18n/statuszeile-texte\\.ts$"
       ]
     },
     {
@@ -169,7 +169,7 @@
       "fachlogik": [
         "^src/ui/widgets/[^/]+/[^/]+\\.ts$",
         "^src/ui/karte-zusammensetzen\\.ts$",
-        "^src/mcp/(mcp-rate-limit|werkzeug-zaehlung)\\.[jt]s$"
+        "^src/mcp/(mcp-rate-limit|werkzeug-zaehlung)\\.ts$"
       ],
       "nutzt": []
     },
@@ -180,7 +180,7 @@
       "eingaenge": ["src/sperrdaten/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/sperrdaten/restricted-data\\.[jt]s$"
+        "^src/sperrdaten/restricted-data\\.ts$"
       ]
     },
     {
@@ -190,7 +190,7 @@
       "eingaenge": ["src/betrieb/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/betrieb/(kundenkennzahlen|lebenszeichen-regeln|tagessummen)\\.[jt]s$"
+        "^src/betrieb/(kundenkennzahlen|lebenszeichen-regeln|tagessummen)\\.ts$"
       ]
     },
     {
@@ -200,7 +200,7 @@
       "eingaenge": ["src/consult/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/consult/question\\.[jt]s$"
+        "^src/consult/question\\.ts$"
       ]
     },
     {
@@ -210,7 +210,7 @@
       "eingaenge": ["src/posteingang/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/posteingang/inbox-entry\\.[jt]s$"
+        "^src/posteingang/inbox-entry\\.ts$"
       ]
     },
     {
@@ -224,7 +224,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|minutenmenge|nummernmonat|nutzung-regeln|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|stripe-ereignis-regeln|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|minutenmenge|nummernmonat|nutzung-regeln|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|stripe-ereignis-regeln|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.ts$"
       ]
     },
     {
@@ -238,7 +238,7 @@
       ],
       "nutzt": ["abrechnung", "elevenlabs"],
       "fachlogik": [
-        "^src/nummern/(ersatz-regeln|nummern-loeschauswahl|nummern-regeln|nummernkauf-regeln)\\.[jt]s$"
+        "^src/nummern/(ersatz-regeln|nummern-loeschauswahl|nummern-regeln|nummernkauf-regeln)\\.ts$"
       ]
     },
     {
@@ -253,8 +253,8 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen|cookie-consent-log)\\.[jt]s$",
-        "^src/kundenkonto/geo/resolve\\.[jt]s$",
+        "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen|cookie-consent-log)\\.ts$",
+        "^src/kundenkonto/geo/resolve\\.ts$",
         "^src/kundenkonto/routen/_validation\\.ts$"
       ]
     },
@@ -269,7 +269,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(anruf-abschluss|auflegen-abstand|call-duration|callee-is-owner|anruf-fristen|call-dedup|elevenlabs-waehlt|gates-bestanden|gespraech-gemeldet|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.[jt]s$"
+        "^src/anrufe/(anruf-abschluss|auflegen-abstand|call-duration|callee-is-owner|anruf-fristen|call-dedup|elevenlabs-waehlt|gates-bestanden|gespraech-gemeldet|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.ts$"
       ]
     },
     {
@@ -286,7 +286,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/voice-locale\\.[jt]s$"
+        "^src/telephony/voice-locale\\.ts$"
       ]
     },
     {
@@ -317,9 +317,9 @@
       ],
       "nutzt": ["abrechnung", "posteingang"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|auftragstexte|eroeffnungs-waechter|gespraech-auswerten|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
-        "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
-        "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|auftragstexte|eroeffnungs-waechter|gespraech-auswerten|gespraechslage|sprechtext|call-locale)\\.ts$",
+        "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.ts$",
+        "^src/elevenlabs/research/(lookup-guard|sanitize)\\.ts$"
       ]
     }
   ],
@@ -329,30 +329,30 @@
     "^src/utils/eingang\\.ts$",
     "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
-    "^src/[^/]+/routen/[^_/][^/]*\\.[jt]s$",
+    "^src/[^/]+/routen/[^_/][^/]*\\.ts$",
     "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
     "^src/kundenkonto/eingang\\.ts$",
-    "^src/wiring/web-login\\.[jt]s$",
-    "^src/kundenkonto/auth\\.[jt]s$",
-    "^src/(server|mcp-server|abschalten)\\.[jt]s$",
-    "^src/app\\.[jt]s$",
-    "^src/utils/middleware\\.[jt]s$",
+    "^src/wiring/web-login\\.ts$",
+    "^src/kundenkonto/auth\\.ts$",
+    "^src/(server|mcp-server|abschalten)\\.ts$",
+    "^src/app\\.ts$",
+    "^src/utils/middleware\\.ts$",
     "^src/mcp/eingang\\.ts$",
-    "^src/mcp/mcp-tools\\.[jt]s$",
-    "^src/mcp/mcp-server-info\\.[jt]s$",
+    "^src/mcp/mcp-tools\\.ts$",
+    "^src/mcp/mcp-server-info\\.ts$",
     "^src/store/eingang\\.ts$",
     "^src/db/ueber-alle-kunden\\.ts$",
     "^src/kundendaten/eingang\\.ts$",
     "^src/anrufdaten/eingang\\.ts$",
-    "^src/config\\.[jt]s$",
-    "^src/konfiguration/boot-guard\\.[jt]s$",
+    "^src/config\\.ts$",
+    "^src/konfiguration/boot-guard\\.ts$",
     "^src/betrieb/eingang\\.ts$",
     "^src/consult/eingang\\.ts$",
     "^src/posteingang/eingang\\.ts$",
     "^src/i18n/eingang\\.ts$",
-    "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
-    "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
-    "^src/kundenkonto/geo/registry\\.[jt]s$"
+    "^src/(telephony|elevenlabs|ui)/registry\\.ts$",
+    "^src/elevenlabs/(llm|research)/registry\\.ts$",
+    "^src/kundenkonto/geo/registry\\.ts$"
   ]
 }

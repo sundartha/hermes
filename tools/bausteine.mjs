@@ -9,18 +9,12 @@ export const ALLE = "alle";
 const QUELLE = /^src\/.*\.[cm]?[jt]s$/;
 const TEST = /\.test\.[cm]?[jt]s$|\.d\.ts$/;
 const SRC = /^src\//;
-const SRC_TEST_JS = /^src\/.*\.test\.js$/;
 const WURZEL = /^src\/[^/]+$/;
 const ORDNER_ENDE = "/";
 const VORSCHLAEGE = 3;
 const LEER = "nichts";
-const TYPESCRIPT = /\.([cm]?)ts$/;
 const JAVASCRIPT = /\.[cm]?jsx?$/;
 const MAX_AUSGABE = 268_435_456;
-
-function javascriptPfad(datei) {
-  return datei.replace(TYPESCRIPT, ".$1js");
-}
 
 function istQuelle(pfad) {
   return QUELLE.test(pfad) && !TEST.test(pfad);
@@ -36,18 +30,13 @@ function paar(von, nach) {
 
 function bausteinAus(eintrag, schicht) {
   const ordner = eintrag.quellen.filter((quelle) => quelle.endsWith(ORDNER_ENDE));
-  const dateien = new Set(eintrag.quellen.filter((quelle) => !quelle.endsWith(ORDNER_ENDE)).map(javascriptPfad));
-  const eingaenge = eintrag.eingaenge === ALLE ? ALLE : new Set(eintrag.eingaenge.map(javascriptPfad));
-  const innereien = (eintrag.innereien ?? []).map((sperre) => ({ ...sperre, pfad: normalisiert(sperre.pfad), nurAus: sperre.nurAus.map(normalisiert) }));
-  return { ...eintrag, ordner, dateien, eingaenge, eingangsNamen: eintrag.eingaenge, schicht, innereien, nutzt: new Set(eintrag.nutzt ?? []) };
-}
-
-function normalisiert(pfad) {
-  return pfad.endsWith(ORDNER_ENDE) ? pfad : javascriptPfad(pfad);
+  const dateien = new Set(eintrag.quellen.filter((quelle) => !quelle.endsWith(ORDNER_ENDE)));
+  const eingaenge = eintrag.eingaenge === ALLE ? ALLE : new Set(eintrag.eingaenge);
+  return { ...eintrag, ordner, dateien, eingaenge, eingangsNamen: eintrag.eingaenge, schicht, innereien: eintrag.innereien ?? [], nutzt: new Set(eintrag.nutzt ?? []) };
 }
 
 function trifft(pfad, eintrag) {
-  return eintrag.endsWith(ORDNER_ENDE) ? pfad.startsWith(eintrag) : javascriptPfad(pfad) === eintrag;
+  return eintrag.endsWith(ORDNER_ENDE) ? pfad.startsWith(eintrag) : pfad === eintrag;
 }
 
 export function karteAus(roh) {
@@ -61,7 +50,7 @@ export function karteAus(roh) {
 }
 
 export function zuordnung(karte, pfad) {
-  const genannt = karte.bausteine.filter(({ dateien }) => dateien.has(javascriptPfad(pfad)));
+  const genannt = karte.bausteine.filter(({ dateien }) => dateien.has(pfad));
   const imOrdner = karte.bausteine.filter(({ ordner }) => ordner.some((anfang) => pfad.startsWith(anfang)));
   const auswahl = genannt.length > 0 ? genannt : imOrdner;
   return auswahl.length === 1 ? { baustein: auswahl[0] } : { kandidaten: auswahl };
@@ -99,7 +88,7 @@ function zuordnungsBefund(karte, pfad, importe) {
 
 function naheEingaenge(nach, pfad) {
   const alle = nach.eingangsNamen.toSorted();
-  const nah = alle.filter((eingang) => dirname(eingang) === dirname(javascriptPfad(pfad)));
+  const nah = alle.filter((eingang) => dirname(eingang) === dirname(pfad));
   return [...new Set([...nah, ...alle])].slice(0, VORSCHLAEGE).join(", ");
 }
 
@@ -112,7 +101,7 @@ function eingangsBefund(karte, { von, nach }, [quelle, ziel]) {
 }
 
 function istGenannterEingang(eingaenge, pfad) {
-  return eingaenge !== ALLE && eingaenge.has(javascriptPfad(pfad));
+  return eingaenge !== ALLE && eingaenge.has(pfad);
 }
 
 function innereienBefund(karte, { von, nach }) {
@@ -171,7 +160,7 @@ export function innereienImporte(modules) {
   const alle = modules.flatMap(({ source, dependencies }) =>
     dependencies.map(({ resolved }) => ({ von: source, nach: resolved })),
   );
-  return alle.filter(({ von, nach }) => SRC.test(von) && !SRC_TEST_JS.test(von) && SRC.test(nach));
+  return alle.filter(({ von, nach }) => SRC.test(von) && SRC.test(nach));
 }
 
 function srcDateien() {

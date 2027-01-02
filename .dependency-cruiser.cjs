@@ -5,15 +5,10 @@ const KARTE_DATEI = path.join(__dirname, "tools/bausteine.json");
 const KARTE = fs.existsSync(KARTE_DATEI) ? require(KARTE_DATEI) : {};
 const BAUSTEINE = KARTE.bausteine ?? [];
 const fachlogikVon = (baustein) => BAUSTEINE.filter((eintrag) => eintrag.baustein === baustein).flatMap((eintrag) => eintrag.fachlogik ?? []);
-const vorhanden = (datei) => fs.existsSync(path.join(__dirname, datei));
-const vorhandenesModul = (modul) => {
-  const zwilling = modul.replace(/\.js$/, ".ts");
-  return !vorhanden(modul) && vorhanden(zwilling) ? zwilling : modul;
-};
 const SERVER_PFLICHT_MODULE = [
   ["ausfall-meldung", "src/anrufe/outage-report.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
-].map(([name, modul]) => [name, vorhandenesModul(modul)]);
+];
 const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];
 const ANRUFE_FACHLOGIK = ["anrufe", "telefonie", "elevenlabs", "begriffe"].flatMap(fachlogikVon);
 
@@ -42,7 +37,7 @@ module.exports = {
       comment:
         "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store/, src/anrufdaten/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
       from: { path: ANRUFE_FACHLOGIK },
-      to: { path: "^src/(store/|anrufdaten/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
+      to: { path: "^src/(store/|anrufdaten/|db/|utils/anfrage\\.ts$|utils/uhr-warten\\.ts$|telephony/adapters/)" },
     },
     {
       name: "src-nicht-nach-apps-web",
@@ -62,7 +57,6 @@ module.exports = {
   })),
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "^src/.*\\.test\\.js$" },
     tsPreCompilationDeps: true,
   },
 };

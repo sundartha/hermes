@@ -11,9 +11,9 @@ import { schreibeFixtureKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const REGEL = "anrufe-fachlogik-ohne-aussenwelt";
-const FACHLOGIK = "src/telephony/call-dedup.js";
-const KEINE_FACHLOGIK = "src/telephony/ausserhalb-der-liste.js";
-const FACHLOGIK_ELEVENLABS = "src/elevenlabs/medienweg.js";
+const FACHLOGIK = "src/telephony/call-dedup.ts";
+const KEINE_FACHLOGIK = "src/telephony/ausserhalb-der-liste.ts";
+const FACHLOGIK_ELEVENLABS = "src/elevenlabs/medienweg.ts";
 const GROSSE_AUSGABE = 268_435_456;
 const wurzel = mkdtempSync(join(tmpdir(), "anrufe-fachlogik-"));
 
@@ -24,10 +24,10 @@ after(() => {
 const VERBOTEN = [
   "src/anrufdaten/eingang.ts",
   "src/store/eingang.ts",
-  "src/db/pool.js",
+  "src/db/pool.ts",
   "src/utils/anfrage.ts",
   "src/utils/uhr-warten.ts",
-  "src/telephony/adapters/telnyx.js",
+  "src/telephony/adapters/telnyx.ts",
 ];
 const REINE_HILFE = "src/utils/timer.ts";
 const IMPORTE = {
