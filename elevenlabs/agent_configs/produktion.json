@@ -446,6 +446,9 @@
     }
   },
   "platform_settings": {
+    "auth": {
+      "enable_auth": true
+    },
     "guardrails": {
       "version": "1",
       "focus": {
