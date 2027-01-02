@@ -104,7 +104,7 @@ RETURNING f.call_id, f.art, f.tenant_id, f.faellig_um, f.versuche::int AS versuc
 
 export async function holeFaellige(
   runner: Laeufer,
-  { arten, limitJeMandant, leaseMs, jetzt, fremde = [], abfrage = {} }: Abholung,
+  { arten, limitJeMandant, leaseMs, jetzt, fremde, abfrage = {} }: Abholung,
 ): Promise<(FaelligeFrist & { art: string })[]> {
   const zeilen = await beanspruecheJeKunde({ runner, schreiber: runner }, {
     grund: GRUND,
