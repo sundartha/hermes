@@ -47,19 +47,18 @@ function schreiben(ordner, dateien) {
 const KARTE_PROBE = {
   schichten: [["texte", "basis"], ["web", "start"]],
   bausteine: [
-    { baustein: "texte", zweck: "Texte.", quellen: ["src/i18n/"], eingaenge: ["src/i18n/index.js"], nutzt: [] },
-    { baustein: "basis", zweck: "Basis.", quellen: ["src/util.js"], eingaenge: "alle", nutzt: [] },
-    { baustein: "web", zweck: "Web-Routen.", quellen: ["src/routes/"], eingaenge: ["src/routes/a.js"], nutzt: [] },
-    { baustein: "start", zweck: "Start.", quellen: ["src/start.js"], eingaenge: ["src/start.js"], nutzt: [] },
+    { baustein: "texte", zweck: "Texte.", quellen: ["src/i18n/"], eingaenge: ["src/i18n/index.ts"], nutzt: [] },
+    { baustein: "basis", zweck: "Basis.", quellen: ["src/util.ts"], eingaenge: "alle", nutzt: [] },
+    { baustein: "web", zweck: "Web-Routen.", quellen: ["src/routes/"], eingaenge: ["src/routes/a.ts"], nutzt: [] },
+    { baustein: "start", zweck: "Start.", quellen: ["src/start.ts"], eingaenge: ["src/start.ts"], nutzt: [] },
   ],
   altlast: [],
-  javascriptBestand: ["src/i18n/index.js", "src/routes/a.js", "src/start.js", "src/util.js"],
 };
 const QUELLEN = {
-  "src/i18n/index.js": "export const TEXT = 1;\n",
-  "src/routes/a.js": "export const A = 1;\n",
-  "src/start.js": "export const START = 1;\n",
-  "src/util.js": "export const UTIL = 1;\n",
+  "src/i18n/index.ts": "export const TEXT = 1;\n",
+  "src/routes/a.ts": "export const A = 1;\n",
+  "src/start.ts": "export const START = 1;\n",
+  "src/util.ts": "export const UTIL = 1;\n",
 };
 
 function kleinerBaum(dateien) {
@@ -83,8 +82,13 @@ function architektur(ordner) {
 }
 
 test("Eine Datei ohne Baustein macht `pruefen.mjs architektur` rot und wird genannt", ZEITGRENZE, async () => {
-  const karteMitLoserDatei = { ...KARTE_PROBE, javascriptBestand: [...KARTE_PROBE.javascriptBestand, "src/lose.js"] };
-  const lauf = await architektur(kleinerBaum({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
+  const lauf = await architektur(kleinerBaum({ "src/lose.ts": "export const LOSE = 1;\n" }));
   assert.equal(lauf.status, 1, lauf.stdout + lauf.stderr);
-  assert.match(lauf.stdout, /src\/lose\.js gehört zu keinem Baustein in tools\/bausteine\.json/);
+  assert.match(lauf.stdout, /src\/lose\.ts gehört zu keinem Baustein in tools\/bausteine\.json/);
+});
+
+test("Eine JavaScript-Testdatei in src macht `pruefen.mjs architektur` rot und wird genannt", ZEITGRENZE, async () => {
+  const lauf = await architektur(kleinerBaum({ "src/routes/neu.test.js": "export const NEU = 1;\n" }));
+  assert.match(lauf.stdout, /^(?=.*src\/routes\/neu\.test\.js).*In src gibt es kein JavaScript/m);
+  assert.equal(lauf.status, 1, lauf.stdout + lauf.stderr);
 });

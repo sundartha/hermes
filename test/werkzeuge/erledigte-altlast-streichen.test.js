@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
 
-const DATEIEN = ["src/server.js", "src/utils/zeit.ts", "src/billing/activation.ts", "src/auth/login.ts", "src/worker/provisioning.ts"];
+const DATEIEN = ["src/server.ts", "src/utils/zeit.ts", "src/billing/activation.ts", "src/auth/login.ts", "src/worker/provisioning.ts"];
 
 const ABRECHNUNG_NACH_ANMELDUNG = { von: "src/billing/activation.ts", nach: "src/auth/login.ts" };
 const NUMMERN_NACH_ANMELDUNG = { von: "src/worker/provisioning.ts", nach: "src/auth/login.ts" };
@@ -13,14 +13,13 @@ function fixtureKarte(altlast) {
   return {
     schichten: [["basis"], ["abrechnung", "anmeldung", "nummern"], ["start"]],
     bausteine: [
-      { baustein: "start", zweck: "Start", quellen: ["src/server.js"], eingaenge: [], nutzt: [] },
+      { baustein: "start", zweck: "Start", quellen: ["src/server.ts"], eingaenge: [], nutzt: [] },
       { baustein: "basis", zweck: "Basis", quellen: ["src/utils/"], eingaenge: "alle", nutzt: [] },
       { baustein: "abrechnung", zweck: "Abrechnung", quellen: ["src/billing/"], eingaenge: ["src/billing/activation.ts"], nutzt: [] },
       { baustein: "anmeldung", zweck: "Anmeldung", quellen: ["src/auth/"], eingaenge: ["src/auth/login.ts"], nutzt: [] },
       { baustein: "nummern", zweck: "Nummern", quellen: ["src/worker/"], eingaenge: ["src/worker/provisioning.ts"], nutzt: ["anmeldung"] },
     ],
     altlast,
-    javascriptBestand: ["src/server.js"],
   };
 }
 
