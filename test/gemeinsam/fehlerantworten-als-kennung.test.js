@@ -134,6 +134,14 @@ const SERVER_FAELLE = [
     kennung: "entity_too_large",
   },
   {
+    ausloeser: "unlesbarer Zeichensatz an /api/cookie-consent",
+    pfad: "/api/cookie-consent",
+    kopfzeilen: { "content-type": "text/plain; charset=constructor", origin: "https://sundartha.com" },
+    koerper: COOKIE_EINWILLIGUNG,
+    status: HTTP_BAD_REQUEST,
+    kennung: "bad_request",
+  },
+  {
     ausloeser: "unbehandelter Fehler an /api/calls/:id",
     pfad: `/api/calls/call_x${KAPUTTE_PROZENTKODIERUNG}`,
     methode: "GET",
