@@ -6,7 +6,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const meldungen = regelMeldungen("hermes/wort-nur-in", "ende-schritt");
 const EINGANGSDATEIEN = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-termination.ts", "src/anrufe/ende-anspruch.ts"];
 const ANDERE_DATEIEN = [
-  "src/server.js",
+  "src/server.ts",
   "src/anrufe/routen/api-calls.ts",
   "src/anrufe/routen/voice.ts",
   "src/anrufe/call-lifecycle.ts",

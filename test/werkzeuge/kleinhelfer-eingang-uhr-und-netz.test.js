@@ -13,7 +13,7 @@ const UHR_MELDUNG = /Uhr als Wert übergeben/;
 const FACHLOGIK_BEREICHE = ["anrufe", "telefonie", "elevenlabs", "begriffe"];
 
 const importMeldungen = regelMeldungen("no-restricted-imports");
-const quelldateien = globSync("src/**/*.{js,ts}", { cwd: WURZEL }).sort();
+const quelldateien = globSync("src/**/*.ts", { cwd: WURZEL }).sort();
 
 function fachlogikDateien(bereich) {
   const { fachlogik } = echteKarte().bausteine.find(({ baustein }) => baustein === bereich);
@@ -41,8 +41,8 @@ for (const datei of ["src/anrufe/call-finish.ts", "src/anrufe/routen/voice.ts", 
   });
 }
 
-test("Kleinhelfer-Eingang: src/boot.js liegt außerhalb der Uhr-Regel und darf sleep aus dem Eingang holen", async () => {
-  assert.deepEqual(await meldungen("src/boot.js", "sleep"), []);
+test("Kleinhelfer-Eingang: src/boot.ts liegt außerhalb der Uhr-Regel und darf sleep aus dem Eingang holen", async () => {
+  assert.deepEqual(await meldungen("src/boot.ts", "sleep"), []);
 });
 
 for (const bereich of FACHLOGIK_BEREICHE) {

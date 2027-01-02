@@ -4,10 +4,8 @@ import { test } from "node:test";
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const meldungen = regelMeldungen("hermes/wort-nur-in", "zustand-aktiv");
-const AUSSERHALB_JS = [
-  "src/anrufe/call-finish.js",
-];
 const AUSSERHALB_TS = [
+  "src/anrufe/call-finish.ts",
   "src/store/eingang.ts",
   "src/elevenlabs/gespraech-beenden.ts",
   "src/elevenlabs/gespraech-abrufen.ts",
@@ -18,7 +16,7 @@ const AUSSERHALB_TS = [
   "src/anrufe/anruf-abschluss.ts",
 ];
 const BEGRIFF_OHNE_ERLAUBNIS = "src/begriffe/rueckfrage.ts";
-const AUSSERHALB = [...AUSSERHALB_JS, ...AUSSERHALB_TS, BEGRIFF_OHNE_ERLAUBNIS];
+const AUSSERHALB = [...AUSSERHALB_TS, BEGRIFF_OHNE_ERLAUBNIS];
 const ERLAUBT = [
   "src/begriffe/anruf-zustand.ts",
   "src/begriffe/mandant.ts",

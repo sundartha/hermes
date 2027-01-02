@@ -48,7 +48,7 @@ test("Anfrage-Regel: ein lokaler Parameter namens fetch ist kein globales fetch"
   erwarteKeinen(PRODUKT, "export const a = (fetch) => fetch(1);\n"));
 test("Anfrage-Regel: eine Methode namens fetch ist kein globales fetch", () =>
   erwarteKeinen(PRODUKT, "export const a = (b) => b.fetch(1);\n"));
-test("Anfrage-Regel: src/utils/anfrage.js darf fetch aufrufen", () => erwarteKeinen(ANFRAGE_DATEI, "export const a = (u) => fetch(u);\n"));
+test("Anfrage-Regel: src/utils/anfrage.ts darf fetch aufrufen", () => erwarteKeinen(ANFRAGE_DATEI, "export const a = (u) => fetch(u);\n"));
 test("Anfrage-Regel: eine andere Datei in src/utils/ darf es nicht", async () => {
   const gefunden = await befunde("src/utils/anderes.js", 'fetch("https://x.test");\n');
   assert.equal(gefunden.length, 1);
