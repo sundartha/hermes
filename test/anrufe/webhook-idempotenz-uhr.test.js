@@ -146,6 +146,15 @@ test("Doppelte Zustellung, die erste wird nach 3 s fertig: Die zweite bekommt de
   assert.deepEqual(await zweite.antwort, FREMDE);
 });
 
+test("Zwei gleichzeitige Zustellungen, die erste wird erst nach 13,6 s fertig: Die zweite bekommt deren Antwort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callSid = "CA_uhr_spaet_fertig";
+  const zweite = await zweiteZustellung(t, { callSid, ersteSeitMs: 0 });
+  await zweite.wartet();
+  await zweite.nach(13_600);
+  await andererProzess.beantworten(zweite.kennung, bindungVon(callSid), fremdeAntwort());
+  assert.deepEqual(await zweite.antwort, FREMDE);
+});
+
 test("Doppelte Zustellung, die erste läuft seit fast 15 s: Die zweite wird sofort beantwortet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zweite = await zweiteZustellung(t, { callSid: "CA_uhr_fast_abgelaufen", ersteSeitMs: 14_900 });
   await zweite.antwortetOhneWeitereZeit();
