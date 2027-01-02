@@ -21,7 +21,7 @@ const MODULE_CACHE = ".cache";
 const VORSPANN = pathToFileURL(
   path.join(ROOT, "test", "gemeinsam", "vorgaenger-elternwaechter-vorspann.mjs"),
 ).href;
-const SERVER_DATEI = path.join("src", "server.js");
+const SERVER_DATEIEN = [path.join("src", "server.ts"), path.join("src", "server.js")];
 
 function git(...argumente) {
   return execFileSync("git", argumente, {
@@ -72,6 +72,12 @@ function entpacken(commit, ziel) {
   });
 }
 
+function serverDatei(wurzel) {
+  const datei = SERVER_DATEIEN.find((pfad) => fs.existsSync(path.join(wurzel, pfad)));
+  if (!datei) throw new Error(`Vorgänger ohne Startdatei, gesucht: ${SERVER_DATEIEN.join(", ")}`);
+  return datei;
+}
+
 function hashVon(datei) {
   return createHash("sha256").update(fs.readFileSync(datei)).digest("hex");
 }
@@ -118,7 +124,7 @@ export async function vorgaengerStarten(
   await abhaengigkeitenBereitstellen(wurzel);
   const dataDir = path.join(wurzel, "daten");
   fs.mkdirSync(dataDir);
-  child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
+  child = spawn(process.execPath, ["--import", VORSPANN, serverDatei(wurzel)], {
     cwd: wurzel,
     env: {
       PATH: process.env.PATH,

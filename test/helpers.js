@@ -889,7 +889,7 @@ function serverUmgebung(env, dataDir) {
 
 export async function startServerExpectExit({ env = {}, dataDir = tempDataDir() } = {}) {
   const beginn = performance.now();
-  const child = spawn(process.execPath, ["src/server.js"], {
+  const child = spawn(process.execPath, ["src/server.ts"], {
     cwd: ROOT,
     env: serverUmgebung(env, dataDir),
     stdio: ["ignore", "pipe", "pipe"],

@@ -292,7 +292,7 @@ export async function serverImportieren() {
     return echtesListen.apply(this, args);
   };
   try {
-    await warteAuf(() => "Serverstart", () => import("../../src/server.js"));
+    await warteAuf(() => "Serverstart", () => import("../../src/server.ts"));
   } finally {
     http.Server.prototype.listen = echtesListen;
   }

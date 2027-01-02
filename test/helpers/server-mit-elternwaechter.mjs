@@ -12,4 +12,4 @@ auftraegeBedienen({
 });
 process.channel.unref();
 
-await import("../../src/server.js");
+await import("../../src/server.ts");
