@@ -78,6 +78,7 @@ const baueAusgehend = (store) =>
     config: mitKonfiguration(),
     beendeAnruf,
     ergebnisSchreiben: async () => {},
+    wendeStartfehlerAn: async () => {},
     terminateAndBillCall: async ({ persistEnd }) => persistEnd(),
     billThunk: () => () => {},
     finishCall: () => {},
