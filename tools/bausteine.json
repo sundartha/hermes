@@ -114,6 +114,7 @@
           "nurAus": [
             "src/store/",
             "src/db/",
+            "src/anrufdaten/anruf-finden.ts",
             "src/anrufe/ueber-alle-kunden.ts",
             "src/nummern/ueber-alle-kunden.ts",
             "src/consult/ueber-alle-kunden.ts",
@@ -121,7 +122,7 @@
             "src/betrieb/tagessummen-sql.ts",
             "src/billing/ueber-alle-kunden.ts"
           ],
-          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Anrufen src/anrufe/ueber-alle-kunden.ts, bei den Nummern src/nummern/ueber-alle-kunden.ts, bei der Rückfrage src/consult/ueber-alle-kunden.ts, im Betrieb kundenkennzahlen-sql.ts und tagessummen-sql.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Anrufdaten src/anrufdaten/anruf-finden.ts, bei den Anrufen src/anrufe/ueber-alle-kunden.ts, bei den Nummern src/nummern/ueber-alle-kunden.ts, bei der Rückfrage src/consult/ueber-alle-kunden.ts, im Betrieb kundenkennzahlen-sql.ts und tagessummen-sql.ts, in der Abrechnung src/billing/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
@@ -140,11 +141,11 @@
     },
     {
       "baustein": "anrufdaten",
-      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Die eine bewusste Ausnahme ist das Anrufende in `src/anrufe/anrufende-sql.ts`: Ende, Frist, Auflegen und Buchung sind eine Anweisung, damit nie ein Teil ohne die anderen gilt; es schreibt über `macheAnrufBeenden` in `src/anrufdaten/anruf-beenden.ts`. Nur die Rechenregeln liegen noch im Speicher. `macheAnrufdaten` in `src/anrufdaten/eingang.ts` schreibt jeden angebotenen Namen aus, außer dem Anlegen: Das liefert `macheAnrufAnlegen` in `src/anrufdaten/anruf-anlegen.ts`, es bekommt die Zählung des Anrufs hineingereicht. Sein `anrufBeanspruchen` öffnet die Transaktion, in der `src/anrufe` Sperre und Leitungsplatz prüft; ohne Bestätigung rollt sie zurück. Der Start setzt beide mit dem Speicher zu einem `store` zusammen. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
+      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Die eine bewusste Ausnahme ist das Anrufende in `src/anrufe/anrufende-sql.ts`: Ende, Frist, Auflegen und Buchung sind eine Anweisung, damit nie ein Teil ohne die anderen gilt; es schreibt über `macheAnrufBeenden` in `src/anrufdaten/anruf-beenden.ts`. Die Rechenregeln zum Anruf stehen daneben in `anruf-felder.ts`, `anruf-rueckfragen.ts`, `anruf-ende.ts`, `anruf-ansicht.ts` und `neuer-anruf.ts`; über alle Kunden liest nur `src/anrufdaten/anruf-finden.ts`. `macheAnrufdaten` in `src/anrufdaten/eingang.ts` schreibt jeden angebotenen Namen aus, außer dem Anlegen: Das liefert `macheAnrufAnlegen` in `src/anrufdaten/anruf-anlegen.ts`, es bekommt die Zählung des Anrufs hineingereicht. Sein `anrufBeanspruchen` öffnet die Transaktion, in der `src/anrufe` Sperre und Leitungsplatz prüft; ohne Bestätigung rollt sie zurück. Der Start setzt beide mit dem Speicher zu einem `store` zusammen. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
       "quellen": ["src/anrufdaten/"],
       "eingaenge": ["src/anrufdaten/eingang.ts"],
       "nutzt": [],
-      "fachlogik": []
+      "fachlogik": ["^src/anrufdaten/(anruf-felder|anruf-rueckfragen|anruf-ende|anruf-ansicht|neuer-anruf)\\.[jt]s$"]
     },
     {
       "baustein": "texte",

@@ -1,7 +1,0 @@
-import type { GespeicherterAnruf } from "../../begriffe/eingang.ts";
-
-export type AnrufRef = Pick<GespeicherterAnruf, "id" | "twilioSid">;
-
-export function getCall<T extends AnrufRef>(state: { calls: T[] }, id: string): T | null {
-  return state.calls.find((call) => call.id === id || call.twilioSid === id) ?? null;
-}

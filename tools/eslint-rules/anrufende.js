@@ -42,7 +42,7 @@ export const ANRUF_FELDER_MELDUNG =
   "{{feld}} an einem Anruf schreibt nur {{eingang}}: endCallRecordMitGrund von dort nutzen, die Zusammenfassung speichert zusammenfassungAbschliessen (ausserhalb der Speicherschicht beendeAnruf aus src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 export const ANRUF_FELDER_NUR_IN = {
-  eingang: "src/store/anruf-ende.ts",
+  eingang: "src/anrufdaten/anruf-ende.ts",
   ausnahmen: [
     { datei: "src/elevenlabs/claude.ts", objekt: "parsed", begriff: "geparste Modellantwort" },
     { datei: "src/elevenlabs/llm/adapters/openai-kompatibel.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },

@@ -13,8 +13,7 @@ import {
   verfalleneRueckfrage,
 } from "../begriffe/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
-import type { Anrufbestand, Feldaenderung } from "./anruf-felder.ts";
-import { getCall } from "./zustand/grundzugriffe.ts";
+import { type Anrufbestand, type Feldaenderung, getCall } from "./anruf-felder.ts";
 
 type Ausgang = (typeof CONSULT_ANSWER)[keyof typeof CONSULT_ANSWER];
 

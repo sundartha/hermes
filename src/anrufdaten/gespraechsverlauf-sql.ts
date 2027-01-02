@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { AUSWERTUNG, type AnrufErgebnis, type Auswertung, type GespeicherterAnruf, type Transkriptzeile, nurTelefonmenue } from "../begriffe/eingang.ts";
-import { anrufFelder, faelligeInPortionen, imMandantenArbeit } from "../store/eingang.js";
+import { faelligeInPortionen, imMandantenArbeit } from "../store/eingang.js";
 import { MS_PER_SECOND, angehalteneZeit, fehlerText, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { neueTranskriptzeile } from "./anruf-felder.ts";
 import type { Laeufer, Schreibreihe, Verbindung } from "./typen.ts";
 
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
@@ -182,7 +183,7 @@ type FindetZeile = ReturnType<typeof macheFindetZeile>;
 function macheTranskript({ runner, schreibeJeAnruf, lese }: Abhaengigkeiten, amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverlauf, "transkriptAnhaengen" | "transkriptSchliessen"> {
   return {
     transkriptAnhaengen: (callId, { role, text }) => {
-      const zeile = anrufFelder.neueTranskriptzeile({ role, text, at: jetztDatum().toISOString() });
+      const zeile = neueTranskriptzeile({ role, text, at: jetztDatum().toISOString() });
       return schreibeJeAnruf(callId, async () => {
         const call = await lese(callId);
         if (!call) return undefined;

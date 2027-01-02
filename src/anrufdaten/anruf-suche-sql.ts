@@ -1,5 +1,5 @@
 import { fehlerText } from "../utils/eingang.ts";
-import type { AnrufFinden } from "./typen.ts";
+import type { AnrufFinden } from "./anruf-finden.ts";
 
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
 

@@ -1,4 +1,4 @@
-import { macheAnrufBeenden } from "../anrufdaten/eingang.ts";
+import { endCallRecordMitGrund, macheAnrufBeenden } from "../anrufdaten/eingang.ts";
 import {
   type AnrufBeendetZustand,
   type GespeicherterAnruf,
@@ -10,7 +10,6 @@ import {
 } from "../begriffe/eingang.ts";
 import { MENGE_SQL } from "../billing/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
-import { endCallRecordMitGrund } from "../store/eingang.js";
 import {
   MS_PER_MINUTE,
   MS_PER_SECOND,

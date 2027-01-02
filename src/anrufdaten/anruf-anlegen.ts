@@ -1,15 +1,17 @@
 import {
+  type AktiverAnruf,
   type GespeicherterAnruf,
   BESTAETIGTE_ZEITZONE_SPALTEN,
   DEFAULT_PROVIDER,
   NUTZUNG_DB_FRIST_MS,
   bestaetigteZeitzoneWerte,
 } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, neuerAnruf, ohneZeitpunkt } from "../store/eingang.js";
+import { imMandantenArbeit, ohneZeitpunkt } from "../store/eingang.js";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { type AnrufBeanspruchen, macheAnrufBeanspruchen } from "./anruf-beanspruchen-sql.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import type { Laeufer, NeuerAnruf, Schreibreihe, Schreibvorgaenge, Verbindung, WacheRegister } from "./typen.ts";
+import { neuerAnruf } from "./neuer-anruf.ts";
+import type { Laeufer, Schreibreihe, Schreibvorgaenge, Verbindung, WacheRegister } from "./typen.ts";
 
 const ANLEGEN_SQL = `INSERT INTO call
          (id, tenant_id, stream_token, twilio_sid, direction, from_e164, to_e164, goal,
@@ -77,7 +79,7 @@ async function anrufZeileAnlegen(client: Verbindung, call: GespeicherterAnruf): 
   await imMandantenArbeit(client, { tenantId: call.tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, () => schreibeAnrufZeile(client, call));
 }
 
-const eigenerAnruf = (felder: object): NeuerAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });
+const eigenerAnruf = (felder: object): AktiverAnruf => neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG });
 
 interface Abhaengigkeiten {
   runner: Laeufer;
@@ -89,13 +91,13 @@ interface Abhaengigkeiten {
 }
 
 interface AnrufAnlegen {
-  createCall: (felder: object) => NeuerAnruf;
+  createCall: (felder: object) => AktiverAnruf;
   persistCall: (callId: string) => Promise<void>;
   anrufBeanspruchen: AnrufBeanspruchen;
 }
 
 export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schreibvorgaenge, anrufZaehlen }: Abhaengigkeiten): AnrufAnlegen {
-  const neuAngelegte = new Map<string, NeuerAnruf>();
+  const neuAngelegte = new Map<string, AktiverAnruf>();
   const anrufBeanspruchen = macheAnrufBeanspruchen({
     runner: schreiber,
     schreibeAnrufZeile,

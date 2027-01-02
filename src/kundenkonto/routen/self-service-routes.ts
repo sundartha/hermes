@@ -24,7 +24,7 @@ import { config, type MinutenJeTarif } from "../../config.ts";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, nummerStatusText } from "../../i18n/eingang.ts";
 import { upcomingCalendar, type kundendaten } from "../../kundendaten/eingang.ts";
 import { promptLineRejection } from "./_validation.ts";
-import { publicCall } from "../../store/eingang.js";
+import { publicCall } from "../../anrufdaten/eingang.ts";
 import {
   antworteFehler,
   fehlerText,
