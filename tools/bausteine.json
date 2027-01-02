@@ -30,7 +30,7 @@
         "src/abschalten.ts",
         "src/abschaltweiche.ts",
         "src/zeitsteuerung.ts",
-        "src/app.js",
+        "src/app.ts",
         "src/wiring/web-login.ts",
         "src/mcp-server.ts",
         "src/process-guards.ts"
@@ -356,7 +356,6 @@
     "^src/kundenkonto/geo/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
-    "src/app.js",
     "src/boot.js",
     "src/server.js"
   ]

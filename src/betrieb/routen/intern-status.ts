@@ -25,7 +25,7 @@ interface Grenzkonfiguration {
     perTargetWindowMs: number;
     rateLimitPerMin: number;
   };
-  billing: { minutenJeTarif: Record<"starter" | "plus" | "business", { minuten: number }> };
+  billing: { minutenJeTarif: Record<"starter" | "plus" | "business", { minuten: readonly number[] }> };
   store: {
     elevenLabsPlaetze: number;
     elevenLabsPlaetzeReserve: number;
@@ -46,7 +46,7 @@ interface Abhaengigkeiten {
   config: Statuskonfiguration;
   store: Parameters<typeof spiegelFruehwarnung>[0] & { pruefeVerbindung: () => Promise<unknown> };
   datenbankFristMs?: number;
-  fruehwarnung?: () => Fruehwarnung | Promise<Fruehwarnung>;
+  fruehwarnung?: (() => Fruehwarnung | Promise<Fruehwarnung>) | undefined;
 }
 
 function statusSchluesselAbgewiesen(config: Statuskonfiguration, req: Request, res: Response): boolean {

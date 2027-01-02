@@ -67,7 +67,7 @@ import {
   makeConsultDelivery,
   rueckfragedaten,
 } from "./consult/eingang.ts";
-import { buildApp } from "./app.js";
+import { buildApp } from "./app.ts";
 import { makeAbschaltweiche } from "./abschaltweiche.ts";
 import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.ts";

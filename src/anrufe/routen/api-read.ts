@@ -60,7 +60,7 @@ type Protokoll = (aktion: string, req: Request, detail: string) => unknown;
 interface Mandant {
   requestTenant: (req: Request) => string;
   requireTenant: (req: Request, res: Response) => string | null | undefined;
-  tenantOwnsCall: (call: unknown, tenantId: string) => boolean;
+  tenantOwnsCall: (call: { tenantId?: string | null | undefined }, tenantId: string) => boolean;
 }
 
 const kalenderAb: (store: Speicher, tenantId: string) => Promise<unknown[]> = upcomingCalendar;

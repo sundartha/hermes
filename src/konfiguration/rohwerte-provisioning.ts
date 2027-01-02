@@ -21,7 +21,7 @@ export function rohwerteProvisioning(
 ): {
   bootstrapE164: string;
   bootstrapProvider: string;
-  maxNumbersPerTenant: number | undefined;
+  maxNumbersPerTenant: number;
   provisioningEnabled: boolean;
   provisioningRedriveMaxAgeMs: number | undefined;
   provisioningCountry: string;

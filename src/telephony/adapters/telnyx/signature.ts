@@ -11,7 +11,7 @@ const REPLAY_WINDOW_S = 300;
 const SIG_HEADER = "telnyx-signature-ed25519";
 export const TS_HEADER = "telnyx-timestamp";
 
-export function verifyInboundSignature({ headers, rawBody }: { headers: Record<string, string | undefined>; rawBody: Buffer | undefined }): boolean {
+export function verifyInboundSignature({ headers, rawBody }: { headers: Readonly<Record<string, string | string[] | undefined>>; rawBody: Buffer | undefined }): boolean {
   const key = publicKeyOrNull(SIGNATUR_KONFIG.parse(config).telephony.telnyxPublicKey);
   if (!key) return false;
   const sig = headers[SIG_HEADER];
