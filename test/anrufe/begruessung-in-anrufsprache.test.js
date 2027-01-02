@@ -58,6 +58,7 @@ const JE_SPRACHE = Object.freeze({
   es: { art: UEBERSETZER.OHNE_OWNER },
   pl: { abweichend: { kopf: "Olá, aqui fala o Hermes, tem um minuto?" } },
   ja: { abweichend: JAPANISCH },
+  cs: { abweichend: { kopf: ` ${PORTUGIESISCH.kopf}`, kiSatzMitName: `${PORTUGIESISCH.kiSatzMitName} ` } },
 });
 
 async function starteWelt({ env = {}, seed }) {
@@ -154,6 +155,12 @@ describe("Begruessung eines ausgehenden Anrufs in der Anrufsprache", () => {
     );
     vorspannGenutzt(inhalt);
     assert.equal((await gespeicherteBegruessungen(srv, "ja")).length, 1, "in texte_erzeugt steht eine Zeile fuer (begruessung, ja)");
+  });
+
+  it("Steht in der Uebersetzung ein Leerzeichen am Rand, startet der Anruf trotzdem, und ein Dritter hoert den vollen Satz", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const inhalt = await anrufInhalt(t, srv, { to: "+4915112340009", language: "cs", grund: GRUND_PT });
+    assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt.trim(), PT_DRITT_SATZ);
+    vorspannGenutzt(inhalt);
   });
 
   for (const [sprache, { to, grund, eroeffnung, mailbox }] of Object.entries(HEUTE))

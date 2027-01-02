@@ -29,8 +29,7 @@ interface Ansprache {
 }
 
 function sichereEroeffnung(eroeffnung: string): string {
-  const text = eroeffnung.trim();
-  return text.includes(PLACEHOLDER_OPENER) ? "" : text;
+  return eroeffnung.includes(PLACEHOLDER_OPENER) ? "" : eroeffnung;
 }
 
 export function ownerFirstMessage({ call, begruessung, firstName, openingLine }: Ansprache & { call: Pick<Eroeffnungsanruf, "calleeIsOwner"> }): string {
