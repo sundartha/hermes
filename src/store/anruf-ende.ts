@@ -1,15 +1,25 @@
-import type { BeendeterAnruf, GespeicherterAnruf } from "../begriffe/eingang.ts";
-import { getCall, type AnrufRef } from "./zustand/grundzugriffe.ts";
+import { ANRUF_AKTIV, type AnrufBeendetZustand } from "../begriffe/eingang.ts";
+import { type Anrufbestand, type Feldaenderung, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
+import { expireOpenConsults } from "./anruf-rueckfragen.ts";
+import { getCall } from "./zustand/grundzugriffe.ts";
 
-type Anrufdatensatz = AnrufRef & Pick<GespeicherterAnruf, "status" | "endedAt">;
-
-interface Anrufbestand {
-  calls: Anrufdatensatz[];
+export interface Ende {
+  status: AnrufBeendetZustand;
+  grund?: string | null;
+  endedAt?: string;
+  abgehobenUm?: string | null;
 }
 
-export function setzeEnde(bestand: Anrufbestand, callId: string, { status, endedAt }: Pick<BeendeterAnruf, "status" | "endedAt">): void {
-  const gespeichert = getCall(bestand, callId);
-  if (!gespeichert) return;
-  gespeichert.status = status;
-  gespeichert.endedAt = endedAt;
+export function endCallRecordMitGrund(
+  bestand: Anrufbestand,
+  callId: string,
+  { status, grund, endedAt = zeitpunktDer(bestand), abgehobenUm }: Ende,
+): Feldaenderung {
+  const call = getCall(bestand, callId);
+  if (call?.status !== ANRUF_AKTIV) return { call, changed: false };
+  Object.assign(call, { status, endedAt });
+  expireOpenConsults(bestand, callId);
+  setzeEinmal(call, "failureReason", grund);
+  setzeEinmal(call, "answeredAt", abgehobenUm);
+  return { call, changed: true };
 }

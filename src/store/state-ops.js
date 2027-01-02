@@ -1,9 +1,9 @@
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
-  ANRUF_AKTIV,
 } from "../begriffe/eingang.ts";
-import { setzeEnde } from "./anruf-ende.ts";
+import { endCallRecordMitGrund } from "./anruf-ende.ts";
+export { endCallRecordMitGrund };
 export {
   remainingMaxDurationMs,
   classifyCallTime,
@@ -12,7 +12,7 @@ export {
   hasOpenInCallConsult,
   isInCallConsult,
 } from "../begriffe/eingang.ts";
-import { neueTranskriptzeile, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
+import { neueTranskriptzeile, zeitpunktDer } from "./anruf-felder.ts";
 export {
   bindInboundElConversation,
   markAnswered,
@@ -32,7 +32,6 @@ export {
   recordProviderCollectedFields,
   recordSipCallId,
 } from "./anruf-felder.ts";
-import { expireOpenConsults } from "./anruf-rueckfragen.ts";
 export {
   ackConsult,
   answerConsult,
@@ -69,28 +68,12 @@ export function addTranscript(s, callId, role, text) {
   return true;
 }
 
-export function setCallEndedAt(s, callId, status, endedAtIso) {
-  const call = getCall(s, callId);
-  if (!call) return { call: null, changed: false };
-  let changed = false;
-  if (call.status === ANRUF_AKTIV) {
-    setzeEnde(s, callId, { status, endedAt: endedAtIso });
-    changed = true;
-    expireOpenConsults(s, callId);
-  }
-  return { call, changed };
+export function setCallEndedAt(s, callId, status, endedAt) {
+  return endCallRecordMitGrund(s, callId, { status, endedAt });
 }
 
 export function endCallRecord(state, callId, status = "completed") {
-  return setCallEndedAt(state, callId, status, zeitpunktDer(state));
-}
-
-export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
-  const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
-  if (!ergebnis.changed) return ergebnis;
-  setzeEinmal(ergebnis.call, "failureReason", grund);
-  setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
-  return ergebnis;
+  return endCallRecordMitGrund(state, callId, { status });
 }
 
 export function countOutboundCallsSince(
