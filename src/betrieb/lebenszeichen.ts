@@ -23,7 +23,6 @@ interface Einstellungen {
 
 async function meldeHerzschlag(adresse: string, fristMs: number): Promise<void> {
   const antwort = await anfrage(adresse, { fristMs });
-  if (antwort instanceof Response) await antwort.body?.cancel();
   if (!antwort.ok) console.warn(`${LOG_VORSILBE} HTTP ${String(antwort.status)}`);
 }
 
