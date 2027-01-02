@@ -1,71 +1,32 @@
+import type { macheAnrufAnlegen } from "../anrufdaten/eingang.ts";
 import {
   type AnspruchAnfrage,
   type AnspruchErgebnis,
   type EingehendAnfrage,
-  type Leser,
   type Platzanfrage,
-  ANRUF_SPERRE_FRIST_MS,
   ANRUF_SPERRE_NAMENSRAUM,
   EINGEHEND_PLATZ_FRIST_MS,
   LEITUNGSPLATZ_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import {
-  LEITUNGSPLATZ_ENTSCHEIDUNG,
-  PLATZART,
-  PLATZ_FRIST_SQL,
-  belegeAufVerbindung,
-  inEigenerTransaktion,
-  kundeFestlegen,
-  ladeGrenzen,
-  ohneZeitpunkt,
-  pruefeZeitpunkt,
-} from "../store/eingang.js";
+import type { schreibreihe, schreibvorgaenge } from "../store/eingang.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
-import { zaehleAusgehendMitVerbindung } from "./ausgehende-zaehlen-sql.ts";
-import type { Laeufer, NeuerAnruf, Verbindung } from "./typen.ts";
+import type { Verbindung } from "./fristen-sql.ts";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.ts";
+import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-sql.ts";
 
-const GRUND = "Der Anruf muss vor dem Waehlen gespeichert sein, eine Ablehnung rollt zurueck";
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
 const SAVEPOINT_SQL = "SAVEPOINT platz";
 const ZURUECK_SQL = "ROLLBACK TO SAVEPOINT platz";
 const PLATZ_FEHLER = "[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:";
 const EINGEHEND_FEHLER = "[leitungsplaetze] Eingehend nicht gezaehlt:";
-const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
+
+type AnrufBeanspruchen = ReturnType<typeof macheAnrufAnlegen>["anrufBeanspruchen"];
+type NeuerAnruf = ReturnType<AnrufBeanspruchen>["call"];
 
 interface Abhaengigkeiten {
-  runner: Laeufer;
-  zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
-  baueAnruf: (felder: object) => NeuerAnruf;
-  schreibeAnrufZeile: (client: Verbindung, call: NeuerAnruf) => Promise<unknown>;
-  uebernehme: (call: NeuerAnruf) => void;
-  zuruecknehmen: (call: NeuerAnruf) => Promise<void>;
-  schreibeJeAnruf: <T>(callId: string, arbeit: () => Promise<T>) => Promise<T>;
-  meldeVerlust: (fehler: unknown) => void;
-}
-
-interface Vorgang {
-  call: NeuerAnruf;
-  tenantId: string;
-}
-
-interface Schritt {
-  client: Verbindung;
-  bestaetige: () => void;
-}
-
-function macheLeser({ client, tenantId, zeilenZuAnrufen }: { client: Verbindung; tenantId: string } & Pick<Abhaengigkeiten, "zeilenZuAnrufen">): Leser {
-  return {
-    async aktiveAnrufe() {
-      try {
-        return zeilenZuAnrufen((await client.query(AKTIVE_SQL, [tenantId])).rows, [], []);
-      } catch (fehler) {
-        console.error(AKTIVE_FEHLER, fehlerText(fehler));
-        throw fehler;
-      }
-    },
-    zaehleAusgehend: zaehleAusgehendMitVerbindung(client),
-  };
+  schreibvorgaenge: Pick<typeof schreibvorgaenge, "merke" | "meldeVerlust">;
+  schreibreihe: Pick<typeof schreibreihe, "schreibeJeAnruf">;
+  anrufBeanspruchen: AnrufBeanspruchen;
 }
 
 type Platzversuch = Parameters<typeof belegeAufVerbindung>[0] & {
@@ -108,40 +69,15 @@ interface AnrufAnspruch {
   beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<NeuerAnruf | null>;
 }
 
-export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
-  const { zeilenZuAnrufen, schreibeAnrufZeile } = abh;
-
-  async function inTransaktion<E>({ call, tenantId }: Vorgang, arbeit: (schritt: Schritt) => Promise<E>): Promise<E> {
-    const anspruch = { bestaetigt: false };
-    const bestaetige = (): void => {
-      pruefeZeitpunkt();
-      anspruch.bestaetigt = true;
-    };
-    const transaktion = (client: Verbindung): Promise<E> =>
-      inEigenerTransaktion(client, { grund: GRUND, fristMs: ANRUF_SPERRE_FRIST_MS, speichern: () => anspruch.bestaetigt }, async () => {
-        await kundeFestlegen(client, tenantId);
-        return arbeit({ client, bestaetige });
-      });
-    let ergebnis: E;
-    try {
-      ergebnis = await abh.runner.withClient(transaktion);
-      if (anspruch.bestaetigt) pruefeZeitpunkt();
-    } catch (fehler) {
-      if (anspruch.bestaetigt) await ohneZeitpunkt(() => abh.zuruecknehmen(call));
-      throw fehler;
-    }
-    if (anspruch.bestaetigt) abh.uebernehme(call);
-    return ergebnis;
-  }
-
+export function macheAnrufAnspruch({ schreibvorgaenge, schreibreihe, anrufBeanspruchen }: Abhaengigkeiten): AnrufAnspruch {
   async function beanspruecheAnruf({ felder, tenantId, platz, wartet, pruefe, messung }: AnspruchAnfrage): Promise<AnspruchErgebnis<NeuerAnruf>> {
-    const call = abh.baueAnruf(felder);
-    return inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf>> => {
+    const { call, inTransaktion } = anrufBeanspruchen({ felder, tenantId });
+    return inTransaktion(async ({ client, leser, schreibeZeile, bestaetige }): Promise<AnspruchErgebnis<NeuerAnruf>> => {
       await client.query(SPERRE_SQL, [ANRUF_SPERRE_NAMENSRAUM, tenantId]);
-      const vorab = await pruefe(macheLeser({ client, tenantId, zeilenZuAnrufen }));
+      const vorab = await pruefe(leser);
       if (vorab) return { vorab };
       messung.stoppeSperre();
-      await messung.teil("ms_speichern", () => schreibeAnrufZeile(client, call));
+      await messung.teil("ms_speichern", schreibeZeile);
       const ausgang = await messung.teil("ms_platz", async () => {
         const belegt = await belegePlatz({ client, callId: call.id, platz, wartet });
         if (!belegt.abgelehnt) bestaetige();
@@ -153,15 +89,15 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
 
   function trotzdemAnnehmen(fehler: unknown): string {
     console.error(EINGEHEND_FEHLER, fehlerText(fehler));
-    abh.meldeVerlust(fehler);
+    schreibvorgaenge.meldeVerlust(fehler);
     return LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
   }
 
   async function beanspruecheEingehend({ felder, tenantId, weg }: EingehendAnfrage): Promise<NeuerAnruf | null> {
-    const call = abh.baueAnruf(felder);
-    return abh.schreibeJeAnruf(call.id, () =>
-      inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<NeuerAnruf | null> => {
-        await schreibeAnrufZeile(client, call);
+    const { call, inTransaktion } = anrufBeanspruchen({ felder, tenantId });
+    return schreibreihe.schreibeJeAnruf(call.id, () =>
+      inTransaktion(async ({ client, schreibeZeile, bestaetige }): Promise<NeuerAnruf | null> => {
+        await schreibeZeile();
         const entscheidung = await versuchePlatz({
           client,
           art: PLATZART.EINGEHEND,
@@ -176,5 +112,8 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
     );
   }
 
-  return { beanspruecheAnruf, beanspruecheEingehend };
+  return {
+    beanspruecheAnruf: (anfrage) => schreibvorgaenge.merke(beanspruecheAnruf(anfrage)),
+    beanspruecheEingehend,
+  };
 }

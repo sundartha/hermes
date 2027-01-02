@@ -11,7 +11,7 @@ import {
 } from "../../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.ts";
 import { fruehwarnung as spiegelFruehwarnung, type Fruehwarnung } from "./intern-anrufe-laufend.ts";
-import { AUSGEHEND_JE_KUNDE } from "../../store/eingang.js";
+import { AUSGEHEND_JE_KUNDE } from "../../anrufe/eingang.ts";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;

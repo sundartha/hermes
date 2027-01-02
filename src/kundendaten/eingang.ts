@@ -23,6 +23,7 @@ export {
   type Stammdatenergaenzung,
 } from "./stammdaten.ts";
 export type { Laeufer, Verbindung } from "./verbindung.ts";
+export type { PlaetzeUndFristenLoeschen } from "./konto-loeschen.ts";
 
 type Kundendaten = ReturnType<typeof macheHandyVerbinden> &
   ReturnType<typeof macheKontoLoeschen> &
