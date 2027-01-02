@@ -2,7 +2,7 @@ import type { Express, RequestHandler } from "express";
 import type { Kundenkontext } from "../begriffe/eingang.ts";
 import type { ZaehleVersuch } from "../utils/eingang.ts";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
-import { makeWiderrufRoutes, type KundenAngaben } from "./widerruf-route.ts";
+import { makeWiderrufRoutes, type KundenAngaben } from "./routen/widerruf.ts";
 import { widerrufLauf, type ZustellDienste } from "./widerruf-zustellung.ts";
 
 const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {

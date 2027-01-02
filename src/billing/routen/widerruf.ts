@@ -6,7 +6,7 @@ import {
   WIDERRUF_ANGABEN_PATH,
   WIDERRUF_PATH,
   WIDERRUF_RUECKGAENGIG_PATH,
-} from "../begriffe/eingang.ts";
+} from "../../begriffe/eingang.ts";
 import {
   createGeteilterRateLimiter,
   createRateLimiter,
@@ -22,12 +22,12 @@ import {
   MS_PER_SECOND,
   jetztDatum,
   type ZaehleVersuch,
-} from "../utils/eingang.ts";
-import { fehlerKennung } from "./mail-hilfen.ts";
-import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, RUECKNAHME, vertragsName } from "./widerruf-eingaben.ts";
-import { eingangsZeit } from "./widerruf-mailtexte.ts";
-import { nimmZurueck } from "./widerruf-rueckgaengig.ts";
-import { bestaetigeEingang, meldeRueckgaengig, meldeUns, type ZustellDienste } from "./widerruf-zustellung.ts";
+} from "../../utils/eingang.ts";
+import { fehlerKennung } from "../mail-hilfen.ts";
+import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, RUECKNAHME, vertragsName } from "../widerruf-eingaben.ts";
+import { eingangsZeit } from "../widerruf-mailtexte.ts";
+import { nimmZurueck } from "../widerruf-rueckgaengig.ts";
+import { bestaetigeEingang, meldeRueckgaengig, meldeUns, type ZustellDienste } from "../widerruf-zustellung.ts";
 
 export interface KundenAngaben extends Pick<Kundenkontext, "ownerName"> {
   planSlug: GespeicherterKunde["stripePlanSlug"];

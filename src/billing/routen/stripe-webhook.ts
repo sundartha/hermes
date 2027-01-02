@@ -1,13 +1,13 @@
 import type { Response } from "express";
 import { z } from "zod";
-import { verifyStripeSignature } from "../billing/webhook.ts";
+import { verifyStripeSignature } from "../webhook.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_SERVICE_UNAVAILABLE,
   antworteFehler,
   MS_PER_SECOND,
   jetztMs,
-} from "../utils/eingang.ts";
+} from "../../utils/eingang.ts";
 
 interface Abhaengigkeiten {
   config: { billing: { stripeWebhookSecret: string | null | undefined } };
@@ -64,7 +64,7 @@ async function vermerken({ store }: Abhaengigkeiten, kunde: string, ereignis: st
   }
 }
 
-async function einreihen({ reiheStripeKundeEin }: Abhaengigkeiten, kunde: string): Promise<void> {
+async function abgleichAnstossen({ reiheStripeKundeEin }: Abhaengigkeiten, kunde: string): Promise<void> {
   try {
     await reiheStripeKundeEin(kunde);
   } catch (err) {
@@ -91,7 +91,7 @@ export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage,
         antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
         return;
       }
-      await einreihen(dienste, kunde);
+      await abgleichAnstossen(dienste, kunde);
     }
     res.json({ received: true });
   };

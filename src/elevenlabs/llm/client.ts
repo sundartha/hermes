@@ -80,7 +80,7 @@ export const istSchutzschaltungOffen = (err: unknown): boolean =>
   err instanceof LlmUnavailableError && err.reason === LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 
 export const isFristAblauf = (err: unknown): boolean =>
-  activeLlmErrors().isTimeout(err instanceof LlmUnavailableError ? (err.ursache ?? err) : err);
+  activeLlmErrors().isTimeout(err instanceof LlmUnavailableError ? err.ursache : err);
 
 function backoffDelay({ baseMs, attempt, random }: Pick<Wiederholung, "baseMs" | "random"> & { attempt: number }): number {
   const exp = baseMs * BACKOFF_FACTOR ** attempt;

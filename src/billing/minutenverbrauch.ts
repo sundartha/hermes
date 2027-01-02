@@ -1,10 +1,6 @@
-import { Router } from "express";
 import type { BeschriebenePreiszeile } from "../begriffe/eingang.ts";
-import { antworteFehler, fehlerText, HTTP_SERVICE_UNAVAILABLE } from "../utils/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { verbrauchsuebersicht, type Verbrauchsuebersicht } from "./verbrauchsuebersicht.ts";
-
-const MINUTENVERBRAUCH_PATH = "/api/minutenverbrauch";
-const NICHT_VERFUEGBAR = "nicht_verfuegbar";
 
 interface Speicher {
   stand: () => Promise<{ link: string; geladenAm: string } | null>;
@@ -41,22 +37,4 @@ export function macheMinutenverbrauch(speicher: Speicher): Minutenverbrauch {
       return uebersicht.laender.length > 0 ? uebersicht : null;
     },
   };
-}
-
-export function makeMinutenverbrauchRoutes(minutenverbrauch: Minutenverbrauch): Router {
-  const router = Router();
-
-  router.get(MINUTENVERBRAUCH_PATH, (_req, res) => {
-    res.set("Access-Control-Allow-Origin", "*");
-    const nichtVerfuegbar = () => antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, NICHT_VERFUEGBAR);
-    minutenverbrauch
-      .lies()
-      .then((uebersicht) => (uebersicht ? res.json(uebersicht) : nichtVerfuegbar()))
-      .catch((fehler: unknown) => {
-        meldeMinutenverbrauchFehler(fehler);
-        nichtVerfuegbar();
-      });
-  });
-
-  return router;
 }

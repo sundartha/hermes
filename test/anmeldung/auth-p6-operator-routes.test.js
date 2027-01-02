@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, signValue, makeOnboardRoutes } from "../../src/kundenkonto/eingang.ts";
-import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
+import { makeBillingRoutes } from "../../src/billing/routen/api-billing.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState } from "../../src/store/state-ops.js";
 import { TENANT_STATUS, KYC_LEVEL, tenantActiveSubscriber } from "../../src/begriffe/eingang.ts";

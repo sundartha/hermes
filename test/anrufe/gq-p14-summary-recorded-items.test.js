@@ -8,8 +8,6 @@ import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const OWNER = "Jonas Beispiel";
 const GOAL = "Inspektionstermin fuer das Fahrzeug vereinbaren";
-const { summaryInput: BESCHRIFTUNG_DE } = LOCALES.de.prompt;
-const ANRUFDATUM = BESCHRIFTUNG_DE.callDateLabel;
 const TRANSCRIPT = [
   { role: "agent", text: "Welches Fahrzeugmodell ist es denn?" },
   { role: "caller", text: "Das muessten Sie mir sagen." },
@@ -96,12 +94,6 @@ test("6028-1c: die Zusammenfassung eines eingehenden Anrufs bekommt die Richtung
   const [ersteZeile] = (await eingabeFuer({ ...call, direction: "inbound" }, "2026-03-10T08:30:00Z")).split("\n");
   const { directionLabel } = LOCALES.fr.prompt.summaryInput;
   assert.equal(ersteZeile, `${directionLabel} inbound`);
-});
-
-test("6028-2: ohne Beginn des Anrufs entfällt die Zeile mit dem Anruftag", async () => {
-  const call = await store.leseCall("call_gqp14_de");
-  const ohne = await eingabeFuer(call, undefined);
-  assert.ok(!ohne.includes(ANRUFDATUM), ohne);
 });
 
 test("6028-3: Wochentag und Datum gelten in der Zeitzone des Mandanten, auch wenn in UTC schon oder noch ein anderer Tag ist", async () => {

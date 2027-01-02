@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import express from "express";
 
-import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { makeBillingRoutes } from "../../src/billing/routen/api-billing.ts";
+import { makeStripeWebhookRoute } from "../../src/billing/routen/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";

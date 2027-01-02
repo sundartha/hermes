@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import express from "express";
 import { createRateLimiter } from "../../src/utils/middleware.ts";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { makeStripeWebhookRoute } from "../../src/billing/routen/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { OWNER_TEST_NUMBER, makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
