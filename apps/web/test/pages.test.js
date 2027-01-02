@@ -334,7 +334,8 @@ const GLUED_LINK = /[A-Za-z]<a\s/;
 function visibleText(html) {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/g, " ")
-    .replace(/<[^>]+>/g, " ");
+    .replace(/<[^>]+>/g, " ")
+    .replaceAll("\u00AD", "");
 }
 
 function metaDescription(html) {
