@@ -3,10 +3,20 @@
 // ist die ausgelieferte Sprache; umgeschaltet wird im Skript (scripts/widerruf-rueckgaengig.js).
 import Absatz from "./Absatz.astro";
 import Saetze from "./Saetze.astro";
+import WiderrufMeldungen from "./WiderrufMeldungen.astro";
 import { t } from "../../lib/i18n.js";
 
 const { lang } = Astro.props;
 const CONTACT = "kontakt@sundartha.com";
+const MELDUNGEN = [
+  "widerrufUndoSending",
+  "widerrufUndone",
+  "widerrufUndoEnded",
+  "widerrufUndoInvalid",
+  "widerrufUndoUnavailable",
+  "widerrufTryLater",
+  "widerrufContact",
+];
 ---
 
 <div data-widerruf-undo>
@@ -20,8 +30,7 @@ const CONTACT = "kontakt@sundartha.com";
 <noscript>
   <Absatz lang={lang}>{t("widerrufRueckgaengig.ohneSkript", lang)}{" "}<a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</Absatz>
 </noscript>
-<div class="form-status" role="status" data-widerruf-status></div>
-<div class="doc-block form-result" tabindex="-1" data-widerruf-result hidden></div>
+<WiderrufMeldungen schluessel={MELDUNGEN} />
 <script>
   import "../../scripts/widerruf-rueckgaengig.js";
 </script>

@@ -1,27 +1,20 @@
-import { applyStaticTranslations } from "../lib/i18n.js";
-
+const sentences = document.querySelector("[data-widerruf-saetze]").content;
 const status = document.querySelector("[data-widerruf-status]");
 const result = document.querySelector("[data-widerruf-result]");
 
-function element(tag, { key, text }) {
-  const node = document.createElement(tag);
-  if (key) node.dataset.i18n = key;
-  if (text) node.textContent = text;
+export const line = (key) => sentences.querySelector(`[data-satz="${key}"]`).cloneNode(true);
+
+export function value(text) {
+  const node = document.createElement("p");
+  node.className = "form-angabe";
+  node.textContent = text;
   return node;
-}
-
-export const line = (key) => element("p", { key });
-export const value = (text) => element("p", { text });
-
-function fillInPageLanguage(container, nodes) {
-  container.replaceChildren(...nodes);
-  applyStaticTranslations(container, document.documentElement.lang);
 }
 
 export async function sendWithNotice(button, sendingKey, send) {
   button.toggleAttribute("disabled", true);
   result.hidden = true;
-  fillInPageLanguage(status, [line(sendingKey)]);
+  status.replaceChildren(line(sendingKey));
   const outcome = await send();
   status.replaceChildren();
   button.toggleAttribute("disabled", false);
@@ -29,7 +22,7 @@ export async function sendWithNotice(button, sendingKey, send) {
 }
 
 export function showResult(nodes) {
-  fillInPageLanguage(result, nodes);
+  result.replaceChildren(...nodes);
   result.hidden = false;
   result.focus();
 }

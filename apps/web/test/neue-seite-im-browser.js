@@ -112,7 +112,8 @@ export function whenScrollingRests() {
 }
 
 export function shownText(element) {
-  return (element.innerText ?? element.textContent).replace(/\s+/g, " ").trim();
+  const withoutSoftHyphens = (element.innerText ?? element.textContent).replaceAll("\u00AD", "");
+  return withoutSoftHyphens.replace(/\s+/g, " ").trim();
 }
 
 export function clickByText(scope, label) {
