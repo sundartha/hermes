@@ -41,12 +41,6 @@ buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, beendet.call_control_id, beendet.el_call_control_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
-export const ENDE_NACHTRAG_SQL = `WITH minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$4")} AS menge
-  FROM call WHERE tenant_id = $1 AND id = $2 AND status <> 'active')
-INSERT INTO usage_event (${EREIGNIS_SPALTEN})
-SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
-ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
-export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const ENDE_WERTE = (call, { kontext, ende, ergebnisWartezeitMs }) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, ende.auflegenAusser ?? null, new Date(ersterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), wartezeitMs: ergebnisWartezeitMs })).toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 
 const mitBeinen = (call, zeile) => ({

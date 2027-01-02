@@ -189,7 +189,7 @@ export {
 export { makePostgresLeitungsplaetze };
 
 export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.ts";
-export { ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE, macheAnrufendeSql } from "./anrufe.js";
+export { macheAnrufendeSql } from "./anrufe.js";
 export { findeAnrufZuKennung, kundenMitLaufendenAnrufen, macheAnrufFinden } from "./anruf-finden.ts";
 export { neuerAnruf } from "./neuer-anruf.ts";
 export { imMandanten } from "./im-mandanten.ts";
