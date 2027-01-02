@@ -81,8 +81,6 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: [
       ...EROEFFNUNG_NUR_IN,
       "src/mcp/mcp-no-tenant.ts",
-      "src/mcp/anruf-ergebnis.js",
-      "src/mcp/kontext.js",
       "src/kundenkonto/routen/self-service-routes.ts",
       "src/anrufe/outbound-gates.ts",
     ],
