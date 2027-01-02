@@ -39,7 +39,7 @@ const [
   { VOICE_TARIFF_DEFAULT_CENTS: "6" },
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.ts"),
-  () => import("../../src/app.js"),
+  () => import("../../src/app.ts"),
   () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../pg-helpers.js"),
   () => import("../../src/anrufe/eingang.ts"),

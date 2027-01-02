@@ -3,7 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { test } from "node:test";
 import express from "express";
 
-import { installGlobalMiddleware } from "../../src/app.js";
+import { installGlobalMiddleware } from "../../src/app.ts";
 import { config } from "../../src/config.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.ts";

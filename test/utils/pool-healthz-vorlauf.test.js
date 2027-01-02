@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import express from "express";
 
-import { registerPublicRoutes } from "../../src/app.js";
+import { registerPublicRoutes } from "../../src/app.ts";
 
 import { ueberwacheClients } from "../../src/utils/pg-pool.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";

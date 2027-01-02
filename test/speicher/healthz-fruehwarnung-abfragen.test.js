@@ -38,7 +38,7 @@ poolAufTestdatenbank({
   },
 });
 const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
-const { registerPublicRoutes } = await import("../../src/app.js");
+const { registerPublicRoutes } = await import("../../src/app.ts");
 const { macheFruehwarnung } = await import("../../src/betrieb/routen/intern-anrufe-laufend.ts");
 
 const vorMinuten = (minuten) => new Date(JETZT_MS - minuten * MS_PER_MINUTE).toISOString();

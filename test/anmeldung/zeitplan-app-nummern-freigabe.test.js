@@ -62,7 +62,7 @@ const [{ config }, { buildApp }, { makePgTestStore }, webAuth, { mitTexterzeugun
     },
   },
   () => import("../../src/config.ts"),
-  () => import("../../src/app.js"),
+  () => import("../../src/app.ts"),
   () => import("../pg-helpers.js"),
   () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../helpers/texterzeugung.js"),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { buildApp } from "../../src/app.js";
+import { buildApp } from "../../src/app.ts";
 import { mitAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";

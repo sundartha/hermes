@@ -56,7 +56,7 @@ Object.assign(config.auth, {
   sessionSecret: "",
 });
 const speicher = await import("../../src/store/eingang.ts").then(oeffneSpeicherAn);
-const { buildApp } = await import("../../src/app.js");
+const { buildApp } = await import("../../src/app.ts");
 const pool = hauptPoolAus(pools);
 const { starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
 

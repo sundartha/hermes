@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import express from "express";
 
-import { installGlobalMiddleware } from "../../src/app.js";
+import { installGlobalMiddleware } from "../../src/app.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";

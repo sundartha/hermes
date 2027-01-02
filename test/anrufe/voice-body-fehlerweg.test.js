@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { installGlobalMiddleware } from "../../src/app.js";
+import { installGlobalMiddleware } from "../../src/app.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 

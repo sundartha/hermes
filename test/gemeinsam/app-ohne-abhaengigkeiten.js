@@ -11,7 +11,7 @@ const leererDienst = new Proxy(function leererDienst() {}, {
 });
 
 async function stummGebaut(abhaengigkeiten) {
-  const { buildApp } = await import("../../src/app.js");
+  const { buildApp } = await import("../../src/app.ts");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
   const echtesLog = console.log;
