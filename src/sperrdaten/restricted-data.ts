@@ -27,7 +27,7 @@ interface CardCandidate extends Span {
 interface LabeledValueRule {
   label: RegExp;
   valueSource: string;
-  acceptsValue: (value: string) => boolean;
+  acceptsValue: (value: string, labelWithJoiner: string) => boolean;
 }
 
 interface WalkLocation {
@@ -274,7 +274,7 @@ function findLabeledValueSpans(text: string, { label, valueSource, acceptsValue 
     if (start < acceptedEnd) continue;
     valuePattern.lastIndex = start;
     const value = valuePattern.exec(text)?.[0];
-    if (value === undefined || !acceptsValue(value)) continue;
+    if (value === undefined || !acceptsValue(value, match[0])) continue;
     acceptedEnd = start + value.length;
     spans.push({ start, end: acceptedEnd });
   }
@@ -367,6 +367,7 @@ const CREDENTIAL_LABELS = Object.freeze([
   "einmal-?code",
 ]);
 const CREDENTIAL_JOINER = "(?:\\s*[:=]\\s*|\\s+(?:(?:is|ist|est|lautet)\\s+|(?=\\d{4})))";
+const SURNAME_TAN = /^(?!TAN)[Tt][Aa][Nn]\s+$/;
 const CREDENTIAL_VALUE_MIN_CHARS = 4;
 const SENTENCE_PUNCTUATION = ".,;:!?)";
 
@@ -384,7 +385,7 @@ function hasSecretShape(value: string): boolean {
 const CREDENTIAL_LABEL_RULE = Object.freeze({
   label: new RegExp(`${wordAlternationSource(CREDENTIAL_LABELS)}${CREDENTIAL_JOINER}`, "giu"),
   valueSource: `(?:(?!${PEM_PRIVATE_KEY_HEADER.source})\\S)+`,
-  acceptsValue: hasSecretShape,
+  acceptsValue: (value: string, labelWithJoiner: string) => !SURNAME_TAN.test(labelWithJoiner) && hasSecretShape(value),
 });
 
 function findStructuredCredentialSpans(text: string): Span[] {
